@@ -1,9 +1,9 @@
-// horde.js v1.0 - Uranus is covered in little floating heads. They gargle, they bite, they burst, and every time you clear them more come back.
+// horde.js v1.1 - little floating heads. Uranus is covered in them, and every other planet has a few. They gargle, they bite, they burst, and every time you clear them more come back.
 import * as THREE from 'three';
 import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as A from './arena.js'; import { label } from './cmd.js'; import { bodies } from './ephem.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new QU(), m4 = new THREE.Matrix4(), col = new THREE.Color(), R = Math.random, rnd = a => (R() - .5) * 2 * a;
 export const ALIENS = true;                                                    // the head is a real person's face; the user confirmed on 2026-12-22 that they agreed. false leaves it out of dist/
-const WORLD = 'uranus', HP = 4, SIZE = .68, IDLE = low ? 9 : 14, ALIVE = low ? 26 : 48, GIBS = low ? 180 : 520;
+const home = () => S.F.b?.key === 'uranus', lives = () => /planet|giant/i.test(S.F.b?.kind || ''), HP = 4, SIZE = .68, IDLE = low ? 9 : 14, ALIVE = low ? 26 : 48, GIBS = low ? 180 : 520;
 export const SOUNDS = ((ALIENS ? 'h_gargle1 h_gargle2 h_gargle3 h_gargle4 h_boom h_splat h_hit h_bite ' : '') + 't_set t_spot t_idle t_fire bd_explode1 bd_explode2 bd_dryfire').split(' ');
 export const H = { heads: [], wave: 0, phase: 'idle', t: 0, queue: 0, kills: 0, combo: 0, comboT: 0, best: 0 };
 let grp, hud, geo, headMat, gib, gibs = [], gi = 0, flashes = [], rings = [], light, blasts = [], bar, hurtEl, popEl, gargleT = 0, spawnT = 0, gone = 0;
@@ -34,7 +34,7 @@ export async function init(h, world) {
   await loadHead();
   const drones = mpx.drones, dhit = mpx.dhit;                                  // to the guns, a head is one more thing that floats
   mpx.drones = () => { const d = drones(); return H.heads.length ? [...d, ...H.heads] : d; };
-  mpx.dhit = (o, w, n) => { if (!o.head) return dhit(o, w, n); damage(o, { 0: n, 2: 6 * n, 3: 2.5, 5: 2.5, 8: 4, 9: 2.2, 10: 2.2, 11: 5 * n, 12: 20 * n, 13: 4 * n }[w] ?? n, 'you'); };
+  mpx.dhit = (o, w, n) => { if (!o.head) return dhit(o, w, n); damage(o, { 0: n, 2: 6 * n, 3: 2.5, 5: 2.5, 8: 4, 9: 2.2, 10: 2.2, 11: 5 * n, 12: 20 * n, 13: 4 * n, 14: 3 }[w] ?? n, 'you'); };
 }
 function dom() {
   const css = document.createElement('style'); css.textContent = `#horde{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:5;display:none;gap:14px;align-items:center;font:700 13px "JetBrains Mono",monospace;color:#eaf5fc;background:rgba(4,10,18,.72);border:1px solid #1f4a6b;border-radius:8px;padding:7px 14px;white-space:nowrap}
@@ -63,7 +63,7 @@ function make(p, angry, alt) {
   const h = { head: 1, p: p.clone(), ground: p.clone(), alt: alt ?? 1.2 + R() * 1.8, want: 1.2 + R() * 1.8, hp: HP, s, m: mesh, angry, ph: R() * 6.28, yaw: R() * 6.28, gt: R() * 5, bite: 0, flinch: 0, kv: new V(), dead: 0, sp: 1.9 + R() * .9 };
   h.ground.copy(p); h.p.setLength(M.groundAt(p) + h.alt / 1000); H.heads.push(h); return h;
 }
-const waveSize = w => Math.min(60, 2 + 3 * w + Math.floor(w * w / 3));
+const waveSize = w => home() ? Math.min(60, 2 + 3 * w + Math.floor(w * w / 3)) : Math.min(8, 2 + w);      // a few on most planets, a horde at home
 function nextWave() { H.wave++; H.phase = 'fight'; H.queue = waveSize(H.wave); spawnT = 0; pop(`WAVE ${H.wave}`, '#ff9a63', 46, 1.8); snd.play('h_gargle3', .8, .6); }
 function clear() { for (const h of H.heads) h.m.removeFromParent(); H.heads.length = 0; blasts.length = 0; H.phase = 'idle'; H.wave = H.queue = H.combo = 0; }
 function provoke(h) { if (h.angry) return; h.angry = 1; snd.play('h_hit', .5 * vol(h.p) + .05, .8 + R() * .3); }
@@ -81,7 +81,7 @@ let dsT = new Map(); function dsentry(o, n) { const k = (dsT.get(o) || 0) + n; i
 function burst(h, by) {
   h.dead = 1; h.m.removeFromParent(); const i = H.heads.indexOf(h); if (i >= 0) H.heads.splice(i, 1);
   const u = up(h.p).clone(), v = vol(h.p, 30), near = h.p.distanceTo(S.man.pos) * 1000;
-  H.kills++; H.combo = H.comboT > 0 ? H.combo + 1 : 1; H.comboT = 1.6; H.best = Math.max(H.best, H.combo);
+  if (by === 'you') M.gun.quip(); H.kills++; H.combo = H.comboT > 0 ? H.combo + 1 : 1; H.comboT = 1.6; H.best = Math.max(H.best, H.combo);
   if (H.combo > 1) pop(`x${H.combo}${H.combo >= 12 ? '  GARGLE APOCALYPSE' : H.combo >= 8 ? '  HEAD HURRICANE' : H.combo >= 5 ? '  SPLATTERFEST' : ''}`, H.combo >= 8 ? '#ff5ad0' : H.combo >= 5 ? '#ffce54' : '#eaf5fc', Math.min(58, 28 + H.combo * 3));
   snd.play('h_boom', .85 * v + .06, .9 + R() * .3); snd.play('h_splat', .8 * v + .04, .8 + R() * .5); if (R() < .35) snd.play(R() < .5 ? 'bd_explode1' : 'bd_explode2', .25 * v, 1.3);
   S.shake = Math.max(S.shake, 1.5 / (1 + near / 8));
@@ -147,11 +147,12 @@ function effects(dt, f) {
   if (light.intensity > 0) { light.intensity = Math.max(0, light.intensity - dt * 260); if (light.userData.p) M.gun.toCam(light.userData.p, light.position); }
 }
 export function update(dt) {
-  if (!gib || (ALIENS && !geo)) return; const at = ALIENS && S.F.b?.key === WORLD && S.F.rot, down = at && (S.mode === 'WALK' || S.navAlt < .5), f = fq().clone();
+  if (!gib || (ALIENS && !geo)) return; if (H.body !== S.F.b) { if (H.heads.length || H.wave) clear(); H.body = S.F.b; }
+  const at = ALIENS && lives() && S.F.rot, down = at && (S.mode === 'WALK' || S.navAlt < .5), f = fq().clone();
   if (!at || S.navAlt > 1.5) { if (H.heads.length || H.wave) clear(); }
   gargleT -= dt; H.comboT -= dt; if (H.comboT <= 0) H.combo = 0;
   if (at && down && S.time > gone) {
-    if (S.mode === 'WALK' && H.phase === 'idle' && !H.heads.length) { for (let i = 0; i < IDLE; i++) make(place(i < 5 ? 11 + i * 4 : 24 + R() * 90, i < 5 ? rnd(.55) : rnd(3.14)), 0); hud.hint('heads', 'You are not alone', `Shoot one and the others will notice. ${label('sentry')} drops a sentry gun.`); }
+    if (S.mode === 'WALK' && H.phase === 'idle' && !H.heads.length) { for (let i = 0, n = home() ? IDLE : low ? 3 : 5; i < n; i++) make(place(i < 5 ? 11 + i * 4 : 24 + R() * 90, i < 5 ? rnd(.55) : rnd(3.14)), 0); hud.hint('heads', 'You are not alone', `Shoot one and the others will notice. ${label('sentry')} drops a sentry gun.`); }
     if (S.mode === 'WALK' && H.phase === 'pause' && (H.t -= dt) <= 0) { for (const h of H.heads) if (h.p.distanceTo(S.man.pos) * 1000 < 45) provoke(h); nextWave(); }
     if (H.phase === 'fight') {
       spawnT -= dt;
@@ -169,6 +170,6 @@ let last = ''; function interfaceUpdate(dt, at) {
   if (popT > 0) popT -= dt; popEl.style.opacity = popT > 0 ? Math.min(1, popT * 3) : 0; popEl.style.transform = `translate(-50%,0) scale(${1 + Math.max(0, popT - .7) * .8})`;
   if (+hurtEl.style.opacity > 0) hurtEl.style.opacity = Math.max(0, +hurtEl.style.opacity - dt * 1.8);
   const n = SG.here().length, show = S.ui && (S.mode === 'WALK' && !S.hop && (at || n > 0 || M.touch)); const w = Math.ceil(SG.wait()), left = H.queue + H.heads.filter(h => h.angry).length;
-  const a = !at ? '' : H.phase === 'fight' ? `WAVE <b>${H.wave}</b> · <b>${left}</b> left` : H.phase === 'pause' ? 'More are coming…' : 'Heads everywhere', c = at ? `Popped <b>${H.kills}</b>` : '', btn = n >= SG.MAX ? `SENTRIES ${n}/${SG.MAX}` : w > 0 ? `SENTRY ${n}/${SG.MAX} · ${w}s` : `${M.touch ? '' : `[${label('sentry')}] `}DROP SENTRY ${n}/${SG.MAX}`;
+  const a = !at ? '' : H.phase === 'fight' ? `WAVE <b>${H.wave}</b> · <b>${left}</b> left` : H.phase === 'pause' ? 'More are coming…' : home() ? 'Heads everywhere' : 'Heads about', c = at ? `Popped <b>${H.kills}</b>` : '', btn = n >= SG.MAX ? `SENTRIES ${n}/${SG.MAX}` : w > 0 ? `SENTRY ${n}/${SG.MAX} · ${w}s` : `${M.touch ? '' : `[${label('sentry')}] `}DROP SENTRY ${n}/${SG.MAX}`;
   const key = [show, a, c, btn].join(); if (key === last) return; last = key; bar.style.display = show ? 'flex' : 'none'; const [s1, s2, b] = bar.children; s1.innerHTML = a; s2.innerHTML = c; s1.style.display = a ? '' : 'none'; s2.style.display = c ? '' : 'none'; b.textContent = btn; b.classList.toggle('no', w > 0 || n >= SG.MAX);
 }
