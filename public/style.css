@@ -64,3 +64,4 @@ canvas#gv,#kv{position:fixed;left:0;top:0;display:none;image-rendering:pixelated
 #c-x{display:none;border:1px solid var(--line);border-radius:4px;padding:6px 12px;font-size:11px;letter-spacing:.14em;color:var(--ink)}.touch #c-x{display:block}
 #t-light{display:none}.foot #t-light{display:block}
 #news{display:inline-block;margin-top:14px;color:var(--acc);font-size:13px}
+#lock{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:4;display:none;font:800 11px var(--mono);letter-spacing:.14em;white-space:nowrap}#lock::before{content:"";position:absolute;left:-26px;top:-26px;width:48px;height:48px;border:2px solid;border-radius:4px}#lock::after{content:"TRACKING";position:absolute;left:-30px;top:30px}#lock.seek,#lock.trk,#lock.on{display:block}#lock.seek{color:#bcd7e8}#lock.seek::after{content:"NO TARGET";left:-34px}#lock.trk{color:#ffce54}#lock.on{color:#ff4a3d}#lock.on::after{content:"LOCKED";left:-22px}

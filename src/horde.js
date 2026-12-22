@@ -1,9 +1,9 @@
-// horde.js v1.1 - little floating heads. Uranus is covered in them, and every other planet has a few. They gargle, they bite, they burst, and every time you clear them more come back.
+// horde.js v1.1 - little floating heads. Uranus is covered in them, and every other world has a few. They gargle, they bite, they burst, and every time you clear them more come back.
 import * as THREE from 'three';
 import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as A from './arena.js'; import { label } from './cmd.js'; import { bodies } from './ephem.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new QU(), m4 = new THREE.Matrix4(), col = new THREE.Color(), R = Math.random, rnd = a => (R() - .5) * 2 * a;
 export const ALIENS = true;                                                    // the head is a real person's face; the user confirmed on 2026-12-22 that they agreed. false leaves it out of dist/
-const home = () => S.F.b?.key === 'uranus', lives = () => /planet|giant/i.test(S.F.b?.kind || ''), HP = 4, SIZE = .68, IDLE = low ? 9 : 14, ALIVE = low ? 26 : 48, GIBS = low ? 180 : 520;
+const home = () => S.F.b?.key === 'uranus', lives = () => !/^(Star|$)/.test(S.F.b?.d?.kind || ''), HP = 4, SIZE = .68, IDLE = low ? 9 : 14, ALIVE = low ? 26 : 48, GIBS = low ? 180 : 520;
 export const SOUNDS = ((ALIENS ? 'h_gargle1 h_gargle2 h_gargle3 h_gargle4 h_boom h_splat h_hit h_bite ' : '') + 't_set t_spot t_idle t_fire bd_explode1 bd_explode2 bd_dryfire').split(' ');
 export const H = { heads: [], wave: 0, phase: 'idle', t: 0, queue: 0, kills: 0, combo: 0, comboT: 0, best: 0 };
 let grp, hud, geo, headMat, gib, gibs = [], gi = 0, flashes = [], rings = [], light, blasts = [], bar, hurtEl, popEl, gargleT = 0, spawnT = 0, gone = 0;
@@ -63,7 +63,7 @@ function make(p, angry, alt) {
   const h = { head: 1, p: p.clone(), ground: p.clone(), alt: alt ?? 1.2 + R() * 1.8, want: 1.2 + R() * 1.8, hp: HP, s, m: mesh, angry, ph: R() * 6.28, yaw: R() * 6.28, gt: R() * 5, bite: 0, flinch: 0, kv: new V(), dead: 0, sp: 1.9 + R() * .9 };
   h.ground.copy(p); h.p.setLength(M.groundAt(p) + h.alt / 1000); H.heads.push(h); return h;
 }
-const waveSize = w => home() ? Math.min(60, 2 + 3 * w + Math.floor(w * w / 3)) : Math.min(8, 2 + w);      // a few on most planets, a horde at home
+const waveSize = w => home() ? Math.min(60, 2 + 3 * w + Math.floor(w * w / 3)) : Math.min(8, 2 + w);      // a few on most worlds, a horde at home
 function nextWave() { H.wave++; H.phase = 'fight'; H.queue = waveSize(H.wave); spawnT = 0; pop(`WAVE ${H.wave}`, '#ff9a63', 46, 1.8); snd.play('h_gargle3', .8, .6); }
 function clear() { for (const h of H.heads) h.m.removeFromParent(); H.heads.length = 0; blasts.length = 0; H.phase = 'idle'; H.wave = H.queue = H.combo = 0; }
 function provoke(h) { if (h.angry) return; h.angry = 1; snd.play('h_hit', .5 * vol(h.p) + .05, .8 + R() * .3); }
