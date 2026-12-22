@@ -3,3 +3,5 @@ dist
 dist-server
 raw
 public/horde/head.*
+public/t.html
+public/t.js
