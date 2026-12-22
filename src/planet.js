@@ -1,4 +1,5 @@
 // planet.js v1.0 - one renderer for every world: global sphere from afar, streaming quadtree terrain up close.
+import { TORCH } from './torchu.js';
 import * as THREE from 'three';
 import * as G from './glsl.js';
 import { baseRadius, latOf, lonOf, dirOf } from './ephem.js';
@@ -99,7 +100,7 @@ export class Planet {
     this.u = {
       uSun: { value: new V(1, 0, 0) }, uCam: { value: new V() }, uInv: { value: 1 }, uMap: { value: d.tex ? tex(this.kind === 'sun' ? 'sun' : d.tex) : white() }, uNight: { value: k === 'earth' ? tex('earth_night') : white() }, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 0 }, uTileTint: { value: col(IMG[k]?.tint || [1, 1, 1]) },
       uDetT: { value: detTex }, uDetA: { value: 0 }, uBump: { value: k === 'earth' ? .35 : 1 }, uTime: { value: 0 }, uAmb: { value: .012 }, uSea: { value: k === 'earth' ? 1 : 0 }, uGas: { value: 0 }, uFade: { value: 1 }, uTint: { value: col((d.color || d.look || [1, 1, 1]).map(x => d.color ? x ** 2.2 * .3 : x)) }, uNorth: { value: new V(0, 1, 0) },
-      uRing: { value: new THREE.Vector4(1, 2, 0, 0) }, uRingT: { value: null }, uThin: { value: 0 }, uCol: { value: col(rich(b.T)) }, uSunSoft: { value: 0 }, uLamp: { value: new THREE.Vector4() }, uNite: { value: new THREE.Vector2(1, 0) }, uExp: { value: k === 'earth' ? .92 : 1 },
+      uRing: { value: new THREE.Vector4(1, 2, 0, 0) }, uRingT: { value: null }, uThin: { value: 0 }, uCol: { value: col(rich(b.T)) }, uSunSoft: { value: 0 }, uLamp: { value: new THREE.Vector4() }, ...TORCH, uNite: { value: new THREE.Vector2(1, 0) }, uExp: { value: k === 'earth' ? .92 : 1 },
       uBR: { value: a ? inv(a.r) : new V() }, uBM: { value: a ? inv(a.m) : new V() }, uBO: { value: a?.o ? inv(a.o) : new V() }, uAtm: { value: new THREE.Vector4(a ? 1 + a.top / R : 1, a ? a.H / R : 1, a ? a.HM / R : 1, a ? a.g : 0) }, uSunI: { value: a ? a.I : 0 }, uOz: { value: 0 }, uHz: { value: col(a?.hz || [1, 1, 1]) }, uOzCol: { value: new V(25 / R, 15 / R, 0) },
     };
     if (d.ring) { this.u.uRing.value.set(d.ring[0] / R, d.ring[1] / R, 0, 0); this.u.uRingT.value = tex('saturn_ring', true, 'png'); }

@@ -53,7 +53,7 @@ void main(){
 export const SURF_F = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
-uniform sampler2D uMap, uNight, uTile, uDetT; uniform vec4 uTileT; uniform float uTileOn, uDetA, uTime, uAmb, uSea, uGas, uFade, uBump, uInv, uExp; uniform vec3 uTint, uNorth, uTileTint; uniform vec4 uRing, uLamp, uTileBT; uniform float uMatch, uMatchL; uniform sampler2D uTileB; uniform vec2 uNite; uniform sampler2D uRingT;
+uniform sampler2D uMap, uNight, uTile, uDetT; uniform vec4 uTileT; uniform float uTileOn, uDetA, uTime, uAmb, uSea, uGas, uFade, uBump, uInv, uExp; uniform vec3 uTint, uNorth, uTileTint; uniform vec4 uRing, uLamp, uTileBT, uTorchP[4]; uniform vec3 uTorchD[4]; uniform float uMatch, uMatchL; uniform sampler2D uTileB; uniform vec2 uNite; uniform sampler2D uRingT;
 varying vec3 vRel, vN, vUp; varying vec2 vG, vUv, vDet;
 #ifdef CITY
 varying vec2 vP; flat varying vec4 vW; flat varying vec3 vC; uniform float uBrick; float h1(float x){ return fract(sin(x*127.1)*43758.5); } float h2(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5); }
@@ -119,6 +119,7 @@ void main(){
   L += vec3(.75,.88,1.05)*day*.17*vW.w;
   #endif
   if(uLamp.w > 0.){ vec3 lv = uLamp.xyz - vRel/uInv; float ld = length(lv); L += vec3(1.,.95,.86)*uLamp.w*max(dot(N,lv/ld)*.8+.2,0.)*pow(max(0.,1.-ld/70.),2.)/(1.+ld*ld*.006); }
+  for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 lv = uTorchP[i].xyz - vRel/uInv; float ld = length(lv); if(ld > 110.) continue; vec3 l = lv/ld; L += vec3(1.,.94,.82)*uTorchP[i].w*smoothstep(.885,.975,dot(-l,uTorchD[i]))*max(dot(N,l)*.65+.35,0.)*(1.-smoothstep(55.,110.,ld))/(1.+ld*ld*.0017); }   // flashlights
   vec3 o = col*L*uExp;
   if(wet > 0.){ vec3 h = normalize(uSun - rd); float s = pow(max(dot(N,h),0.), uDetA>0.?380.:90.)*day; float fr = pow(1.-max(dot(-rd,N),0.),5.); o += wet*sT*(s*(uDetA>0.?7.:.9) + fr*.12*day); }
   #ifdef NIGHT

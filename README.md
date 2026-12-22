@@ -2,7 +2,7 @@
 
 A space exploration game in the browser, written from scratch. You fly the polished steel ship from `generated_video.mp4` through the real solar system, with real positions for the current time, and on to the stars and the galaxy.
 
-- Project folder: `D:\vibe\galaxy-dolly` (v1.5.0 was made in `D:\vibe\galaxy-dolly-quake`, based on v1.3.0)
+- Project folder: `D:\vibe\galaxy-dolly` (v1.5.0 was made in `D:\vibe\galaxy-dolly-quake`, based on the live v1.3.2, source `D:\vibe\galaxy-dolly-release`)
 - Live site: https://galaxy.larrywew.fun (VPS folder `/var/www/galaxy`)
 
 ## Build and deploy
@@ -71,6 +71,7 @@ node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 OR
 | `src/ship.js`, `pilot.js`, `models.js` | ship, cockpit, pilot, spacecraft |
 | `src/data.js` | facts and figures shown in the game |
 | `src/aerial.js`, `city.js`, `cityworker.js` | close-up aerial photos and buildings on Earth |
+| `src/torch.js`, `torchu.js` | John's flashlight |
 | `src/wheels.js`, `map3d.js` | tyres, skids and burnouts, the 3D map |
 | `src/mp.js`, `server/mp.mjs` | multiplayer: browser side and server (server decides hits and damage) |
 | `src/quake.js` | Quake 1 movement and blast rules |
