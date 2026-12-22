@@ -1,0 +1,155 @@
+// gun.js v2.0 - the four guns John carries, from Brutal Doom v21 by Sergeant Mark IV: same frames, same timing (35 steps a second), same sounds.
+import * as THREE from 'three'; import { G } from './gundata.js'; import { Sprites, gunMesh, GREN } from './gunfx.js'; import * as snd from './audio.js'; import { I } from './input.js';
+import { S, cam, near, toW, camF, emit, groundAt, marks, mpx, pilot, world, small, solid } from './main.js'; export { gunMesh };
+const V = THREE.Vector3, QU = THREE.Quaternion, Z = new V(0, 0, 1), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), TIC = 1 / 35, U = 1 / 32, RAD = Math.PI / 180, R = Math.random, clamp = THREE.MathUtils.clamp;
+const rng = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const segDist = (a, b, c) => { t1.copy(b).sub(a); const l = t1.lengthSq(), k = l ? Math.max(0, Math.min(1, t2.copy(c).sub(a).dot(t1) / l)) : 0; return [t2.copy(a).addScaledVector(t1, k).distanceTo(c) * 1000, k]; };
+// what a shot is. 0 shells, 1 bullet, 2 rocket, 3 plasma, 4 grenade, 5 plasma burst. v: metres a second (Doom units a tic * 35 / 32)
+const K = [{ hit: 1 }, { hit: 1 }, { v: 54.7, life: 9 }, { v: 65.6, life: 5 }, { v: 54.7, life: 9, g: .7 }, { v: 65.6, life: 5 }], SPLASH = 150 * U;
+export const NAMES = ['SHOTGUN', 'MACHINE GUN', 'ROCKET LAUNCHER', 'PLASMA GUN'], MAG = [8, Infinity, 6, 50];
+// ---------------------------------------------------------------- the animations. Each step: [picture, tics, glowing, x, y]. F runs a string of frames
+const F = function* (s, f, t = 1, b = 0, each) { for (const c of f) { each?.(); yield [s + c, t, b, 0, 0]; } }, no = t => [null, t, 0, 0, 0];
+function* scopeOut(g) { g.zoomed = 0; g.z = 1; if (g.w === 2) yield* F('MIAI', 'EDBA'); else yield* F('SHT8', 'DE'); }
+function* scopeIn(g, pre, k) { if (S.view !== 1) return yield ['', 1]; g.zoomed = 1; g.z = k; yield* pre; g.held = 0; for (let i = 0; i < 7; i++) { if (g.trig()) { g.held = g.alt() ? 1 : 0; return; } yield [g.w === 2 ? 'SNIPA' : 'SHT8A', 1, g.w === 2 ? 1 : 0, 0, 0]; } g.held = g.alt() ? 1 : 0; }
+const W = [{
+  ready: 'SHTNA', zoom: 'SHT8A',
+  *select(g) { yield no(4); yield* F('SHSS', 'ABCD'); g.snd('stgnpump'); }, *deselect() { yield* F('SHSS', 'DCBA'); yield no(1); },
+  *fire(g) {
+    if (!g.n[0]) return yield* this.reload(g); g.can = 0; g.n[0]--; g.snd('sgfire', .62); g.snd('farsht', .25); g.shoot(0);
+    if (g.zoomed) { g.tilt(10); yield* F('SHT8', 'F', 1, 1); g.tilt(-2); yield* F('SHT8', 'GHIA', 1, 0, () => g.tilt(-2)); yield ['SHT8A', 2, 0, 0, 0]; if (!g.n[0]) { yield* scopeOut(g); return yield* this.reload(g); } g.snd('stgnpump'); yield* F('SHT8', 'JKLL'); g.shell('shell'); g.can = 1; yield* F('SHT8', 'LKJA'); return; }
+    g.z = .96; yield* F('SHTA', 'AB', 1, 1); g.tilt(6); g.z = 1; g.tilt(-1); yield* F('SHTA', 'C'); g.tilt(-1); yield* F('SHTA', 'D'); g.tilt(-1); yield* F('SHTA', 'E'); g.tilt(-3); yield* F('SHTN', 'A');
+    yield* F('SHTN', 'BCDEFG'); g.shell('shell'); g.can = 1; g.snd('stgnpump'); yield* F('SHTN', 'HIJ'); if (!g.n[0]) { g.dry = 1; return yield* this.insert(g); } yield* F('SHTN', 'KLKJIHGFEDC'); yield* this.settle();
+  },
+  *settle() { for (const [x, y] of [[10, 4], [9, 8], [4, 8], [0, 0]]) yield ['SHTNA', 1, 0, x, y]; },
+  *reload(g) { g.can = 1; if (g.zoomed) yield* scopeOut(g); if (!g.n[0]) g.dry = 1; yield* F('SHTN', 'ABCDE'); yield* this.insert(g); },
+  *insert(g) {
+    const top = g.dry ? 8 : 9; g.can = 1; while (g.n[0] < top) { yield* F('SSHR', 'AAABC'); g.n[0]++; g.snd('shell_in'); yield* F('SSHR', 'DEF'); if (g.fresh('fire')) break; }
+    if (g.dry) { g.dry = 0; yield* F('SHTN', 'FG'); g.snd('stgnpump'); yield* F('SHTN', 'HIJKLKJIHGFEDC'); yield* this.settle(); } else yield* F('SHTN', 'FEDCBA');
+  },
+  *alt(g) { if (g.zoomed) return yield* scopeOut(g); yield* scopeIn(g, F('SHT8', 'ED'), 1.2); }
+}, {
+  ready: 'MGN1A',
+  *select(g) { g.snd('chgnpkup'); yield* F('MGS1', 'AAAAAAABCD'); }, *deselect() { yield* F('MGS1', 'DCBA'); yield no(1); },
+  *fire(g) { g.can = 0; do for (const f of 'BK') { g.snd('farhmg', .22); g.snd('hmgfire', .5); g.shoot(1); g.z = .98; yield* F('MGN1', f, 1, 1); g.z = 1; g.shell('brass'); g.shell('link'); yield* F('MGN1', 'DE'); } while (g.trig() && g.want === g.w && g.on); },
+  *alt(g) { if (g.fired) return yield* this.reload(g); g.can = 0; g.snd('glaunch'); g.shoot(4); g.tilt(5); yield* F('MGN2', 'BC', 1, 1, () => g.tilt(-1)); yield* F('MGN2', 'DEF', 1, 0, () => g.tilt(-1)); g.fired = 1; g.can = 1; yield ['MGN1A', 10, 0, 0, 0]; if (!g.trig()) yield* this.reload(g); },
+  *reload(g) { if (!g.fired) return yield ['MGN1A', 1, 0, 0, 0]; g.can = 1; yield* F('MGN2', 'GHIJJJJ'); g.snd('grllo1'); yield* F('MGN2', 'KLMLLLNOPQ'); yield ['MGN2Q', 15, 0, 0, 0]; yield* F('MGN2', 'RST'); g.snd('shell_in'); yield* F('MGN2', 'UUWVVVXYNMMMMMML'); g.snd('grllo2'); g.fired = 0; yield* F('MGN2', 'JJJJIHG'); }
+}, {
+  ready: 'RLNGA', zoom: 'SNIPA', bright: 1,
+  *select(g) { yield no(1); g.snd('rlandraw'); yield no(2); yield* F('MISS', 'ABCD'); }, *deselect() { yield* F('MISS', 'DCBA'); yield no(1); },
+  *fire(g) {
+    if (!g.n[2]) return yield* this.reload(g); g.can = 0; const z = g.zoomed, s = z ? 'SNIP' : 'RLNG'; yield* F(s, 'A', 1, z); g.snd('dsrfire', .6); g.z = z ? 2.9 : .98; if (z) yield* F('SNIP', 'A', 1, 1); else yield* F('RLNF', 'A', 1, 1); g.shoot(2); g.snd('dsrlaun', .4); g.n[2]--; g.z = z ? 3 : 1;
+    if (z) { yield* F('SNIP', 'A', 1, 1); g.tilt(.6); yield* F('SNIP', 'AAA', 1, 1); yield* F('SNIP', 'AAAAAA', 1, 1, () => g.tilt(-.1)); yield* F('SNIP', 'AAA', 2, 1); g.can = 1; return yield* F('SNIP', 'A', 1, 1); }
+    yield* F('RLNF', 'B', 1, 1); yield* F('RLNF', 'CDEFGH'); g.can = 1; yield* F('RLNG', 'AAA'); yield* F('RLNG', 'BCD', 2); yield* F('RLNG', 'A');
+  },
+  *reload(g) { g.can = 1; if (g.zoomed) yield* scopeOut(g); yield ['RLNGA', 1, 0, 0, 0]; g.snd('reload'); yield* F('MISR', 'ABCDEEFGGGHIJJJJKLMMNOPONMQR'); yield* F('RLNG', 'BCD', 2); yield* F('RLNG', 'A'); g.n[2] = 6; },
+  *alt(g) { if (g.zoomed) return yield* scopeOut(g); yield* scopeIn(g, F('MIAI', 'ABCDE'), 3); }
+}, {
+  ready: 'PLSNA',
+  *select(g) { yield no(1); g.snd('plsdraw'); yield* F('PLS9', 'ABC'); }, *deselect() { yield* F('PLS9', 'CBA'); yield no(1); },
+  *fire(g) { if (!g.n[3]) return yield* this.reload(g); g.can = 0; g.n[3]--; g.snd('plsm9', .42); g.shoot(3); g.z = .99; yield* F('PLST', 'A', 1, 1); g.z = 1; yield* F('PLST', 'B', 1, 1); yield* F('PLST', 'CD'); },
+  *alt(g) {
+    if (g.n[3] < 11) return yield* this.reload(g); g.can = 0; g.snd('plscharg'); for (let i = 0; i < 9; i++) { g.n[3] -= i ? 1 : 2; yield* F('PLSA', 'ABCD', 1, 1); if (!g.on) return; } g.can = 1; let t = 0; while (g.alt() && g.on) { if (t++ % 14 === 0) { g.quiet(); g.loop = g.snd('plsfull', .5); } for (const [c, x, y] of [['A', 0, 0], ['C', 0, 1], ['A', 1, 0], ['C', -1, 0]]) yield ['PLFA' + c, 1, 1, x, y]; } g.can = 0; g.quiet();
+    g.snd('plsaltfr', .6); yield* F('PLST', 'A'); g.z = .9; yield* F('PLST', 'B', 2, 1); g.z = 1; g.shoot(5); yield* F('PLSN', 'KLKJ'); g.tilt(8); yield* F('PLSN', 'BCD'); g.can = 1; yield* F('PLSN', 'EEEEEEEEEEEE', 3, 0, () => g.tilt(-8 / 12)); yield* F('PLSN', 'DCB'); g.snd('bepbep', .4);
+  },
+  *reload(g) { g.can = 1; g.snd('plready'); yield* F('PLSR', 'ABCDEEEEEEEEEEEEEEEFGHHIIIJJJJJJJJIKLBAAAAA'); g.n[3] = 50; }
+}];
+export class Gun {
+  constructor(scene, pil, low) {
+    this.scene = scene; this.low = low; this.w = this.want = clamp(+(localStorage.getItem('axle.gun') || 0) | 0, 0, 3); this.n = [8, Infinity, 6, 50]; this.kick = 0; this.zs = this.z = 1; this.acc = 0; this.wait = 0; this.at = { fire: -9, alt: -9 }; this.rl = 0; this.bob = 0; this.B = []; this.heat = this.jam = this.gap = 0; this.S = new Sprites(scene, low);
+    const bg = new THREE.CylinderGeometry(.012, .012, 1, 6, 1); bg.rotateX(Math.PI / 2); const bm = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.3, .9), transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false }); this.tr = Array.from({ length: low ? 16 : 36 }, () => { const m = new THREE.Mesh(bg, bm); m.visible = false; m.renderOrder = 10; scene.add(m); return { m, t: 0, p: new V(), d: new V(), l: 0 }; }); this.ti = 0;
+    pil.gun = gunMesh(); pil.gun.traverse(o => { if (o.isMesh) o.castShadow = true; }); pil.root.add(pil.gun); this.gen = this.run();
+    const c = this.cv = document.createElement('canvas'); c.id = 'gv'; c.width = 560; c.height = 230; document.querySelector('#ov').before(c); this.cx = c.getContext('2d'); this.img = new Image(); this.img.src = 'tex/guns.png'; this.key = '';
+  }
+  // ---- the state machine: one step is one Doom tic
+  *run(skip) {
+    for (;;) {
+      this.zoomed = 0; this.z = 1; this.can = 0; if (!skip) { if (!this.on) { this.w = this.want; yield no(1); continue; } yield* W[this.w].select(this); } while (this.on && this.want === this.w && !skip) {
+        const w = W[this.w], z = this.zoomed; this.can = 1; if (z && S.view !== 1) this.zoomed = 0, this.z = 1; if (this.trig()) yield* w.fire(this); else if (z ? this.held ? !this.alt() : this.fresh('alt') : this.fresh('alt')) yield* w.alt(this); else if (this.rl) { this.rl = 0; if (this.w === 1 || this.n[this.w] < MAG[this.w]) yield* w.reload(this); } else yield [z ? w.zoom : w.ready, 1, z && w.bright ? 1 : 0, 0, 0, 1];
+      } skip = 0; this.zoomed = 0; this.z = 1; this.quiet(); this.can = 0; yield* W[this.w].deselect(this); this.w = this.want;
+    }
+  }
+  trig() { return I.lmb || I.hold.fire || S.time - this.at.fire < .12; } alt() { return I.free || I.hold.alt; } fresh(k) { const r = S.time - this.at[k] < .25; if (r) this.at[k] = -9; return r; }
+  snd(n, v = .5) { return snd.play('bd_' + n, v * .6); } quiet() { try { this.loop?.stop(); } catch { } this.loop = null; } tilt(d) { S.man.pitch = clamp(S.man.pitch + d * RAD, -1.35, 1.3); }
+  pick(w) { if (w === this.want || !NAMES[w]) return; this.want = w; try { localStorage.setItem('axle.gun', w); } catch { } } next(d) { this.pick((this.want + d + 4) % 4); }
+  tic() { if (this.wait > 1) { this.wait--; if (!(this.can && (this.want !== this.w || !this.on))) return; } if (this.can && this.shown && (this.want !== this.w || !this.on)) { this.can = 0; this.gen = this.run(1); } let s; do s = this.gen.next().value; while (s[0] === ''); this.wait = s[1]; this.fr = s; this.shown = !!s[0]; }
+  // ---- shooting
+  ship(dt) {                                                 // the two machine guns on the axle: hold the button, short bursts, they get hot
+    const ok = (S.mode === 'FLY' || S.mode === 'LANDED') && !S.dead && !S.racing && !S.stand; S.hot = ok && ((S.F.b === S.nav && S.F.rot && solid(S.nav) && S.navAlt < 30) || mpx.close(4)); const go = S.hot && !this.jam && (I.lmb || I.hold.fire);
+    if (!go) { this.heat = Math.max(0, this.heat - dt * .5); if (this.jam && this.heat < .3) this.jam = 0; this.gap = Math.max(0, this.gap - dt); return; } for (this.gap -= dt; this.gap <= 0 && !this.jam; this.gap += .07) this.round(); this.gap = Math.max(this.gap, -.02);
+  }
+  round() {
+    const inv = v => S.F.rot ? v.applyQuaternion(S.F.b.qInv) : v, nose = new V(0, 0, -1).applyQuaternion(S.q), d = inv(new V(0, 0, -1).applyQuaternion(cam.quaternion)).normalize(); if (d.dot(nose) < .9) d.copy(nose); const eye = camF.clone(), s = this.side = -(this.side || 1); this.shots = (this.shots || 0) + 1; this.lastShip = S.time;
+    let to = null, c = .9991; const see = p => { const v = t4.copy(p).sub(eye), l = v.length(); if (l > 1.3 || l < .012) return; const k = v.dot(d) / l; if (k > c) { c = k; to = p.clone(); } }; for (const h of mpx.hulls()) if (!h.me) see(h.p); for (const o of mpx.drones()) see(o.p); for (const f of mpx.foot(null)) see(t2.copy(f.p).addScaledVector(t1.copy(f.p).normalize(), .0009).clone());      // both barrels meet at what is under the cross
+    if (!to) { const e = eye.clone().addScaledVector(d, 1.3), g = this.ground(eye, e, 2, 4); to = eye.clone().addScaledVector(d, g > 0 ? Math.max(.03, g * 1.3) : .7); }
+    const p = new V(s * 1.7, .22, -2.42).multiplyScalar(.001).applyQuaternion(S.vis).add(S.pos), v = to.sub(p).normalize(), w = .0045; v.x += (R() - R()) * w; v.y += (R() - R()) * w; v.z += (R() - R()) * w; v.normalize(); const vel = S.vel.clone().multiplyScalar(1000), rt = new V(s, 0, 0).applyQuaternion(S.vis), dn = new V(0, -1, 0).applyQuaternion(S.vis);
+    mpx.fire(p, v, 8, this.shots, 0, vel); this.S.flash(p, 1.7, vel); this.launch(8, p, v, this.shots, { own: true }); if (!this.low || this.shots % 2) this.S.casing('brass', p.clone().addScaledVector(dn, .0003), vel.multiplyScalar(.93).addScaledVector(rt, 2 + R()).addScaledVector(dn, 2)); snd.play('bd_hmgfire', .27, .8 + R() * .07); if (this.shots % 3 === 0) snd.play('bd_farhmg', .1, .9); S.shake = Math.max(S.shake, .14); this.kick = Math.min(1, this.kick + .3); if ((this.heat += .021) >= 1) { this.heat = 1; this.jam = 1; snd.play('bd_dryfire', .5, .7); }
+  }
+  shoot(k) {
+    const m = S.man, d = t3.set(0, 0, -1).applyQuaternion(cam.quaternion); if (S.F.rot) d.applyQuaternion(S.F.b.qInv); d.normalize(); const eye = S.view === 1 ? camF.clone() : camF.clone().addScaledVector(d, m.dist / 1000), seed = Math.floor(R() * 1e9); this.kick = Math.min(1.4, this.kick + (k === 1 ? .5 : 1)); S.shake = Math.max(S.shake, k === 1 ? .1 : k === 3 ? .05 : .3);
+    const mz = this.muzzle(new V()); const e2 = eye.clone(), d2 = d.clone(); const lock = k === 2 ? this.lockOn(eye, d) : 0; const vel = S.stand ? S.vel.clone().multiplyScalar(1000) : null; mpx.fire(e2, d2, k, seed, lock, vel); this.launch(k, e2, d2, seed, { own: true, from: mz, lock, vel }); if (S.view !== 1 && k !== 3 && k !== 5) this.S.flash(mz, k === 1 ? 1.4 : 1, vel); if (k === 0) { this.S.spark(mz, t4.copy(d).multiplyScalar(13), this.low ? 6 : 14, 3); }
+  }
+  lockOn(p, d) { let b = 0, c = .990; for (const h of mpx.hulls()) { if (!h.id || h.me) continue; const v = t4.copy(h.p).sub(p), l = v.length(); if (l > .9 || l < .012) continue; const k = v.dot(d) / l; if (k > c) { c = k; b = h.id; } } return b; }       // rockets chase a ship you point at
+  muzzle(o) { if (S.view === 1) { const p = cam.aspect < 1 ? .8 : 1; o.set(0, -.13 * p, -.62).applyQuaternion(cam.quaternion).multiplyScalar(.001); } else { const g = pilot.gun; g.updateWorldMatrix(true, false); o.copy(g.userData.hold.muzzle).applyMatrix4(g.matrixWorld).multiplyScalar(.001); } if (S.F.rot) o.applyQuaternion(S.F.b.qInv); return o.add(camF); }
+  grip(o) { pilot.gun.getWorldPosition(o).multiplyScalar(.001); if (S.F.rot) o.applyQuaternion(S.F.b.qInv); return o.add(camF); }
+  shell(k) { if (this.low && k === 'link') return; const q = cam.quaternion, f = (o, x, y, z) => { o.set(x, y, z).applyQuaternion(q); if (S.F.rot) o.applyQuaternion(S.F.b.qInv); return o; }; const p = S.view === 1 ? f(new V(), .2, -.3, -.72).multiplyScalar(.001).add(camF) : this.grip(new V()); this.S.casing(k, p, S.stand ? f(new V(), 1.4 + R() * .9, 1.8 + R() * .9, 0).addScaledVector(S.vel, 1000) : f(new V(), 1.4 + R() * .9, 1.8 + R() * .9, -.2 + R() * .4)); }
+  launch(k, p, d, seed, o) {                                 // the same shot comes out on every screen: the seed decides the spread
+    const r = rng(seed), tri = a => (r() - r()) * a * RAD, up = t4.copy(p).normalize().clone(), rt = d.clone().cross(up).normalize(), u2 = rt.clone().cross(d), bend = (a, b) => d.clone().addScaledVector(rt, Math.tan(a)).addScaledVector(u2, Math.tan(b)).normalize();
+    if (k === 0) { const n = new Map(); for (let i = 0; i < 9; i++) { const h = this.ray(p, i < 4 ? bend(tri(5), tri(1)) : bend(tri(2.5), tri(2.5)), o, .5, i % 2 === 0); const v = h?.foot || h?.ship || h?.drone; if (v && (v.id || h.drone)) { const e = n.get(v) || [h, 0]; e[1]++; n.set(v, e); } } if (o.own) for (const [h, c] of n.values()) this.credit(h, 0, c); }
+    else if (k === 1) { const h = this.ray(p, bend(tri(4), tri(4)), { ...o, far: .45 }, 1, true); if (h && o.own) this.credit(h, 1, 1); }
+    else if (k === 8) { const h = this.ray(p, d, { ...o, far: 1.3, v: 700 }, 1.5, seed % 2 === 0); if (h && o.own) this.credit(h, 8, 1); }
+    else if (k === 5) for (const x of [-8, -6, -4, -2, 0, 1, 2, 4, 6, 8]) this.ball(5, p.clone().addScaledVector(rt, x * U / 1000), bend(0, x ? (r() * 4 - 2) * RAD : 0), o); else this.ball(k, p, d, o);
+  }
+  ball(k, p, d, o) { if (this.B.length > 90) this.B.shift(); this.B.push({ k, p: p.clone().addScaledVector(d, .0004), d: d.clone().multiplyScalar(K[k].v).add(o.vel || t5v), off: o.from ? o.from.clone().sub(p) : new V(), own: o.own, id: o.id, lock: o.lock, t: 0, F: S.F.b, n: 0, r: R() * 6 }); }
+  score(id, w, n, part) { this.mark = .25; if (S.time - (this.ot || 0) > .12) { this.ot = S.time; if (!part) snd.play('ouch', .35, 1.3); } mpx.hit(id, w, n, part); }
+  credit(h, w, n) { if (h.foot) this.score(h.foot.id, w, n); else if (h.ship?.id && !h.ship.me) this.score(h.ship.id, w, n, 1); else if (h.drone) { this.mark = .25; mpx.dhit(h.drone, w, n); } }
+  other(p, d, id, from, k, seed, lock, vel) { this.launch(k, p, d.normalize(), seed, { own: false, id, from, lock, vel }); if (k === 8) { const v = this.vol(p); this.S.flash(p, 1.7, vel); snd.play('bd_hmgfire', .45 * v, .82); return snd.play('bd_farhmg', .3 * (1 - v) * Math.min(1, v * 6), .9); } const v = this.vol(p), far = 1 - v, n = ['sgfire', 'hmgfire', 'dsrfire', 'plsm9', 'glaunch', 'plsaltfr'][k]; snd.play('bd_' + n, .5 * v); if (k < 2) snd.play(k ? 'bd_farhmg' : 'bd_farsht', .3 * far * Math.min(1, v * 4)); if (from && k !== 3 && k !== 5) this.S.flash(from, k === 1 ? 1.4 : 1); }
+  vol(p) { const d = p.distanceTo(S.mode === 'WALK' || S.mode === 'EVA' ? S.man.pos : S.pos) * 1000; return 1 / (1 + d / 28); }
+  near(p, q, own, id) {                                      // people, rocks and ships between p and q
+    let best = null, k = 2; for (const o of near.hits) { const [d, j] = segDist(p, q, o.c); if (d < o.r && j < k) { k = j; best = { rock: o }; } }
+    for (const f of mpx.foot(own ? null : id)) { const u = f.p.clone().normalize(); for (const h of [.35, .85, 1.35, 1.7]) { const [d, j] = segDist(p, q, t3.copy(f.p).addScaledVector(u, h / 1000).clone()); if (d < (h > 1.5 ? .24 : .40) && j < k) { k = j; best = { foot: f }; } } }
+    if (!own) { const u = t4.copy(S.man.pos).normalize().clone(); if (S.mode === 'WALK') for (const h of [.35, .85, 1.35]) { const [d, j] = segDist(p, q, t3.copy(S.man.pos).addScaledVector(u, h / 1000).clone()); if (d < .4 && j < k) { k = j; best = { me: 1 }; } } }
+    for (const h of mpx.hulls()) { if ((own && h.me && S.mode !== 'WALK') || (!own && h.id === id)) continue; for (const [x, r] of [[0, 1.9], [-3.8, 1], [3.8, 1], [-7.6, 3.4], [7.6, 3.4]]) { const [d, j] = segDist(p, q, t3.copy(h.p).addScaledVector(h.r, x / 1000).clone()); if (d < r && j < k) { k = j; best = { ship: h }; } } }
+    for (const o of mpx.drones()) { const [d, j] = segDist(p, q, o.p); if (d < 1.05 && j < k) { k = j; best = { drone: o }; } } return [best, k];
+  }
+  solid(p) { return !small(S.F.b) && p.length() < groundAt(p) || !!mpx.inside?.(p); }
+  ground(p, q, k, step) { const L = p.distanceTo(q) * 1000, end = Math.min(L, L * k), c = new V(); let a = 0, s = step; while (a < end) { const b = Math.min(end, a + s); if (this.solid(c.lerpVectors(p, q, b / L))) { let lo = a, hi = b; for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (this.solid(c.lerpVectors(p, q, m / L))) hi = m; else lo = m; } return lo / L; } a = b; s = Math.min(8, s * 1.14); } return -1; }
+  ray(p, d, o, dmg, tracer) {
+    const q = p.clone().addScaledVector(d, o.far || .28); let [b, k] = this.near(p, q, o.own, o.id); const g = this.ground(p, q, k, .8); if (g >= 0) { b = { ground: 1 }; k = g; } const h = new V().lerpVectors(p, q, Math.min(1, k)); if (tracer) { const t = this.tr[this.ti = (this.ti + 1) % this.tr.length], f = o.from || p; t.p.copy(f); t.d.copy(h).sub(f); t.l = t.d.length() * 1000; t.d.normalize(); t.t = 1; t.x = 0; t.F = S.F.b; t.v = o.v || 0; }
+    if (!b) return null; b.p = h; this.impact(b, d, dmg, o.own); if (o.v && b.ground) for (let i = 0; i < 2; i++) this.S.fume(b.p, .9, .55, 3); return b;
+  }
+  impact(b, d, dmg, own) {
+    const up = t4.copy(b.p).normalize().clone(), v = this.vol(b.p); b.p.addScaledVector(d, -.00006); this.S.puff(b.p, up); if (b.ship || b.drone) snd.play('clang', .3 * v + .02, 1.5 + R() * .4); else if (!b.foot && !b.me && R() < .5 && S.time - (this.rt || 0) > .09) { this.rt = S.time; snd.play(`bd_ricoche${1 + Math.floor(R() * 7)}`, .3 * v); } if (b.rock) this.rock(b.rock, dmg, up, own); if (b.ground && !mpx.inside?.(t1.copy(b.p).addScaledVector(d, .0003))) marks.spot(b.p, S.F.b, groundAt);
+  }
+  rock(o, dmg, up, own) { if (o.hp <= 0) return; o.hp -= dmg; if (o.hp > 0) return; const v = this.vol(o.c); near.crush(o); snd.play('crumble', Math.min(.8, .3 + o.r * .5) * Math.max(.25, v), 1.25 - Math.min(.5, o.r * .25)); const c = o.col || near.al || [.4, .38, .35]; for (let i = 0; i < 14 + o.r * 22; i++) emit(t1.copy(o.c).addScaledVector(t3.set(R() - .5, R() - .5, R() - .5), o.r * .0012), t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.009).addScaledVector(up, .002 + R() * .005), .12 + R() * (.4 + o.r * .7), .6 + R(), c.map(x => Math.min(1, x * (1.4 + R())))); if (own) S.crushed = (S.crushed || 0) + 1; }
+  boom(b, p, direct) {                                       // rockets and grenades: Doom's 150 unit blast
+    const up = t4.copy(p).normalize().clone(), v = this.vol(p), far = p.distanceTo(S.mode === 'WALK' || S.mode === 'EVA' ? S.man.pos : S.pos) * 1000, q = p.clone().addScaledVector(up, .0003); this.S.boom(q, up); snd.play(R() < .5 ? 'bd_explode1' : 'bd_explode2', .75 * v + .03); if (far > 40) snd.play('bd_distantexp', .35 / (1 + far / 400)); S.shake = Math.max(S.shake, 1.6 / (1 + far / 9)); for (const o of [...near.hits]) if (o.c.distanceTo(p) * 1000 < 3 + o.r) this.rock(o, 60, up, b.own);
+    for (let i = 0; i < (this.low ? 5 : 12); i++) { const m = t1.copy(p).addScaledVector(t2.set(R() - .5, R() - .5, R() - .5), .0016); if (!mpx.inside?.(m)) marks.spot(m, S.F.b, groundAt); } if (b.own) for (const h of mpx.hulls()) { if (!h.id || h.me) continue; const d = Math.max(0, h.p.distanceTo(p) * 1000 - 5), hit = direct?.ship === h; if (hit || d < SPLASH) this.score(h.id, b.k, hit ? 2 : +(1 - d / SPLASH).toFixed(2), 1); } if (b.own) for (const o of mpx.drones()) { const d = Math.max(0, o.p.distanceTo(p) * 1000 - 1), hit = direct?.drone === o; if (hit || d < SPLASH) this.credit({ drone: o }, b.k, hit ? 2 : +(1 - d / SPLASH).toFixed(2)); }
+    if (b.own) for (const f of mpx.foot(null)) { const c = t3.copy(f.p).addScaledVector(up, .0009), d = Math.max(0, c.distanceTo(p) * 1000 - .4), hit = direct?.foot?.id === f.id; if (hit || d < SPLASH) this.score(f.id, b.k, hit ? 2 : +(1 - d / SPLASH).toFixed(2)); }
+    const m = S.man; if (S.mode === 'WALK' && !S.hop) { const c = t3.copy(m.pos).addScaledVector(up, .0009), d = c.distanceTo(p) * 1000; if (d < SPLASH && (S.F.b.g || 1) < 60) { m.vy = Math.min(Math.sqrt(2 * (S.F.b.g || 1) * 500), Math.max(m.vy, 0) + 12 * (1 - d / SPLASH)); m.air = true; m.jt = 0; } }
+  }
+  fly(b, dt) {
+    const c = K[b.k]; b.t += dt; if (b.F !== S.F.b || b.t > c.life) return false; const up = t4.copy(b.p).normalize().clone(); if (c.g) b.d.addScaledVector(up, -Math.min(25, S.F.b.g || 1) * c.g * dt); if (b.lock && b.t > .12) { const h = mpx.hulls().find(x => x.id === b.lock); if (h) { const v = Math.min(165, b.d.length() + 130 * dt); b.d.normalize().lerp(t2.copy(h.p).sub(b.p).normalize(), Math.min(1, dt * 3.4)).normalize().multiplyScalar(v); } else b.lock = 0; } const q = b.p.clone().addScaledVector(b.d, dt / 1000); let [h, k] = this.near(b.p, q, b.own, b.id); const g = this.ground(b.p, q, k, .5); if (g >= 0) { h = { ground: 1 }; k = g; }
+    if (h) { const p = new V().lerpVectors(b.p, q, Math.min(1, k)).addScaledVector(b.d, -.00008 / c.v); if (b.k === 2 || b.k === 4) this.boom(b, p, h); else { const v = this.vol(p); this.S.zap(p, up); snd.play('impact', .35 * v + .02, 1.25 + R() * .2); if (h.rock) this.rock(h.rock, 2, up, b.own); if (b.own) this.credit(h, b.k, 1); if (h.ground && !mpx.inside?.(p)) marks.spot(p, S.F.b, groundAt); } return false; }
+    b.p.copy(q); b.n += dt / TIC; const e = Math.max(0, 1 - b.t / .22), at = t1.copy(b.p).addScaledVector(b.off, e).clone(), s = this.toCam(at, new V()), dist = s.length(), a = clamp((dist - .5) / 1.2, 0, 1);
+    if (b.k === 3 || b.k === 5) { this.S.put('LENBA', s, .15, .45 * a, 2); this.S.put('SPKBA', s, .125, .8 * a, 2, b.r + b.t * 20); this.S.put('FIR5C', s, .16, .45 * a, 2, b.r - b.t * 30); return true; }
+    if (b.n > 1) { b.n %= 1; if (b.k === 2) this.S.trail(at); else this.S.wisp(at); } const vd = toW(t2.copy(b.d), t3).normalize().applyQuaternion(t5.copy(cam.quaternion).invert()), side = Math.hypot(vd.x, vd.y), away = -vd.z, ang = Math.atan2(vd.y, vd.x), r = vd.x > 0 ? ang : ang - Math.PI, sx = vd.x > 0 ? -1 : 1;
+    if (b.k === 2) { this.S.put('LEYSO', t1.copy(s).addScaledVector(toW(t2.copy(b.d), t3).normalize(), -.5), .6, .8 * a, 2); const f = away > .92 ? 'MISLA5' : away > .38 ? 'MISLA4A6' : away > -.38 ? 'MISLA3A7' : away > -.92 ? 'MISLA2A8' : 'MISLA1'; this.S.put(f, s, .5, a, 1, side > .3 ? r : 0, side > .3 ? sx : 1); } else this.S.put(GREN[Math.floor(b.t / TIC / 5) % 8], s, .5, a, 0, 0, sx); return true;
+  }
+  toCam(p, o) { return toW(t2.copy(p).sub(camF), o).multiplyScalar(1000); }
+  // ---- every frame
+  update(dt) {
+    this.ship(dt); const m = S.man, walk = (S.mode === 'WALK' && m.armed && !S.hop) || !!S.stand; this.on = walk && S.gun; if (I.lmb || I.hold.fire) { if (!this.pf) this.at.fire = S.time; this.pf = 1; } else this.pf = 0; if (this.alt()) { if (!this.pa) this.at.alt = S.time; this.pa = 1; } else this.pa = 0; if (!this.on) this.at.fire = this.at.alt = -9; if (!walk && this.shown) { this.gen = this.run(); this.wait = 0; this.shown = 0; this.zoomed = 0; this.z = 1; this.quiet(); this.fr = no(1); }
+    this.kick *= Math.exp(-dt * 11); this.zs += (this.z - this.zs) * Math.min(1, dt * 22); this.acc = Math.min(6, this.acc + dt / TIC); while (this.acc >= 1) { this.acc--; this.tic(); } pilot.gun.userData.set(this.w); this.view(dt); this.hud();
+    this.B = this.B.filter(b => this.fly(b, dt)); for (const t of this.tr) if (t.t) { t.x += (t.v || 153) * dt; const L = Math.min(t.v ? 12 : 3.2, t.x + .2), wd = t.v ? 3.5 : 1; if (t.F !== S.F.b || t.x >= t.l) { t.t = 0; t.m.visible = false; continue; } t.m.visible = t.x > .6; this.toCam(t1.copy(t.p).addScaledVector(t.d, t.x / 1000), t.m.position); t.m.quaternion.setFromUnitVectors(Z, toW(t.d, t3).normalize()); t.m.scale.set(wd, wd, L); }
+    this.S.update(dt, { F: S.F.b, g: S.F.b.g || 1, light: .1 + .9 * world.lit * (.25 + .75 * (world.day ?? 1)), ear: m.pos, ground: groundAt, toCam: (p, o) => this.toCam(p, o) });
+  }
+  view(dt) {                                                 // Doom's 320 x 200 screen, laid over ours: the weapon stands on the bottom edge
+    const c = this.cv, f = this.fr, on = S.view === 1 && (S.mode === 'WALK' || S.stand) && f?.[0] && S.ui !== undefined, W0 = innerWidth, H0 = innerHeight; document.body.classList.toggle('armed', !!this.on); if (!on || !this.img.complete) { if (this.vis) { c.style.display = 'none'; this.vis = 0; this.key = ''; } return; } const r = G[f[0]]; if (!r) return;
+    if (this.key !== f[0]) { const x = this.cx; this.key = f[0]; x.clearRect(0, 0, 560, 230); if (f[0] === 'SNIPA') { x.fillStyle = '#000'; x.fillRect(0, 0, 560, 230); x.clearRect(r[4] + 120, Math.max(0, r[5] + 30), r[2], r[3]); } x.drawImage(this.img, r[0], r[1], r[2], r[3], r[4] + 120, r[5] + 30, r[2], r[3]); }
+    const kx = f[0] === 'SNIPA' ? H0 / 240 : Math.min(H0 / 240, W0 / 235), ky = kx * 1.2, m = S.man, a = f[5] && !this.zoomed && !m.air ? Math.min(14, m.mv * 1.7) : 0; this.bob += (a - this.bob) * Math.min(1, dt * 9); const ph = S.time * 35 / 64 * 6.283, bx = Math.cos(ph) * this.bob, by = Math.abs(Math.sin(ph)) * this.bob, l = f[2] ? 1 : Math.round((.45 + .55 * Math.min(1, world.lit * (.2 + .8 * (world.day ?? 1)))) * 20) / 20;
+    if (!this.vis) { c.style.display = 'block'; this.vis = 1; } const sz = kx.toFixed(3); if (this.sz !== sz) { this.sz = sz; c.style.width = 560 * kx + 'px'; c.style.height = 230 * ky + 'px'; } c.style.transform = `translate(${(W0 / 2 - 280 * kx + (bx + f[3]) * kx).toFixed(1)}px,${(H0 - 230 * ky + (by + f[4]) * ky).toFixed(1)}px)`; if (this.l !== l) { this.l = l; c.style.filter = l < 1 ? `brightness(${l})` : ''; }
+  }
+  hud() { const k = `${this.on ? 1 : 0}${this.want}${this.n[this.want]}${this.fired || 0}`; if (k === this.hk) return; this.hk = k; const e = document.querySelector('#ammo'); if (!e) return; e.querySelector('b').textContent = this.n[this.want] === Infinity ? '\u221e' : this.n[this.want]; e.querySelector('i').textContent = NAMES[this.want]; e.querySelectorAll('u').forEach((u, i) => u.classList.toggle('on', i === this.want)); }
+}
+const t5 = new QU(), t5v = new V();
+export const SOUNDS = 'sgfire stgnpump shell_in dryfire hmgfire chgnpkup glaunch grllo1 grllo2 dsrfire dsrlaun rlandraw reload plsm9 plsdraw plready plscharg plsfull plsaltfr bepbep farsht farhmg explode1 explode2 distantexp dscasin1 dscasin2 dscasin3 ricoche1 ricoche2 ricoche3 ricoche4 ricoche5 ricoche6 ricoche7'.split(' ').map(n => 'bd_' + n);

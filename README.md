@@ -1,0 +1,72 @@
+# AXLE ONE v1.2.0
+
+A space exploration game in the browser, written from scratch. You fly the polished steel ship from `generated_video.mp4` through the real solar system, with real positions for the current time, and on to the stars and the galaxy.
+
+- Project folder: `D:\vibe\galaxy-dolly`
+- Live site: https://galaxy.larrywew.fun (VPS folder `/var/www/galaxy`)
+
+## Build and deploy
+
+```
+npm install
+node tools/build.mjs          # makes dist/, static files for any web server
+node tools/build.mjs --dev    # same, with source maps and no minifying
+```
+
+```
+sh tools/deploy_mp.sh         # multiplayer server: service galaxy-mp on the VPS (only when server/ changed)
+sh tools/deploy.sh            # the game: dist/ to /var/www/galaxy, leaves the live data files alone
+```
+
+Multiplayer runs as the service `galaxy-mp` in `/opt/galaxy-mp` on 127.0.0.1:8946. nginx passes `/mp` to it. `https://galaxy.larrywew.fun/mp` shows how many are flying. Browsers must be able to reach the live tile servers listed under Sources.
+
+## Where things are
+
+| File | Job |
+|---|---|
+| `src/app.js` | loading, main loop, aiming, info cards, cockpit screens, sound mix, keys |
+| `src/main.js` | flight, autopilot, landing, driving, walking, spacewalks, camera |
+| `src/ephem.js`, `sats.js` | where every planet, moon, spacecraft and satellite is right now |
+| `src/planet.js`, `glsl.js` | planets, atmospheres, streamed imagery and terrain |
+| `src/sky.js`, `world.js` | stars, Milky Way, galaxy, black hole, lighting |
+| `src/near.js` | rocks, trees, grass, footprints |
+| `src/ship.js`, `pilot.js`, `models.js` | ship, cockpit, pilot, spacecraft |
+| `src/data.js` | facts and figures shown in the game |
+| `src/aerial.js`, `city.js`, `cityworker.js` | close-up aerial photos and buildings on Earth |
+| `src/wheels.js`, `map3d.js` | tyres, skids and burnouts, the 3D map |
+| `src/mp.js`, `server/mp.mjs` | multiplayer: browser side and server (server decides hits and damage) |
+| `src/gun.js`, `gunfx.js`, `gundata.js` | the four guns, their effects, and the generated picture index |
+| `src/hud.js`, `input.js`, `audio.js` | screen text and map, controls, sound |
+| `tools/fetch_ephem.py`, `fetch_tle.py` | refresh live data from NASA JPL and CelesTrak |
+| `tools/build_guns.py` | `python -I tools/build_guns.py raw/brutal/pk3` rebuilds gun pictures and sounds from an unpacked Brutal Doom v21 |
+| `tools/make_sounds.mjs` | regenerates sounds, needs `ELEVENLABS_API_KEY` in the environment |
+
+Web address options for testing: `?at=lat,lon`, `alt=km`, `t=2026-12-22T05:00:00Z`, `low`, `high`, `touch`, `scale=0.7`.
+
+## Refreshing the live data
+
+The VPS does this every 6 hours: `/etc/cron.d/galaxy-data` runs `/opt/galaxy-tools/refresh.sh` as `www-data`. The last run is logged in `/var/log/galaxy-data/last.log`, and a failed download keeps the old file. When deploying, do not overwrite `data/ephem.json` and `data/sats.tle` with older local copies. To run it by hand:
+
+```
+python3 fetch_ephem.py /var/www/galaxy/data/ephem.json
+python3 fetch_tle.py /var/www/galaxy/data/sats.tle
+```
+
+Planets are calculated and never go stale. Satellite orbits drift after a week or two, and the Mars and Moon orbiters have exact data for about 8 days. After that they repeat known orbits.
+
+## What is real and what is not
+
+- Real: positions, sizes, spins, tilts, star map, satellite orbits, country borders, time zones, Earth terrain and imagery, Moon and Mars terrain.
+- Travel speed is a cheat. Nothing real goes faster than light.
+- Brightness is adjusted for each world so dark ones can be seen.
+- Exoplanet surfaces are artistic guesses. Parts of some moons and Pluto were never photographed, so they look plain.
+- Small ground detail (rocks, grass, trees, fine bumps) is generated.
+- Clouds on Earth are a typical pattern, not live weather.
+- The ozone layer is drawn far brighter than real.
+- The pilot is a stylised sculpt based on the supplied picture.
+
+## Sources
+
+NASA JPL Horizons, astronomy-engine, CelesTrak, Solar System Scope textures (CC BY 4.0), NASA/JPL/USGS maps, Sentinel-2 cloudless by EOX (contains modified Copernicus Sentinel data), AWS Terrain Tiles, MOLA, LOLA, HYG star database, Natural Earth, OpenStreetMap buildings by OpenFreeMap, national aerial photos (listed in the game's help), ElevenLabs for sound.
+
+Guns, their animations and sounds come from Brutal Doom v21 by Sergeant Mark IV and contributors. Doom belongs to id Software. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.
