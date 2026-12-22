@@ -1,0 +1,2 @@
+# every server test, four parts at once, each on its own server. sh test/play/server.sh
+cd "$(dirname "$0")/../.."; T=$(mktemp -d); P=8961; for k in foot ship drones self; do ( PORT=$P ORIGINS='*' FAST=1 node server/mp.mjs > $T/s_$k 2>&1 & s=$!; sleep .6; f=mptest; [ $k = self ] && f=self; PART=$k timeout 50 node test/play/$f.mjs ws://127.0.0.1:$P > $T/o_$k 2>&1; kill $s ) & P=$((P+1)); done; wait; cat $T/o_* | grep "FAIL\|good\|Error"; cat $T/s_* | grep -i error; rm -r $T

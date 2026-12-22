@@ -1,7 +1,7 @@
 // audio.js v1.1 - soft, deep, never loud. Loops crossfade with themselves so there are no seams.
 let ac = null, master, bus = {}, buf = {}, have = new Set(), loops = {}, want = {}; // levels the player sets in the SOUND panel, 0 to 1, remembered on this device
 export const lev = { master: .8, music: .45, sfx: .85, amb: .85, voice: .3 }; try { const o = JSON.parse(localStorage.getItem('axle.snd') || '{}'); if (!o.v) delete o.voice; for (const k in lev) if (typeof o[k] === 'number') lev[k] = Math.max(0, Math.min(1, o[k])); } catch { }
-const duck = { amb: 1, music: 1 }, lg = k => (k in lev ? (lev[k] / { music: .8, sfx: .85, amb: .85, voice: .9, master: .8 }[k]) ** 1.7 : 1) * (duck[k] ?? 1);
+const duck = { amb: 1, music: 1 }, lg = k => (k === 'voice' ? lev.voice : k in lev ? (lev[k] / { music: .8, sfx: .85, amb: .85, voice: .9, master: .8 }[k]) ** 1.7 : 1) * (duck[k] ?? 1);
 export function setLevel(k, v) { lev[k] = Math.max(0, Math.min(1, v)); try { localStorage.setItem('axle.snd', JSON.stringify({ ...lev, v: 2 })); } catch { } sync(); }
 const bg = (k, d, t) => { duck[k] = d; bus[k].gain.setTargetAtTime(lg(k), ac.currentTime, t); };
 export const vol = { master: .75, voice: true, music: true, muted: false };

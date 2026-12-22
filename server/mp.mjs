@@ -1,8 +1,8 @@
-// mp.mjs v2.0 - AXLE ONE multiplayer. Keeps who is flying, passes positions and chat around, referees every hit, runs the drones and keeps score. Stores nothing on disk.
+// mp.mjs v2.1 - AXLE ONE multiplayer. Keeps who is flying, passes positions and chat around, referees every hit, runs the drones and keeps score. Stores nothing on disk.
 // PORT (default 8946), HOST (127.0.0.1), ORIGINS (comma list of allowed sites). nginx passes /mp here. FAST=1 makes drones come quickly, for tests.
 import http from 'http'; import { WebSocketServer } from 'ws'; import { HOT, HOT_MS, hotAt, RACES } from '../src/spots.js';
 const PORT = +process.env.PORT || 8946, HOST = process.env.HOST || '127.0.0.1', ORIGINS = (process.env.ORIGINS || 'https://galaxy.larrywew.fun').split(','), FAST = !!process.env.FAST;
-const TICK = 80, FAR = 8, MAX = 80, PER_IP = 10, MAX_MSG = 1200, RATE = 60, IDLE = 180e3;   // ms per snapshot, far players every FAR ticks, limits
+const TICK = 80, FAR = 8, MAX = 80, PER_IP = 10, MAX_MSG = 1200, RATE = 90, IDLE = 180e3;   // ms per snapshot, far players every FAR ticks, limits
 const COLORS = ['#ff9a63', '#6fd3ff', '#8dffb0', '#ffd75e', '#ff8fb8', '#b7a2ff', '#5ff0de', '#ffb35c', '#a8e05f', '#ff7d7d', '#86b8ff', '#f2a3ff'];
 const P = new Map(); let nid = 1, tick = 0; const num = v => typeof v === 'number' && Number.isFinite(v), D = Math.PI / 180;
 const send = (p, o) => { if (p.ws.readyState === 1 && p.ws.bufferedAmount < 262144) p.ws.send(typeof o === 'string' ? o : JSON.stringify(o)); };
@@ -14,11 +14,11 @@ const count = () => all({ t: 'n', n: flying().length });
 const okState = s => Array.isArray(s) && s.length === 28 && typeof s[1] === 'string' && /^[\w-]{1,24}$/.test(s[1]) && s.every((v, i) => i === 1 || num(v));
 const vec = a => Array.isArray(a) && a.length === 3 && a.every(num), len = a => Math.hypot(...a), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const M = { b: 1, rot: 2, mode: 3, p: 4, man: 15 };                                        // places inside a state array, see src/mp.js
-// weapons: 0 shells, 1 bullet, 2 rocket, 3 plasma, 4 grenade, 5 plasma burst (Doom's numbers), 7 run over by a ship, 8 the ship's machine guns
-const DMG = { 0: n => 13 * Math.min(9, Math.max(1, n | 0)), 1: () => 20, 2: n => n >= 2 ? 300 : 100 * Math.max(0, Math.min(1, n)), 3: () => 40, 4: n => n >= 2 ? 150 : 100 * Math.max(0, Math.min(1, n)), 5: () => 50, 7: () => 150, 8: () => 16 }, GAP = [500, 70, 350, 90, 900, 900, 1e9, 1e9, 40], CRED = [1, 1, 6, 1, 6, 10, 0, 0, 1];   // damage, fastest allowed shots in ms, hits one shot can earn
+// weapons: 0 shells, 2 rocket, 3 plasma, 5 plasma burst, 7 run over by a ship, 8 the ship's machine guns, 10 Ripper, 11 Devastator, 12 BFG ball, 13 BFG rays. Only what you do to yourself: 20 a long fall, 21 the kill command
+const near1 = n => Math.max(0, Math.min(1, n)), DMG = { 0: n => 13 * Math.min(9, Math.max(1, n | 0)), 2: n => n >= 2 ? 300 : 100 * near1(n), 3: () => 40, 5: () => 50, 7: () => 150, 8: () => 16, 10: () => 12, 11: n => n >= 2 ? 70 : 45 * near1(n), 12: n => n >= 2 ? 1000 : 200 * near1(n), 13: n => 20 * Math.min(50, Math.max(1, n | 0)) }, GAP = { 0: 500, 2: 350, 3: 90, 5: 900, 8: 40, 10: 35, 11: 170, 12: 1000 }, CRED = { 0: 1, 2: 6, 3: 1, 5: 10, 8: 1, 10: 2, 11: 4, 12: 8 }, SELF = { 2: 60, 11: 30, 12: 100, 20: 5 };   // damage, fastest allowed shots in ms, hits one shot can earn, the most each can do to the one who fired it
 const SHIP = 400, DRONE = 60, BODY = 100, HEAL = 6000, FIX = 10000;                        // health of a ship, a drone and a person, ms without a hit until it is full again
 const foot = p => p.s && p.s[M.mode] >= 2, can = (p, w) => p.s && (w === 8 ? !foot(p) : foot(p) || p.s[25] > 0), at = p => p.s.slice(foot(p) ? M.man : M.p, (foot(p) ? M.man : M.p) + 3), ship = p => p.s.slice(M.p, M.p + 3), same = (a, b) => a.s && b.s && a.s[M.b] === b.s[M.b] && a.s[M.rot] === b.s[M.rot];
-const wOf = m => [0, 1, 2, 3, 4, 5, 7, 8].includes(m.w) ? m.w : 1, nOf = m => num(m.n) ? m.n : 1;
+const wOf = m => Number.isInteger(m.w) && Object.hasOwn(DMG, m.w) ? m.w : -1, nOf = m => num(m.n) ? m.n : 1;
 // ---------------------------------------------------------------- the hot spot
 const dirOf = (la, lo) => [Math.cos(la * D) * Math.cos(lo * D), Math.sin(la * D), -Math.cos(la * D) * Math.sin(lo * D)]; let hot = hotAt(Date.now()); const hotMsg = () => ({ t: 'hot', i: hot, left: HOT_MS - Date.now() % HOT_MS });
 const inHot = p => { if (!p.s || !p.s[M.rot] || p.s[M.b] !== HOT[hot][0]) return false; const d = dirOf(HOT[hot][2], HOT[hot][3]), a = at(p), l = len(a) || 1; return (a[0] * d[0] + a[1] * d[1] + a[2] * d[2]) / l > Math.cos(.01); };
@@ -26,14 +26,14 @@ const inHot = p => { if (!p.s || !p.s[M.rot] || p.s[M.b] !== HOT[hot][0]) return
 let king = 0; function crown() { let b = null; for (const p of flying()) if (p.ks >= 3 && (!b || p.ks > b.ks)) b = p; const id = b ? b.id : 0; if (id !== king) { king = id; all({ t: 'king', id, ks: b?.ks || 0 }); } }
 function score(p, n) { const k = inHot(p) ? 2 : 1; p.pts += n * k; return n * k; }
 function kill(v, by, w, how) {                               // how: s in a ship, f on foot
-  const now = Date.now(), wasKing = v.id === king && by, ks = v.ks; v.hp = BODY; v.sh = SHIP; v.ks = 0; v.safe = now + (how === 's' ? 8000 : 4500); let got = 0; if (by) { by.tags++; by.ks++; got = score(by, 3 + (wasKing ? 5 : 0)); } all({ t: 'tag', id: v.id, by: by ? by.id : 0, w, how, tags: by?.tags || 0, pts: by?.pts || 0, ks: by?.ks || 0, got, ended: ks >= 3 ? ks : 0, king: wasKing ? 1 : 0 }); crown();
+  const now = Date.now(), wasKing = v.id === king && by && by !== v, ks = v.ks; v.hp = BODY; v.sh = SHIP; v.ks = 0; v.safe = now + (how === 's' ? 8000 : 4500); let got = 0; if (by === v) { v.pts--; got = -1; } else if (by) { by.tags++; by.ks++; got = score(by, 3 + (wasKing ? 5 : 0)); } all({ t: 'tag', id: v.id, by: by ? by.id : 0, w, how, tags: by?.tags || 0, pts: by?.pts || 0, ks: by?.ks || 0, got, ended: ks >= 3 ? ks : 0, king: wasKing ? 1 : 0 }); crown();
 }
-function hurt(v, n, by, w, part) {                           // part 1: the ship. An empty parked ship can be blown up too, its owner walks on
+function hurt(v, n, by, w, part, dir) {                      // dir: which way it pushes, Quake style, 8 units a second for every point. part 1: the ship. An empty parked ship can be blown up too, its owner walks on
   const now = Date.now(); if (now < v.safe) return; if (part || !foot(v)) {
     if (now < v.wreck) return; if (now - v.shT > FIX) v.sh = SHIP; v.shT = now; v.sh = Math.round(v.sh - n); if (by) send(by, { t: 'ok', id: v.id, ship: 1, hp: Math.max(0, v.sh / SHIP) }); if (v.sh > 0) return all({ t: 'sh', id: v.id, h: +(v.sh / SHIP).toFixed(2), by: by ? by.id : 0 }); v.sh = SHIP;
     if (foot(v)) { v.wreck = now + 9000; if (by) score(by, 1); return all({ t: 'wreck', id: v.id, by: by ? by.id : 0, pts: by?.pts || 0 }); } return kill(v, by, w, 's');
   }
-  if (now - v.hurt > HEAL) v.hp = BODY; v.hurt = now; v.hp = Math.round(v.hp - n); if (v.hp <= 0) return kill(v, by, w, 'f'); send(v, { t: 'hp', hp: v.hp, by: by ? by.id : 0 }); if (by) send(by, { t: 'ok', id: v.id, hp: v.hp });
+  if (now - v.hurt > HEAL) v.hp = BODY; v.hurt = now; v.hp = Math.round(v.hp - n); if (v.hp <= 0) return kill(v, by, w, 'f'); const l = dir ? len(dir) : 0; send(v, { t: 'hp', hp: v.hp, by: by ? by.id : 0, k: l > .01 ? dir.map(x => Math.round(x / l * Math.min(200, n) * 8)) : undefined }); if (by && by !== v) send(by, { t: 'ok', id: v.id, hp: v.hp });
 }
 const spend = (p, w) => { if (!((p.cred[w] || 0) > 0)) return false; p.cred[w]--; return true; };   // no hit without a shot
 // ---------------------------------------------------------------- drones: they come when someone walks around with a gun out
@@ -61,13 +61,15 @@ srv.on('upgrade', (q, sock, head) => {
 const DO = {
   s(p, m, now) { if (okState(m.s)) { p.s = m.s; p.fresh = true; p.last = now; } },
   say(p, m, now) { const s = words(m.m); if (!s) return; p.talk = Math.min(4, p.talk + (now - p.talkT) / 1600); p.talkT = now; if (p.talk < 1 || (s === p.said && now - p.saidT < 8000)) return send(p, { t: 'slow' }); p.talk--; p.said = s; p.saidT = now; all({ t: 'say', id: p.id, m: s }); },
-  fire(p, m, now) { const w = wOf(m); if (w === 7 || !can(p, w) || !vec(m.p) || !vec(m.d)) return; const v = vec(m.v) && len(m.v) < 5000 ? m.v : undefined; const r = Number.isInteger(m.r) ? m.r & 0x3fffffff : 0, x = Number.isInteger(m.x) ? m.x : 0; if (now - (p.shots[w] || 0) < GAP[w]) return; p.shots[w] = now; p.cred[w] = Math.min(CRED[w] * 12, (p.cred[w] || 0) + CRED[w]); for (const o of flying()) if (o !== p && same(o, p)) send(o, { t: 'fire', id: p.id, w, r, x, v, p: m.p, d: m.d }); },
+  fire(p, m, now) { const w = wOf(m); if (!(w in GAP) || !can(p, w) || !vec(m.p) || !vec(m.d)) return; const v = vec(m.v) && len(m.v) < 5000 ? m.v : undefined; const r = Number.isInteger(m.r) ? m.r & 0x3fffffff : 0, x = Number.isInteger(m.x) ? m.x : 0; if (now - (p.shots[w] || 0) < GAP[w]) return; p.shots[w] = now; p.cred[w] = Math.min(CRED[w] * 12, (p.cred[w] || 0) + CRED[w]); if (w === 12) p.cred[13] = 24; for (const o of flying()) if (o !== p && same(o, p)) send(o, { t: 'fire', id: p.id, w, r, x, v, p: m.p, d: m.d }); },
   hit(p, m, now) {                                           // the shooter says who, the server decides if it counts
     const w = wOf(m), v = P.get(m.id); if (w === 7) { if (!v || v === p || !v.on || foot(p) || !same(p, v) || !foot(v) || dist(ship(p), at(v)) > .05 || now - (p.shots[7] || 0) < 600) return; p.shots[7] = now; return hurt(v, DMG[7](), p, 7, 0); }
-    if (!spend(p, w) || !v || v === p || !v.on || !can(p, w) || !same(p, v)) return; const part = m.s ? 1 : 0; if (dist(at(p), part ? ship(v) : at(v)) > 1.6) return; hurt(v, DMG[w](nOf(m)), p, w, part);
+    if (w < 0 || !spend(p, w) || !v || v === p || !v.on || !can(p, w) || !same(p, v)) return; const part = m.s ? 1 : 0; if (dist(at(p), part ? ship(v) : at(v)) > 1.6) return; hurt(v, DMG[w](nOf(m)), p, w, part, vec(m.k) ? m.k : null);
   },
-  dhit(p, m) { const w = wOf(m); if (w === 7 || !spend(p, w)) return; const z = Z.get(m.id), i = m.i; if (!z || !can(p, w) || p.s[M.b] !== z.b || !(z.hp[i] > 0) || dist(at(p), z.a) > 1.6) return; z.hp[i] -= DMG[w](nOf(m)); if (z.hp[i] > 0) return; p.dr++; const got = score(p, 1), left = z.hp.filter(h => h > 0).length; for (const o of flying()) if (o.s && o.s[M.b] === z.b && dist(at(o), z.a) < 6) send(o, { t: 'dk', id: z.id, i, by: p.id, got, pts: p.pts, left, w: z.w }); if (!left) z.next = Date.now() + NEXT; },
+  dhit(p, m) { const w = wOf(m); if (w < 0 || w === 7 || !spend(p, w)) return; const z = Z.get(m.id), i = m.i; if (!z || !can(p, w) || p.s[M.b] !== z.b || !(z.hp[i] > 0) || dist(at(p), z.a) > 1.6) return; z.hp[i] -= DMG[w](nOf(m)); if (z.hp[i] > 0) return; p.dr++; const got = score(p, 1), left = z.hp.filter(h => h > 0).length; for (const o of flying()) if (o.s && o.s[M.b] === z.b && dist(at(o), z.a) < 6) send(o, { t: 'dk', id: z.id, i, by: p.id, got, pts: p.pts, left, w: z.w }); if (!left) z.next = Date.now() + NEXT; },
   ow(p, m, now) { if (!(p.owed > 0) || now - (p.owT || 0) < 250) return; p.owed--; p.owT = now; hurt(p, 14, null, 9, 0); },     // a drone's bullet reached me. Only as many as were fired at me
+  self(p, m) { const top = Number.isInteger(m.w) && SELF[m.w]; if (top && num(m.n) && m.n > 0 && foot(p)) hurt(p, Math.min(top, m.n), p, m.w, 0); },          // my own rocket, or a long fall
+  kill(p, m, now) { if (!p.s || now - (p.killT || 0) < 2000) return; p.killT = now; kill(p, p, 21, foot(p) ? 'f' : 's'); },
   zone(p, m, now) { if (!vec(m.p) || !p.s) return (p.zone = null); const b = p.s[M.b]; p.zone = { b, p: m.p, at: now, since: p.zone && p.zone.b === b && now - p.zone.at < 9000 ? p.zone.since : now }; }, nozone(p) { p.zone = null; },
   steal(p, m, now) {                                         // swap: I drive off in yours, you are left with mine
     const v = P.get(m.id); if (!v || v === p || !v.on || !foot(p) || !foot(v) || !same(p, v) || !p.s[M.rot] || now < v.wreck || now < p.wreck || dist(at(p), ship(v)) > .025) return; const a = p.s.slice(4, 11), b = v.s.slice(4, 11); for (let i = 0; i < 7; i++) { p.s[4 + i] = b[i]; v.s[4 + i] = a[i]; } [p.sh, v.sh] = [v.sh, p.sh]; [p.shT, v.shT] = [v.shT, p.shT]; send(p, { t: 'stole', id: v.id, s: b }); send(v, { t: 'robbed', by: p.id, s: a }); all({ t: 'theft', id: v.id, by: p.id });

@@ -1,13 +1,18 @@
-// input.js v1.1 - keyboard, mouse and touch all end up in the same few numbers
+// input.js v1.2 - keyboard, mouse and touch all end up in the same few numbers. Keys go through the binds in cmd.js first
+import { keyName, key, binds, on, releaseAll } from './cmd.js';
 export const I = { k: new Set(), mx: 0, my: 0, wheel: 0, free: false, locked: false, touch: false, sx: 0, sy: 0, hold: {}, tap: null };
-export function init(cv, act, playing) {
-  const el = document;
-  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (['Space', 'Tab', 'KeyM', 'ArrowUp', 'ArrowDown', 'Quote', 'Slash', 'KeyT', 'Backspace'].includes(e.code) || (e.ctrlKey && /Key[WASDCEQFRXTG]/.test(e.code) && playing())) e.preventDefault(); if (e.repeat) return; I.k.add(e.code); act(e.code, e); }); addEventListener('keyup', e => I.k.delete(e.code)); addEventListener('blur', () => { I.k.clear(); I.free = I.lmb = false; });
+const LEAVE = /^(F5|F11|F12)$/;
+export function init(cv, act, playing) {                   // act: a chance to take the key first (console, map, help). playing: the game has the keyboard
+  const el = document; let wh = 0;
+  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = keyName(e.code), mine = k && binds.has(k); if (!LEAVE.test(e.code) && !e.metaKey && (mine || e.code === 'Backquote' || (e.ctrlKey && playing()))) e.preventDefault(); if (e.repeat || !k) return; I.k.add(e.code); if (act(k, e)) return; key(k, true); });
+  addEventListener('keyup', e => { I.k.delete(e.code); const k = keyName(e.code); if (k) key(k, false); }); addEventListener('blur', () => { I.k.clear(); releaseAll(); I.free = I.lmb = false; });
   cv.addEventListener('contextmenu', e => e.preventDefault());
-  cv.addEventListener('mousedown', e => { if (I.touch || !playing()) return; if (!I.locked) { try { const p = cv.requestPointerLock({ unadjustedMovement: false }); p?.catch?.(() => { }); } catch { cv.requestPointerLock?.(); } if (e.button === 0) I.tap = { x: e.clientX, y: e.clientY, first: 1 }; return; } if (e.button === 2) I.free = true; else if (e.button === 0) { I.tap = { center: 1 }; I.lmb = true; } });
-  addEventListener('mouseup', e => { if (e.button === 2) I.free = false; if (e.button === 0) I.lmb = false; });
-  el.addEventListener('pointerlockchange', () => { I.locked = el.pointerLockElement === cv; I.free = I.lmb = false; I.skip = 2; }); addEventListener('mousemove', e => { if (!I.locked) return; if (I.skip-- > 0) return; if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; I.mx += e.movementX; I.my += e.movementY; });
-  addEventListener('wheel', e => { if (playing()) I.wheel += Math.max(-3, Math.min(3, e.deltaY / (e.deltaMode ? 3 : 100))); }, { passive: true });
+  cv.addEventListener('mousedown', e => { if (I.touch || !playing()) return; if (!I.locked) { try { const p = cv.requestPointerLock({ unadjustedMovement: false }); p?.catch?.(() => { }); } catch { cv.requestPointerLock?.(); } if (e.button === 0) I.tap = { x: e.clientX, y: e.clientY, first: 1 }; return; } if (e.button === 0) I.tap = { center: 1 }; if (e.button > 2) e.preventDefault(); key(MB[e.button] || '', true); });
+  const MB = ['mouse1', 'mouse3', 'mouse2', 'mouse4', 'mouse5']; addEventListener('mouseup', e => { if (I.locked && e.button > 2) e.preventDefault(); key(MB[e.button] || '', false); });
+  el.addEventListener('pointerlockchange', () => { I.locked = el.pointerLockElement === cv; releaseAll(); I.free = I.lmb = false; I.skip = 2; }); addEventListener('mousemove', e => { if (!I.locked) return; if (I.skip-- > 0) return; if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; I.mx += e.movementX; I.my += e.movementY; });
+  addEventListener('wheel', e => {                          // zoomin and zoomout stay smooth, anything else you bind to the wheel runs once a notch
+    if (!playing()) return; const d = Math.max(-3, Math.min(3, e.deltaY / (e.deltaMode ? 3 : 100))), k = d < 0 ? 'mwheelup' : 'mwheeldown', b = binds.get(k); if (!b) return; if (b === (d < 0 ? 'zoomin' : 'zoomout')) { I.wheel += d; return; } if (Math.sign(wh) !== Math.sign(d)) wh = 0; wh += d; while (Math.abs(wh) >= .99) { wh -= Math.sign(wh); key(k, true); key(k, false); }
+  }, { passive: true });
   // touch: left stick, drag anywhere else to look, two fingers to zoom
   const st = document.getElementById('stick'), nub = st.querySelector('i'); let sid = null; const look = new Map(); let pinch = 0;
   st.addEventListener('pointerdown', e => { sid = e.pointerId; st.setPointerCapture(sid); mv(e); }); const mv = e => { const r = st.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } const dz = v => Math.abs(v) < .14 ? 0 : (v - Math.sign(v) * .14) / .86; I.sx = dz(x); I.sy = dz(-y); nub.style.transform = `translate(${x * 40}px,${y * 40}px)`; }; st.addEventListener('pointermove', e => { if (e.pointerId === sid) mv(e); }); const up = e => { if (e.pointerId !== sid) return; sid = null; I.sx = I.sy = 0; nub.style.transform = ''; }; st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
@@ -15,5 +20,5 @@ export function init(cv, act, playing) {
   const end = e => { const p = look.get(e.pointerId); if (!p) return; look.delete(e.pointerId); if (performance.now() - p.t < 260 && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 12) I.tap = { x: e.clientX, y: e.clientY }; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', e => look.delete(e.pointerId));
   for (const b of document.querySelectorAll('[data-h]')) { const h = b.dataset.h, off = () => { I.hold[h] = false; b.classList.remove('dn'); }; b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); I.hold[h] = true; b.classList.add('dn'); }); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); }
 }
-const K = (...a) => a.some(c => I.k.has(c)) ? 1 : 0;
-export const axis = () => ({ fwd: Math.max(-1, Math.min(1, K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown') + I.sy + (I.hold.boost && I.sy > -.2 ? 1 : 0))), side: Math.max(-1, Math.min(1, K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + I.sx)), up: (K('Space') || I.hold.up ? 1 : 0) - (K('KeyC', 'ControlLeft') || I.hold.down ? 1 : 0), roll: K('KeyE') - K('KeyQ'), boost: K('ShiftLeft', 'ShiftRight') || I.hold.boost ? 1 : 0 });
+const lim = v => Math.max(-1, Math.min(1, v));
+export const axis = () => ({ fwd: lim(on('forward') - on('back') + I.sy + (I.hold.boost && I.sy > -.2 ? 1 : 0)), side: lim(on('moveright') - on('moveleft') + I.sx), turn: on('right') - on('left'), up: (on('jump') || on('moveup') || I.hold.up ? 1 : 0) - (on('movedown') || I.hold.down ? 1 : 0), roll: on('rollright') - on('rollleft'), boost: on('speed') || I.hold.boost ? 1 : 0 });

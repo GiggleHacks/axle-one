@@ -1,7 +1,7 @@
-// mp.js v1.1 - other people in the same universe. Sends where we are, draws where they are.
+// mp.js v1.2 - other people in the same universe. Sends where we are, draws where they are.
 import * as THREE from 'three';
 import { bodies, diff } from './ephem.js'; import * as snd from './audio.js'; import * as F from './fmt.js'; import { Pilot } from './pilot.js'; import { OtherShip, K, DIM } from './ship.js'; import { LY } from './data.js';
-import * as M from './main.js'; import * as A from './arena.js'; import { bubble, sys } from './chat.js'; import { S, mpx, toF, toW, small, touch } from './main.js';
+import * as M from './main.js'; import * as A from './arena.js'; import { push } from './quake.js'; import { reset } from './cvar.js'; import { bubble, sys } from './chat.js'; import { S, mpx, toF, toW, small, touch } from './main.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, Y = new V(0, 1, 0), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new QU(), qid = new QU();
 const MODES = ['FLY', 'LANDED', 'WALK', 'EVA'], ST = ['sit', 'idle', 'walk', 'run', 'jump', 'swim', 'float', 'grab'], C = K / 1000;
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), url = (local && new URLSearchParams(location.search).get('mp')) || (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp';
@@ -9,26 +9,27 @@ export const mp = { on: false, open: false, me: null, n: 0, others: new Map(), s
 export const getName = () => { try { return localStorage.getItem('axle.name') || ''; } catch { return ''; } }, setName = n => { try { localStorage.setItem('axle.name', n); } catch { } };
 export const tx = o => { if (ws && ws.readyState === 1 && ws.bufferedAmount < 65536) { ws.send(JSON.stringify(o)); return true; } return false; }; export const others3 = () => [...mp.others.values()];
 export function connect() {                                 // runs from page load, so the title screen can say who is out there
-  if (url === 'off') return; try { ws = new WebSocket(url); } catch { return; } const me = ws;
+  if (url === 'off' || mp.off) return; try { ws = new WebSocket(url); } catch { return; } const me = ws;
   ws.onopen = () => { wait = 1000; mp.open = true; if (wantName !== null) tx({ t: 'hi', name: wantName }); }; ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } got(m); };
-  ws.onclose = () => { if (ws !== me) return; mp.open = mp.on = false; for (const o of [...mp.others.values()]) drop(o); mp.n = 0; onList(); setTimeout(connect, wait * (.7 + Math.random() * .6)); wait = Math.min(20000, wait * 1.8); };
+  ws.onclose = () => { if (ws !== me) return; mp.open = mp.on = false; for (const o of [...mp.others.values()]) drop(o); mp.n = 0; onList(); if (!mp.off) setTimeout(connect, wait * (.7 + Math.random() * .6)); wait = Math.min(20000, wait * 1.8); };
 }
+export function leave() { mp.off = 1; ws?.close(); } export function back() { if (!mp.off) return false; mp.off = 0; wait = 1000; connect(); return true; }          // disconnect and reconnect in the console
 export function enter(name) { wantName = name; if (mp.open) tx({ t: 'hi', name }); }
 export function rename(name) { wantName = name; setName(name); tx({ t: 'hi', name }); }
-export function init(h, w, s, cb) { hud = h; world = w; ship = s; onList = cb; world.scene.add(grp); mpx.ships = ships; mpx.foot = foot; mpx.hulls = hulls; mpx.parked = A.parked; mpx.steal = A.steal; mpx.close = k => { for (const o of mp.others.values()) if (o.s && !o.away && o.d < k && !out3(o)) return true; return false; }; mpx.fire = (p, d, w, r, x, v) => { if (mp.others.size || mpx.drones().length) tx({ t: 'fire', w, r, x: x || 0, v: v && v.lengthSq() > 1 ? v.toArray().map(x => +x.toFixed(1)) : undefined, p: p.toArray().map(x => +x.toFixed(7)), d: d.toArray().map(x => +x.toFixed(4)) }); }; mpx.hit = (id, w, n, s) => tx({ t: 'hit', id, w, n, s: s ? 1 : 0 }); mpx.pilot = id => mp.others.get(id); }
+export function init(h, w, s, cb) { hud = h; world = w; ship = s; onList = cb; world.scene.add(grp); mpx.ships = ships; mpx.foot = foot; mpx.hulls = hulls; mpx.parked = A.parked; mpx.steal = A.steal; mpx.close = k => { for (const o of mp.others.values()) if (o.s && !o.away && o.d < k && !out3(o)) return true; return false; }; mpx.fire = (p, d, w, r, x, v) => { if (mp.others.size || mpx.drones().length) tx({ t: 'fire', w, r, x: x || 0, v: v && v.lengthSq() > 1 ? v.toArray().map(x => +x.toFixed(1)) : undefined, p: p.toArray().map(x => +x.toFixed(7)), d: d.toArray().map(x => +x.toFixed(4)) }); }; mpx.hit = (id, w, n, s, d) => tx({ t: 'hit', id, w, n, s: s ? 1 : 0, k: d ? d.toArray().map(x => +x.toFixed(3)) : undefined }); mpx.self = A.harm; mpx.pilot = id => mp.others.get(id); }
 function add(i) { const o = { ...i, a: null, b: null, off: null, root: null, pos: new V(), q: new QU(), man: new V(), mq: new QU(), s: null, seen: performance.now(), rel: new V(), mrel: new V(), d: 1e40 }; mp.others.set(i.id, o); return o; }
 function drop(o) { if (o.ship) { o.ship.root.removeFromParent(); o.ship.dispose(); } if (o.pilot) o.pilot.root.removeFromParent(); mp.others.delete(o.id); if (S.target?.pilot === o.id) { S.ap = null; M.setTarget(null, 1); } }
 const where = o => { const b = o.s && body(o.s[1]); return b ? (o.s[3] === 1 || o.s[3] === 2 ? 'on ' : 'near ') + b.name : 'somewhere out there'; }; export { where };
 function got(m) {
   const now = performance.now(); switch (m.t) {
     case 'n': mp.n = m.n; onList(); break;
-    case 'you': mp.me = m; mp.on = true; for (const o of [...mp.others.values()]) drop(o); m.list.forEach(add); A.A.king = m.king || 0; A.A.best = m.best || {}; A.A.pts = 0; sys(m.list.length ? `You joined as ${m.name}. ${m.list.length} other pilot${m.list.length > 1 ? 's' : ''} out here.` : `You joined as ${m.name}. You are the first one out here.`, m.c); if (!m.list.length) sys(touch ? 'CHAT talks to everyone who joins.' : 'Press T to talk to everyone who joins.'); onList(); break;
+    case 'you': mp.me = m; mp.on = true; S.god = S.noclip = 0; reset(i => i.lock); for (const o of [...mp.others.values()]) drop(o); m.list.forEach(add); A.A.king = m.king || 0; A.A.best = m.best || {}; A.A.pts = 0; sys(m.list.length ? `You joined as ${m.name}. ${m.list.length} other pilot${m.list.length > 1 ? 's' : ''} out here.` : `You joined as ${m.name}. You are the first one out here.`, m.c); if (!m.list.length) sys(touch ? 'CHAT talks to everyone who joins.' : 'Press T to talk to everyone who joins.'); onList(); break;
     case 'join': if (!mp.others.has(m.id)) add(m); sys(`${m.name} joined`, m.c); snd.play('join', .8); onList(); break;
     case 'leave': { const o = mp.others.get(m.id); if (o) { sys(`${o.name} left`, o.c); snd.play('leave', .4); drop(o); } onList(); break; }
     case 'name': { const o = mp.others.get(m.id); if (o) o.name = m.name; else if (mp.me?.id === m.id) mp.me.name = m.name; onList(); break; }
     case 'ss': for (const id in m.s) { const o = mp.others.get(+id); if (!o) continue; const s = m.s[id], off = now - s[0]; if (o.s && s[0] <= o.s[0]) continue; o.off = o.off === null || Math.abs(off - o.off) > 4000 ? off : off < o.off ? off : o.off + (off - o.off) * .01; o.a = o.s ? o.b : s; o.b = s; o.s = s; o.gap = o.a === s ? 100 : Math.min(700, s[0] - o.a[0]); o.seen = now; if (o.a[1] !== s[1] || o.a[2] !== s[2]) o.a = convert(o.a, s); } break;
     case 'fire': { const o = mp.others.get(m.id); if (!o || S.F.b.key !== o.s?.[1]) break; const p = new V(...m.p), d = new V(...m.d); if (S.F.rot !== !!o.s[2]) break; let from = null; if (m.w !== 8 && o.pilot?.root.parent && o.pilot.gun?.visible) { const g = o.pilot.gun; g.updateWorldMatrix(true, false); from = g.userData.hold.muzzle.clone().applyMatrix4(g.matrixWorld).multiplyScalar(.001); toF(from, from).add(M.camF); } M.gun.other(p, d, m.id, from, m.w | 0, m.r | 0, m.x | 0, m.v ? new V(...m.v) : null); break; }
-    case 'hp': S.hp = m.hp; S.hpT = S.time; snd.play('ouch', .8); S.shake = Math.max(S.shake, .8); document.body.classList.add('hurt'); setTimeout(() => document.body.classList.remove('hurt'), 160); break;
+    case 'hp': A.ouch(m.hp); if (m.k && S.mode === 'WALK' && !S.hop) push(S.man, t1.set(...m.k), S.F.b.g || 1); break;
     case 'ok': break;
     default: A.got(m); if (m.t === 'tag') onList();
   }

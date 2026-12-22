@@ -1,9 +1,9 @@
-// gunfx.js v1.0 - Brutal Doom's effect pictures in the world: rockets, plasma, smoke, explosions, shell casings, bullet hits, plus the solid guns people hold.
+// gunfx.js v1.1 - Brutal Doom's effect pictures in the world: rockets, plasma, the BFG, smoke, explosions, shell casings, bullet hits, plus the solid guns people hold.
 import * as THREE from 'three';
 import { FX, FXS, SIDE } from './gundata.js'; import * as snd from './audio.js';
 const V = THREE.Vector3, U = 1 / 32, TIC = 1 / 35, t1 = new V(), t2 = new V(), t3 = new V(), R = Math.random;   // U: one Doom unit in metres
 const seq = (s, f) => [...f].map(c => s + c), rnd = a => (R() - .5) * 2 * a;
-const F = { smk: seq('SMK3', 'BCDEFGHIJKKLLMM'), smo: seq('SMOK', 'ABCDEFGHIJKLMNOPQ'), exp: seq('EXPL', 'AABCDEFGHHH'), fir: seq('FIR5', 'ABCDEFGHIJKLMNOP'), spk: seq('SPKS', 'ABCDEFGHI'), shw: seq('SHWK', 'ACEGIKMOQ'), p7: seq('FX57', 'ABCDEFGHIJ'), p8: seq('FX58', 'ABCDEFGHIJ'), shell: seq('C4S2', 'ABCDEFGH'), brass: seq('C4S3', 'FGHABCDE'), link: seq('CLIN', 'ABCDEFGH'), gren: 'ABCDEFGH'.split('').map(c => `GBPJ${c}3${c}7`) };
+const F = { smk: seq('SMK3', 'BCDEFGHIJKKLLMM'), smo: seq('SMOK', 'ABCDEFGHIJKLMNOPQ'), exp: seq('EXPL', 'AABCDEFGHHH'), fir: seq('FIR5', 'ABCDEFGHIJKLMNOP'), spk: seq('SPKS', 'ABCDEFGHI'), shw: seq('SHWK', 'ACEGIKMOQ'), p7: seq('FX57', 'ABCDEFGHIJ'), p8: seq('FX58', 'ABCDEFGHIJ'), shell: seq('C4S2', 'ABCDEFGH'), brass: seq('C4S3', 'FGHABCDE'), bfg: seq('BFGB', 'ABCDEFG') };
 const dir = (o = t3) => o.set(R() - .5, R() - .5, R() - .5).normalize();
 export class Sprites {
   constructor(scene, low) {
@@ -38,9 +38,14 @@ vec4 t = texture2D(map,u); float a = t.a*k.x; if(a<.004) discard; gl_FragColor =
     for (let i = 0; i < 4 * T; i++) { const v = dir().multiplyScalar(4.4 * z); if (v.dot(up) < 0) v.addScaledVector(up, -1.6 * v.dot(up)); this.add({ f: F.exp, t: T, p, v, s: 1.3 * z, m: 1, w: i > 3 ? R() * 5 : 0, sx: R() < .5 ? -1 : 1 }); for (let j = 0; j < (lo ? 1 : 2); j++) this.add({ f: F.smo, t: 3 * T, p: t2.copy(p).addScaledVector(v, .00006), v: dir().multiplyScalar(1.1 * z).addScaledVector(up, .8 * z), s: (3 + R() * .5) * q, a: .4, w: 2, sx: R() < .5 ? -1 : 1 }); }
     this.add({ f: F.shw, t: T, p, s: 2 * z, a: .12, k: .01 / T, m: 2 }); this.add({ f: F.shw, t: T, p, s: 3 * z, a: .12, k: .01 / T, m: 2, w: 4 });
   }
+  green(p, up) {                                             // the BFG ball lands
+    const e = t1.set(0, 1, 0).cross(up).normalize().clone(), n = up.clone().cross(e), lo = this.low; for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) this.add({ f: ['LEYSG'], life: 30, p: t2.copy(p).addScaledVector(e, a * 50 * U / 1000).addScaledVector(n, b * 50 * U / 1000), s: 1.6, a: .32, k: .011, m: 2 });
+    this.add({ f: F.bfg, t: 2, p, s: 2.2, m: 1 }); this.add({ f: F.bfg, t: 2, p, s: 2.9, a: .75, m: 2, w: 8 }); for (const w of [0, 3, 6]) this.add({ f: F.shw, p, s: 3 + w * .5, a: .2, k: .012, m: 2, w }); for (let i = 0; i < (lo ? 30 : 90); i++) { const v = dir().multiplyScalar(i % 4 ? 11 : 22); if (v.dot(up) < 0) v.addScaledVector(up, -1.6 * v.dot(up)); this.add({ f: ['SPKGA'], life: 40, p, v, s: .1, a: 1, k: .024, m: 2, g: .15 }); }
+    for (let i = 0; i < (lo ? 3 : 8); i++) this.add({ f: F.smo, t: 4, p, v: dir().multiplyScalar(2.2).addScaledVector(up, 1), s: 3 + R(), a: .3, w: 6 + i });
+  }
   zap(p, up) { this.add({ f: F.fir, p, s: .7, a: .9, m: 2, r: R() * 6.28 }); this.add({ f: ['LENBA'], life: 10, p, s: .4, a: .4, k: .03, m: 2 }); for (let i = 0; i < 5; i++) this.add({ f: ['SPKBA'], life: 24, p, v: dir().multiplyScalar(8).addScaledVector(up, 4), s: .035, a: 1, k: .04, m: 2, g: 1 }); for (let i = 0; i < 2; i++) this.add({ f: F.smo, t: 2, p, v: dir().multiplyScalar(1.1), s: 1.2, a: .3, w: 9 * i + 6 }); }
   flash(p, s = 1, v) { this.add({ f: ['PLMZA1'], p, s, m: 1, t: 2, v }); }
-  casing(k, p, v) { this.add({ f: F[k], t: k === 'shell' ? 2 : 2, life: 240, p, v, s: k === 'shell' ? .17 : k === 'link' ? .15 : .1, g: 1, solid: k === 'link' ? 1 : 2, sx: 1 }); }
+  casing(k, p, v) { this.add({ f: F[k], t: k === 'shell' ? 2 : 2, life: 240, p, v, s: k === 'shell' ? .17 : .1, g: 1, solid: 2, sx: 1 }); }
   spark(p, v, n, sp) { for (let i = 0; i < n; i++) this.add({ f: ['SPKOB'], life: 26, p, v: t3.copy(v).add(t2.set(rnd(sp), rnd(sp), rnd(sp))), s: .1, a: .9, k: .036, m: 2, g: .6, w: 1 }); }
   // toCam(p km) -> metres from the camera in world axes
   update(dt, cx) {
@@ -53,9 +58,8 @@ vec4 t = texture2D(map,u); float a = t.a*k.x; if(a<.004) discard; gl_FragColor =
     }); for (const a of this.now) put(...a); this.now.length = 0; this.g.instanceCount = n; this.m.visible = n > 0; if (n) for (const a in this.a) { this.a[a].clearUpdateRanges(); this.a[a].addUpdateRange(0, n * 4); this.a[a].needsUpdate = true; }
   }
 }
-export const GREN = F.gren;
 // ---------------------------------------------------------------- the side view of each gun, given thickness pixel by pixel. Origin in the grip, barrel along -z
-export const HOLD = [[17, 9, 46, 9, 64, 5, .0145], [19, 15, 39, 17, 66, 10, .0135], [26, 15, 39, 13, 61, 8, .0155], [6, 12, 27, 11, 54, 7, .0145]].map(([gx, gy, fx, fy, mx, my, s]) => ({ gx, gy, s, fore: new V(0, (gy - fy) * s, -(fx - gx) * s), muzzle: new V(0, (gy - my) * s, -(mx - gx) * s - .02) }));
+export const HOLD = [[17, 9, 46, 9, 64, 5, .0145], [8, 12, 40, 21, 88, 14, .0125], [26, 15, 39, 13, 61, 8, .0155], [6, 12, 27, 11, 54, 7, .0145], [31, 20, 47, 17, 79, 8, .0145], [29, 21, 46, 23, 63, 16, .0165]].map(([gx, gy, fx, fy, mx, my, s]) => ({ gx, gy, s, fore: new V(0, (gy - fy) * s, -(fx - gx) * s), muzzle: new V(0, (gy - my) * s, -(mx - gx) * s - .02) }));
 let geos = null, mat = null; const lin = c => { c /= 255; return Math.max(.012, c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); };
 function build(i) {
   const [w, h, b] = SIDE[i], d = Uint8Array.from(atob(b), c => c.charCodeAt(0)), { gx, gy, s } = HOLD[i], on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[(y * w + x) * 4 + 3] > 128, T = [0, .9, 1.7, 2.3, 2.6], th = (x, y) => { if (!on(x, y)) return 0; let r = 1; for (; r < 4; r++) for (let a = -r; a <= r; a++) if (!on(x + a, y - r) || !on(x + a, y + r) || !on(x - r, y + a) || !on(x + r, y + a)) return T[r]; return T[4]; };
