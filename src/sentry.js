@@ -45,9 +45,14 @@ export function build() {
   if (!told++) hooks.toast('Sentry gun', 'It shoots anything that floats. Every one you build makes the next one take longer.');
 }
 
+function blow(s, size) {                                    // false when it is already gone
+  const i = L.indexOf(s); if (i < 0) return false; L.splice(i, 1); s.root.removeFromParent(); const q = s.p.clone().addScaledVector(s.up, .0008);
+  if (s.body === S.F.b) { M.gun.S.boom(q, s.up, size); snd.play('bd_explode1', .7 * size * vol(q) + .03, .9); for (let k = 0; k < 14 * size; k++) M.emit(q, t1.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.012).addScaledVector(s.up, .004), .2 + R() * .4, .8 + R(), [.3, .28, .26]); }
+  return true;
+}
+export function clear(body) { for (const s of L.filter(s => s.body === body)) blow(s, .5); readyAt = 0; }      // a run is over: quietly, and the next one is free
 function kill(s) {
-  const i = L.indexOf(s); if (i < 0) return; L.splice(i, 1); s.root.removeFromParent(); const q = s.p.clone().addScaledVector(s.up, .0008);
-  if (s.body === S.F.b) { M.gun.S.boom(q, s.up); snd.play('bd_explode1', .7 * vol(q) + .03, .9); for (let k = 0; k < 14; k++) M.emit(q, t1.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.012).addScaledVector(s.up, .004), .2 + R() * .4, .8 + R(), [.3, .28, .26]); hooks.toast('A sentry gun was destroyed'); }
+  if (!blow(s, 1)) return; if (s.body === S.F.b) hooks.toast('A sentry gun was destroyed');
   if (wait() > WAIT[here().length]) readyAt = S.time + WAIT[here().length];
 }
 export function hurt(s, n) { s.hp -= n; if (s.hp <= 0) kill(s); }
