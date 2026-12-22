@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as A from './arena.js'; import { label } from './cmd.js'; import { bodies } from './ephem.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new QU(), m4 = new THREE.Matrix4(), col = new THREE.Color(), R = Math.random, rnd = a => (R() - .5) * 2 * a;
-export const ALIENS = false;                                                   // the head is a real person's face: off until that is cleared. build.mjs leaves it out of dist/ too
+export const ALIENS = true;                                                    // the head is a real person's face; the user confirmed on 2026-12-22 that they agreed. false leaves it out of dist/
 const WORLD = 'uranus', HP = 4, SIZE = .68, IDLE = low ? 9 : 14, ALIVE = low ? 26 : 48, GIBS = low ? 180 : 520;
 export const SOUNDS = ((ALIENS ? 'h_gargle1 h_gargle2 h_gargle3 h_gargle4 h_boom h_splat h_hit h_bite ' : '') + 't_set t_spot t_idle t_fire bd_explode1 bd_explode2 bd_dryfire').split(' ');
 export const H = { heads: [], wave: 0, phase: 'idle', t: 0, queue: 0, kills: 0, combo: 0, comboT: 0, best: 0 };
@@ -122,6 +122,7 @@ function think(h, dt) {
   }
 }
 function bitten(h) {
+  if (S.god) return;
   S.hp -= 8; S.hpT = S.time; S.shake = Math.max(S.shake, 1.2); snd.play('h_bite', .9, .9 + R() * .25); snd.play('ouch', .45, .9); hurtEl.style.opacity = 1; h.kv.addScaledVector(t1.copy(h.p).sub(S.man.pos).normalize(), 7);
   if (S.hp > 0) return;
   const w = H.wave; clear(); S.hp = 100; M.respawn(); hud.toast('The heads got you', `You reached wave ${w || 1}. They are drifting back.`); gone = S.time + 4;

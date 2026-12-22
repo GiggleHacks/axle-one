@@ -1,4 +1,4 @@
-# AXLE ONE v1.5.0
+# AXLE ONE v1.5.1
 
 A space exploration game in the browser, written from scratch. You fly the polished steel ship from `generated_video.mp4` through the real solar system, with real positions for the current time, and on to the stars and the galaxy.
 
@@ -71,7 +71,7 @@ node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 OR
 | `src/ship.js`, `pilot.js`, `models.js` | ship, cockpit, pilot, spacecraft |
 | `src/data.js` | facts and figures shown in the game |
 | `src/aerial.js`, `city.js`, `cityworker.js` | close-up aerial photos and buildings on Earth |
-| `src/sentry.js`, `horde.js` | the sentry gun (`B`), and the head aliens on Uranus. The aliens are OFF (`ALIENS` in horde.js): the head is a real person's face, so do not publish or commit `public/horde/head.*` until that person has agreed |
+| `src/sentry.js`, `horde.js` | the sentry gun (`B`), and the head aliens on Uranus. The head is a real person's face: the user confirmed they agreed to it being public (2026-12-22). Set `ALIENS = false` in horde.js to take it out of the build. `public/horde/head.*` is not in git |
 | `src/torch.js`, `torchu.js` | John's flashlight |
 | `src/wheels.js`, `map3d.js` | tyres, skids and burnouts, the 3D map |
 | `src/mp.js`, `server/mp.mjs` | multiplayer: browser side and server (server decides hits and damage) |
