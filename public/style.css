@@ -63,3 +63,4 @@ canvas#gv{position:fixed;left:0;top:0;display:none;image-rendering:pixelated;poi
 .opts{display:grid;grid-template-columns:132px 1fr;gap:10px 14px;align-items:center;padding:16px;border-bottom:1px solid var(--line);font-size:12.5px}.opts input{width:100%;accent-color:var(--hot)}.opts b{color:var(--acc);font-weight:500}.opts button{border:1px solid var(--line);border-radius:4px;padding:7px 12px;font-size:11px;letter-spacing:.12em}.opts .tg.on{border-color:var(--hot);color:#ff9a63}.opts p{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin:0}
 #c-x{display:none;border:1px solid var(--line);border-radius:4px;padding:6px 12px;font-size:11px;letter-spacing:.14em;color:var(--ink)}.touch #c-x{display:block}
 #t-light{display:none}.foot #t-light{display:block}
+#news{display:inline-block;margin-top:14px;color:var(--acc);font-size:13px}

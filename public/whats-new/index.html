@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>What's new in AXLE ONE</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#050b14">
+<meta name="description" content="Six guns, Quake movement, a console and more: what changed in AXLE ONE, with pictures.">
+<style>
+@font-face{font-family:jbm;src:url(../fonts/jbm-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:jbm;src:url(../fonts/jbm-800.woff2) format("woff2");font-weight:800;font-display:swap}
+:root{--void:#050b14;--surf:#08131f;--line:#16344d;--ink:#bcd7e8;--hi:#eaf6ff;--dim:#7fa3ba;--acc:#34d6f4;--hot:#f26822}
+*{box-sizing:border-box;margin:0}
+body{background:var(--void);color:var(--ink);font:15px/1.7 jbm,ui-monospace,Consolas,monospace}
+a{color:var(--acc)}a:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+img{display:block;width:100%;height:auto}
+h1,h2,h3{color:var(--hi);font-weight:800;line-height:1.15;text-wrap:balance}
+h2{font-size:28px;margin-bottom:14px}
+p{max-width:62ch}p+p{margin-top:12px}
+kbd{display:inline-block;min-width:1.9em;padding:0 .45em;text-align:center;font:inherit;color:var(--hi);border:1px solid var(--line);border-bottom-width:3px;border-radius:4px;background:var(--surf)}
+.hero{position:relative;height:min(78vh,640px);min-height:380px;overflow:hidden}
+.hero img{height:100%;object-fit:cover}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,var(--void) 2%,rgba(5,11,20,.75) 26%,rgba(5,11,20,0) 62%)}
+.hero div{position:absolute;z-index:1;left:0;right:0;bottom:24px}
+h1{font-size:clamp(34px,6vw,68px);letter-spacing:-.02em;margin-bottom:10px}
+.w{max-width:1120px;margin:0 auto;padding:0 24px}
+section{margin-top:88px}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:36px;align-items:center}
+.two.flip>figure{order:-1}
+figure img{border:1px solid var(--line);border-radius:6px}
+figcaption{color:var(--dim);font-size:13px;margin-top:8px}
+.guns figure{display:none}.guns figure.on{display:block}
+.guns h3{font-size:20px;margin:16px 0 4px}
+.guns figcaption{color:var(--ink);font-size:15px;margin:0}
+.keys{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:18px}
+.keys button{font:inherit;font-size:13px;line-height:1.35;color:var(--dim);background:var(--surf);border:1px solid var(--line);border-bottom-width:4px;border-radius:6px;padding:8px 6px;cursor:pointer;text-align:left;overflow-wrap:anywhere}
+.keys button b{display:block;font-size:22px;color:var(--hi)}
+.keys button[aria-pressed=true]{border-color:var(--hot);color:var(--hi)}
+.keys button[aria-pressed=true] b{color:var(--hot)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:22px}
+pre{font:13px/1.8 jbm,ui-monospace,Consolas,monospace;background:var(--surf);border:1px solid var(--line);border-left:3px solid var(--hot);border-radius:6px;padding:14px 16px;margin-top:16px;white-space:pre-wrap;color:var(--hi)}
+pre i{font-style:normal;color:var(--dim)}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 18px;margin-top:8px;align-items:baseline}
+footer.w{margin:96px auto 48px;padding-top:28px;border-top:1px solid var(--line)}
+.play{display:inline-block;background:var(--hot);color:#12060a;font-weight:800;text-decoration:none;padding:12px 26px;border-radius:5px;margin-bottom:18px}
+@media(max-width:760px){body{font-size:14px}section{margin-top:60px}.two{grid-template-columns:minmax(0,1fr);gap:18px}.two.flip>figure{order:0}.keys{grid-template-columns:repeat(3,minmax(0,1fr))}.pair{grid-template-columns:minmax(0,1fr)}h2{font-size:23px}.hero{height:62vh}}
+</style></head><body>
+<header class="hero"><img src="hero.jpg" alt="A rocket bursting on another pilot on the Moon, beside their ship" width="1280" height="720">
+<div><div class="w"><h1>What's new in AXLE ONE</h1><p>New guns, Quake movement, a real console, and players who can shoot each other. Updated December 22, 2026.</p><p><a href="../">Play the game</a></p></div></div></header>
+<main class="w">
+
+<section class="guns" aria-labelledby="h-guns"><h2 id="h-guns">Six guns</h2>
+<p>The machine gun is gone. The shotgun and rocket launcher stayed, and four guns that throw real projectiles joined them. Press <kbd>1</kbd> to <kbd>6</kbd>, here or in the game.</p>
+<div class="stage" style="margin-top:20px">
+<figure class="on"><img src="shotgun.jpg" alt="The shotgun held on the Moon" width="1280" height="720"><h3>Shotgun</h3><figcaption>Nine pellets of 13 damage each. Best up close.</figcaption></figure>
+<figure><img src="ripper.jpg" alt="The twin-barrelled Ripper firing, shells flying out" width="1280" height="720" loading="lazy"><h3>Ripper</h3><figcaption>Two barrels, 12 damage a round, and it never runs dry. Right mouse changes how the barrels fire. From Brutal Duke Nukem.</figcaption></figure>
+<figure><img src="rocket.jpg" alt="A rocket on its way to another pilot" width="1280" height="720" loading="lazy"><h3>Rocket launcher</h3><figcaption>100 damage in the blast. It also throws you, which is how you rocket jump.</figcaption></figure>
+<figure><img src="plasma.jpg" alt="The plasma gun firing blue bolts" width="1280" height="720" loading="lazy"><h3>Plasma gun</h3><figcaption>A stream of balls, 40 damage each.</figcaption></figure>
+<figure><img src="devastator.jpg" alt="The Devastator, a launcher in each hand, firing" width="1280" height="720" loading="lazy"><h3>Devastator</h3><figcaption>A launcher in each hand, taking turns. 70 on a direct hit, 45 in the blast. From Brutal Duke Nukem.</figcaption></figure>
+<figure><img src="bfg.jpg" alt="The BFG charging with a green glow" width="1280" height="720" loading="lazy"><h3>BFG 9000</h3><figcaption>Kills outright, then sends rays at everyone you can see. A shot costs 50 cells, and they refill.</figcaption></figure>
+</div>
+<div class="keys" role="group" aria-label="Choose a gun">
+<button aria-pressed="true"><b>1</b>Shotgun</button><button aria-pressed="false"><b>2</b>Ripper</button><button aria-pressed="false"><b>3</b>Rockets</button><button aria-pressed="false"><b>4</b>Plasma</button><button aria-pressed="false"><b>5</b>Devastator</button><button aria-pressed="false"><b>6</b>BFG</button>
+</div></section>
+
+<section class="two"><div><h2>You move like in Quake</h2>
+<p>Jump, bunny hop and rocket jump. Jump again the moment you land and turn while in the air, and you pick up speed.</p>
+<p>For a rocket jump, look down, jump, and fire at your feet. It launches you, and it costs you health. Each world has its own gravity, so the same jump carries much further on the Moon than on Earth.</p></div>
+<figure><img src="rocketjump.jpg" alt="Looking down at the ship from high above after a rocket jump" width="1280" height="720" loading="lazy"><figcaption>On the way up, looking back down at the ship.</figcaption></figure></section>
+
+<section><h2>Players can kill each other</h2>
+<p>Every gun hurts other pilots. Your own explosions hurt you too, and killing yourself costs a point. Either way you wake up back at your ship. Typing <kbd>kill</kbd> in the console does it on purpose.</p>
+<div class="pair">
+<figure><img src="duel.jpg" alt="Another pilot caught in a BFG blast" width="1280" height="720" loading="lazy"><figcaption>A BFG shot landing on another player.</figcaption></figure>
+<figure><img src="suicide.jpg" alt="The message You killed yourself after a rocket at your own feet" width="1280" height="720" loading="lazy"><figcaption>One rocket too many at your own feet.</figcaption></figure>
+</div></section>
+
+<section class="two flip"><div><h2>A console, with binds</h2>
+<p>Press <kbd>`</kbd> to open it. Quake's commands work, and your keys and settings are remembered.</p>
+<pre>bind g "impulse 6"      <i>G takes out the BFG</i>
+bind mouse3 +jump
+fov 110
+invertmouse
+kill
+cmdlist                 <i>lists every command</i></pre></div>
+<figure><img src="console.jpg" alt="The console dropped down over the game" width="1280" height="720" loading="lazy"></figure></section>
+
+<section class="two"><div><h2>Invert up and down</h2>
+<p>Press <kbd>H</kbd> and flip the switch at the top, or type <kbd>invertmouse</kbd> in the console. Field of view and look speed are sliders in the same window, along with the full list of keys.</p></div>
+<figure><img src="invert.jpg" alt="The controls window with the invert switch and sliders" width="1280" height="720" loading="lazy"></figure></section>
+
+<section class="two flip"><div><h2>Sentry guns</h2>
+<p>Stand on the ground and press <kbd>B</kbd>. The turret shoots anything that floats. You can have up to 10 on a world, and each one takes longer to earn than the last.</p></div>
+<figure><img src="sentry.jpg" alt="The pilot beside two sentry turrets next to the ship" width="1280" height="720" loading="lazy"></figure></section>
+
+<section class="two"><div><h2>Hills, ground and a jetpack</h2>
+<p>Worlds now rise and fall under your feet, and the giant planets have solid ground to land on. The real ones do not: this one is made up for the game.</p>
+<p><kbd>X</kbd> on foot fires your jetpack. It carries you on the Moon but cannot lift you on Jupiter.</p></div>
+<figure><img src="hills.jpg" alt="Green hills with trees on a giant planet" width="1280" height="720" loading="lazy"></figure></section>
+
+<section class="two flip"><div><h2>Something lives on Uranus</h2>
+<p>Little floating heads. They gargle, they bite, and they burst when shot. Clear them and more come back. <a href="../?uranus">Go straight there.</a></p></div>
+<figure><img src="head.jpg" alt="Floating heads beside the ship's wheel on Uranus" width="1280" height="720" loading="lazy" onerror="this.closest('section').remove()"></figure></section>
+
+<section><h2>Keys that moved</h2>
+<dl><dt><kbd>B</kbd></dt><dd>Drops a sentry gun. It used to show country borders.</dd><dt><kbd>I</kbd></dt><dd>Country borders are here now.</dd><dt><kbd>X</kbd></dt><dd>Cruise control in the ship, jetpack on foot.</dd><dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>Pick a gun.</dd><dt><kbd>`</kbd></dt><dd>Opens the console.</dd></dl></section>
+</main>
+<footer class="w"><a class="play" href="../">Play AXLE ONE</a>
+<p>Version 1.5.1. Gun pictures and sounds come from Brutal Doom v21 by Sergeant Mark IV and contributors, and from Brutal Duke Nukem 3D. Sentry models and sounds are from Team Fortress. Movement follows id Software's published Quake source.</p></footer>
+<script>
+const figs = [...document.querySelectorAll('.stage figure')], btns = [...document.querySelectorAll('.keys button')];
+const pick = i => { figs.forEach((f, j) => f.classList.toggle('on', i === j)); btns.forEach((b, j) => b.setAttribute('aria-pressed', i === j)); };
+btns.forEach((b, i) => b.onclick = () => pick(i));
+addEventListener('keydown', e => { const i = '123456'.indexOf(e.key); if (i >= 0 && !e.ctrlKey && !e.altKey && !e.metaKey) pick(i); });
+</script></body></html>
