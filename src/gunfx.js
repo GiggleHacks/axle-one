@@ -9,7 +9,7 @@ export class Sprites {
   constructor(scene, low) {
     this.low = low; this.N = low ? 420 : 1000; this.L = []; this.now = []; const g = this.g = new THREE.InstancedBufferGeometry(), N = this.N; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.a = {}; for (const k of ['iP', 'iS', 'iU']) { const a = this.a[k] = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); } g.instanceCount = 0;
-    const map = new THREE.TextureLoader().load('tex/gunfx.png'); map.colorSpace = THREE.SRGBColorSpace; map.magFilter = THREE.NearestFilter; map.minFilter = THREE.LinearFilter; map.generateMipmaps = false; map.flipY = false;
+    const map = new THREE.TextureLoader().load('tex/gunfx.png?v=1.5.0'); map.colorSpace = THREE.SRGBColorSpace; map.magFilter = THREE.NearestFilter; map.minFilter = THREE.LinearFilter; map.generateMipmaps = false; map.flipY = false;
     this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { map: { value: map }, l: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
 attribute vec4 iP, iS, iU; varying vec2 u; varying vec2 k; void main(){ vec2 c = position.xy*iS.xy, r = vec2(cos(iP.w),sin(iP.w)); u = iU.xy+iU.zw*vec2(position.x*.5+.5,.5-position.y*.5); k = iS.zw; vec4 m = modelViewMatrix*vec4(iP.xyz,1.); m.xy += vec2(c.x*r.x-c.y*r.y,c.x*r.y+c.y*r.x); gl_Position = projectionMatrix*m;
