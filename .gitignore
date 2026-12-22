@@ -5,4 +5,4 @@ raw
 public/horde/head.*
 public/t.html
 public/t.js
-public/whats-new/head.jpg
+public/whats-new/head*.jpg

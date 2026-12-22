@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as A from './arena.js'; import { label } from './cmd.js'; import { bodies } from './ephem.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new QU(), m4 = new THREE.Matrix4(), col = new THREE.Color(), R = Math.random, rnd = a => (R() - .5) * 2 * a;
 export const ALIENS = true;                                                    // the head is a real person's face; the user confirmed on 2026-12-22 that they agreed. false leaves it out of dist/
-const home = () => S.F.b?.key === 'uranus', lives = () => !/^(Star|$)/.test(S.F.b?.d?.kind || ''), HP = 4, SIZE = .68, IDLE = low ? 9 : 14, ALIVE = low ? 26 : 48, GIBS = low ? 180 : 520;
+const QUIET = /[?&]noaliens/.test(location.search);                             // for the tests of guns and movement, which would otherwise be bitten
+const home = () => S.F.b?.key === 'uranus', lives = () => !QUIET && !/^(Star|$)/.test(S.F.b?.d?.kind || ''), HP = 4, SIZE = .68, IDLE = low ? 9 : 14, ALIVE = low ? 26 : 48, GIBS = low ? 180 : 520;
 export const SOUNDS = ((ALIENS ? 'h_gargle1 h_gargle2 h_gargle3 h_gargle4 h_boom h_splat h_hit h_bite ' : '') + 't_set t_spot t_idle t_fire bd_explode1 bd_explode2 bd_dryfire').split(' ');
 export const H = { heads: [], wave: 0, phase: 'idle', t: 0, queue: 0, kills: 0, combo: 0, comboT: 0, best: 0 };
 let grp, hud, geo, headMat, gib, gibs = [], gi = 0, flashes = [], rings = [], light, blasts = [], bar, hurtEl, popEl, gargleT = 0, spawnT = 0, gone = 0;

@@ -1,4 +1,4 @@
-# AXLE ONE v1.5.1
+# AXLE ONE v1.6.0
 
 A space exploration game in the browser, written from scratch. You fly the polished steel ship from `generated_video.mp4` through the real solar system, with real positions for the current time, and on to the stars and the galaxy.
 
@@ -44,10 +44,12 @@ On foot the game follows Quake 1: 320 units a second, friction 4, air control 30
 |---|---|---|
 | 1 | Shotgun | 13 a pellet, 9 pellets |
 | 2 | Ripper | 12 a round, right mouse changes how the barrels fire |
-| 3 | Rocket launcher | 100 blast |
+| 3 | Rocket launcher | 100 blast. Hold right mouse to lock on |
 | 4 | Plasma gun | 40 a ball |
 | 5 | Devastator | 70 direct, 45 blast |
 | 6 | BFG 9000 | kills outright, plus rays at everyone in sight. 50 cells a shot, they refill |
+
+`8` or a mouse side button is Duke's Mighty Boot (40 damage), `7` is a Duke line. The two ship guns fire lasers. Trees can be blown up. `tools/build_duke.py` and `tools/make_fx.py` rebuild the Duke and laser assets.
 
 ## Tests
 
@@ -71,7 +73,8 @@ node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 OR
 | `src/ship.js`, `pilot.js`, `models.js` | ship, cockpit, pilot, spacecraft |
 | `src/data.js` | facts and figures shown in the game |
 | `src/aerial.js`, `city.js`, `cityworker.js` | close-up aerial photos and buildings on Earth |
-| `src/sentry.js`, `horde.js` | the sentry gun (`B`), and the head aliens on Uranus. The head is a real person's face: the user confirmed they agreed to it being public (2026-12-22). Set `ALIENS = false` in horde.js to take it out of the build. `public/horde/head.*` is not in git |
+| `src/debris.js` | what flies off an exploding ship or tree |
+| `src/sentry.js`, `horde.js` | the sentry gun (`B`, any world), and the head aliens (a few on every world, a horde on Uranus). The head is a real person's face: the user confirmed they agreed to it being public (2026-12-22). Set `ALIENS = false` in horde.js to take it out of the build. `public/horde/head.*` is not in git |
 | `src/torch.js`, `torchu.js` | John's flashlight |
 | `src/wheels.js`, `map3d.js` | tyres, skids and burnouts, the 3D map |
 | `src/mp.js`, `server/mp.mjs` | multiplayer: browser side and server (server decides hits and damage) |
