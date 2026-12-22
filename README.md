@@ -1,4 +1,4 @@
-# AXLE ONE v1.6.0
+# AXLE ONE v1.7.0
 
 A space exploration game in the browser, written from scratch. You fly the polished steel ship from `generated_video.mp4` through the real solar system, with real positions for the current time, and on to the stars and the galaxy.
 
@@ -46,10 +46,22 @@ On foot the game follows Quake 1: 320 units a second, friction 4, air control 30
 | 2 | Ripper | 12 a round, right mouse changes how the barrels fire |
 | 3 | Rocket launcher | 100 blast. Hold right mouse to lock on |
 | 4 | Plasma gun | 40 a ball |
-| 5 | Devastator | 70 direct, 45 blast |
+| 5 | Assault rifle | 10 a round, right mouse fires a burst of three |
 | 6 | BFG 9000 | kills outright, plus rays at everyone in sight. 50 cells a shot, they refill |
+| 7 | Super shotgun | both barrels, 20 pellets |
+| 8 | Minigun | spins up, 200 rounds |
+| 9 | Revolver | six heavy shots |
+| 0 | Flamethrower | short range fire |
 
-`8` or a mouse side button is Duke's Mighty Boot (40 damage), `7` is a Duke line. The two ship guns fire lasers. Trees can be blown up. `tools/build_duke.py` and `tools/make_fx.py` rebuild the Duke and laser assets.
+`,` or a mouse side button is Duke's Mighty Boot (40 damage). The two ship guns fire lasers, also while driving. Trees can be blown up. `tools/add_guns.py`, `tools/build_duke.py` and `tools/make_fx.py` rebuild the gun, boot and laser assets.
+
+## Creatures, building and jumping out
+
+Harmless animals graze wherever you land. In the dark, things with red eyes creep up while you are not looking; a floodlight or campfire holds them off. Watchers, burrowers, wisps, visitors and three kinds of craft in the sky turn up now and then. Creatures are local: other players do not see yours. `?creatures` in the address lines up every kind, `?noaliens` turns them all off.
+
+`B` is build mode: wall, platform, floodlight, campfire, sentry gun. What you build is saved in the browser, per world.
+
+`J` jumps out at any moment. In flight over a world you fall all the way down and the ship comes to you.
 
 ## Tests
 
@@ -74,7 +86,9 @@ node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 OR
 | `src/data.js` | facts and figures shown in the game |
 | `src/aerial.js`, `city.js`, `cityworker.js` | close-up aerial photos and buildings on Earth |
 | `src/debris.js` | what flies off an exploding ship or tree |
-| `src/sentry.js`, `horde.js` | the sentry gun (`B`, any world), and the head aliens (a few on every world, a horde on Uranus). The head is a real person's face: the user confirmed they agreed to it being public (2026-12-22). Set `ALIENS = false` in horde.js to take it out of the build. `public/horde/head.*` is not in git |
+| `src/creatures.js`, `calls.js` | the creatures, and their noises made on the spot |
+| `src/build.js`, `radar.js` | build mode, and the radar with its alarm |
+| `src/sentry.js`, `horde.js` | the sentry gun (any world), and the head aliens (one at a time, rarely; more often on Uranus). The head is a real person's face: the user confirmed they agreed to it being public (2026-12-22). Set `ALIENS = false` in horde.js to take it out of the build. `public/horde/head.*` is not in git |
 | `src/torch.js`, `torchu.js` | John's flashlight |
 | `src/wheels.js`, `map3d.js` | tyres, skids and burnouts, the 3D map |
 | `src/mp.js`, `server/mp.mjs` | multiplayer: browser side and server (server decides hits and damage) |
@@ -114,4 +128,4 @@ Planets are calculated and never go stale. Satellite orbits drift after a week o
 
 NASA JPL Horizons, astronomy-engine, CelesTrak, Solar System Scope textures (CC BY 4.0), NASA/JPL/USGS maps, Sentinel-2 cloudless by EOX (contains modified Copernicus Sentinel data), AWS Terrain Tiles, MOLA, LOLA, HYG star database, Natural Earth, OpenStreetMap buildings by OpenFreeMap, national aerial photos (listed in the game's help), ElevenLabs for sound.
 
-Guns, their animations and sounds come from Brutal Doom v21 by Sergeant Mark IV and contributors. The Ripper and the Devastator come from Brutal Duke Nukem 3D. Movement follows the published Quake source by id Software. Doom and Quake belong to id Software, Duke Nukem to Gearbox. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.
+Guns, their animations and sounds come from Brutal Doom v21 by Sergeant Mark IV and contributors. The Ripper comes from Brutal Duke Nukem 3D. Movement follows the published Quake source by id Software. Doom and Quake belong to id Software, Duke Nukem to Gearbox. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.

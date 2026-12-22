@@ -1,5 +1,5 @@
 # build_duke.py v1.0 - Duke's Mighty Boot and one-liners (Brutal Duke Nukem 3D), and the kick sounds (Brutal Doom).
-# python -I tools/build_duke.py <unpacked Brutal Doom pk3> <folder with the unpacked Duke pk3s>  ->  public/tex/kick.png, src/kickdata.js, public/snd/bd_kick*.mp3, dk_*.mp3
+# python -I tools/build_duke.py <unpacked Brutal Doom pk3> <folder with the unpacked Duke pk3s>  ->  public/tex/kick.png, src/kickdata.js, public/snd/bd_kick*.mp3
 import sys, os, json, struct, subprocess
 from PIL import Image
 pk3, duke, root = sys.argv[1], sys.argv[2], os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -13,7 +13,7 @@ sheet = Image.new('RGBA', (sum(i.width + 2 for i in ims.values()), max(i.height 
 for k, im in ims.items(): sheet.paste(im, (x, 0)); G[k] = [x, 0, im.width, im.height, *at[k]]; x += im.width + 2
 sheet.save(os.path.join(root, 'public', 'tex', 'kick.png'), optimize=True)
 open(os.path.join(root, 'src', 'kickdata.js'), 'w', newline='\n').write('// kickdata.js - written by tools/build_duke.py. Do not edit.\nexport const KICK = %s;\n' % json.dumps(G, separators=(',', ':')))
-S = {'bd_kickswing': 'DSSWING', 'bd_kickhit': 'KICK', **{f'dk_quip{i}': f'ONELIN{i:02}' for i in range(1, 13)}, **{f'dk_taunt{i}': f'TAUNT{i:02}' for i in range(1, 13)}}
+S = {'bd_kickswing': 'DSSWING', 'bd_kickhit': 'KICK'}
 for name, src in S.items(): subprocess.run(['ffmpeg', '-y', '-v', 'error', '-threads', '4', '-i', idx[src], '-ac', '1', '-ar', '44100', '-b:a', '64k', os.path.join(snd, name + '.mp3')], check=True)
 p = os.path.join(snd, 'index.json'); L = sorted(set(json.load(open(p))) | set(S)); open(p, 'w').write(json.dumps(L))
 print(len(S), 'sounds,', sheet.size)

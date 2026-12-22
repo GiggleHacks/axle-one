@@ -1,6 +1,6 @@
 // gunfx.js v1.1 - Brutal Doom's effect pictures in the world: rockets, plasma, the BFG, smoke, explosions, shell casings, bullet hits, plus the solid guns people hold.
 import * as THREE from 'three';
-import { FX, FXS, SIDE } from './gundata.js'; import * as snd from './audio.js';
+import { FX, FXS, SIDE as S1 } from './gundata.js'; import { SIDE2 } from './gundata2.js'; import * as snd from './audio.js';
 const V = THREE.Vector3, U = 1 / 32, TIC = 1 / 35, t1 = new V(), t2 = new V(), t3 = new V(), R = Math.random;   // U: one Doom unit in metres
 const seq = (s, f) => [...f].map(c => s + c), rnd = a => (R() - .5) * 2 * a;
 const F = { smk: seq('SMK3', 'BCDEFGHIJKKLLMM'), smo: seq('SMOK', 'ABCDEFGHIJKLMNOPQ'), exp: seq('EXPL', 'AABCDEFGHHH'), fir: seq('FIR5', 'ABCDEFGHIJKLMNOP'), spk: seq('SPKS', 'ABCDEFGHI'), shw: seq('SHWK', 'ACEGIKMOQ'), p7: seq('FX57', 'ABCDEFGHIJ'), p8: seq('FX58', 'ABCDEFGHIJ'), shell: seq('C4S2', 'ABCDEFGH'), brass: seq('C4S3', 'FGHABCDE'), bfg: seq('BFGB', 'ABCDEFG') };
@@ -59,7 +59,8 @@ vec4 t = texture2D(map,u); float a = t.a*k.x; if(a<.004) discard; gl_FragColor =
   }
 }
 // ---------------------------------------------------------------- the side view of each gun, given thickness pixel by pixel. Origin in the grip, barrel along -z
-export const HOLD = [[17, 9, 46, 9, 64, 5, .0145], [8, 12, 40, 21, 88, 14, .0125], [26, 15, 39, 13, 61, 8, .0155], [6, 12, 27, 11, 54, 7, .0145], [31, 20, 47, 17, 79, 8, .0145], [29, 21, 46, 23, 63, 16, .0165]].map(([gx, gy, fx, fy, mx, my, s]) => ({ gx, gy, s, fore: new V(0, (gy - fy) * s, -(fx - gx) * s), muzzle: new V(0, (gy - my) * s, -(mx - gx) * s - .02) }));
+const SIDE = [S1[0], S1[1], S1[2], S1[3], SIDE2[0], S1[5], ...SIDE2.slice(1)];        // one per gun, in gun.js order
+export const HOLD = [[17, 9, 46, 9, 64, 5, .0145], [8, 12, 40, 21, 88, 14, .0125], [26, 15, 39, 13, 61, 8, .0155], [6, 12, 27, 11, 54, 7, .0145], [16, 10, 32, 8, 53, 4, .0155], [29, 21, 46, 23, 63, 16, .0165], [20, 8, 36, 4, 53, 2, .0165], [8, 10, 20, 12, 46, 14, .017], [5, 14, 8, 14, 33, 3, .0095], [14, 16, 26, 10, 41, 6, .0155]].map(([gx, gy, fx, fy, mx, my, s]) => ({ gx, gy, s, fore: new V(0, (gy - fy) * s, -(fx - gx) * s), muzzle: new V(0, (gy - my) * s, -(mx - gx) * s - .02) }));
 let geos = null, mat = null; const lin = c => { c /= 255; return Math.max(.012, c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); };
 function build(i) {
   const [w, h, b] = SIDE[i], d = Uint8Array.from(atob(b), c => c.charCodeAt(0)), { gx, gy, s } = HOLD[i], on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[(y * w + x) * 4 + 3] > 128, T = [0, .9, 1.7, 2.3, 2.6], th = (x, y) => { if (!on(x, y)) return 0; let r = 1; for (; r < 4; r++) for (let a = -r; a <= r; a++) if (!on(x + a, y - r) || !on(x + a, y + r) || !on(x - r, y + a) || !on(x + r, y + a)) return T[r]; return T[4]; };

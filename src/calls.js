@@ -1,0 +1,40 @@
+// calls.js v1.0 - the noises in the dark, made on the spot: animal calls, the radar, the saucer. No recordings and no voices.
+import * as snd from './audio.js';
+const R = Math.random; let noise = null;
+const hiss = ac => { if (!noise || noise.sampleRate !== ac.sampleRate) { noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1; } const s = ac.createBufferSource(); s.buffer = noise; s.loop = true; return s; };
+// one tone or burst of hiss: f0 to f1 over len seconds, with a swell of v. wob: [times a second, how far in Hz], flutter: chops a second
+function tone(ac, to, t, { type = 'sine', f0 = 440, f1 = f0, len = .3, v = .3, wob, flutter, lp, bp, q = 4, hissy }) {
+  const s = hissy ? hiss(ac) : ac.createOscillator(), g = ac.createGain(); if (!hissy) { s.type = type; s.frequency.setValueAtTime(f0, t); s.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len); }
+  if (wob && !hissy) { const l = ac.createOscillator(), a = ac.createGain(); l.frequency.value = wob[0]; a.gain.value = wob[1]; l.connect(a); a.connect(s.frequency); l.start(t); l.stop(t + len + .1); }
+  let out = s; const chain = n => { out.connect(n); out = n; };
+  if (bp) { const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = bp; f.Q.value = q; chain(f); }
+  if (lp) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; chain(f); }
+  if (flutter) { const a = ac.createGain(), l = ac.createOscillator(), d = ac.createGain(); a.gain.value = .55; l.type = 'square'; l.frequency.value = flutter; d.gain.value = .45; l.connect(d); d.connect(a.gain); l.start(t); l.stop(t + len + .1); chain(a); }
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + Math.min(.08, len * .25)); g.gain.setValueAtTime(v, t + len * .6); g.gain.exponentialRampToValueAtTime(.001, t + len); chain(g); out.connect(to); s.start(t); s.stop(t + len + .05);
+}
+const V = {
+  moo: (p, t) => p(t, { type: 'sawtooth', f0: 118, f1: 84, len: 1.3, v: .5, lp: 520, wob: [5, 3] }),
+  oink: (p, t) => { for (const i of [0, .19]) p(t + i, { type: 'sawtooth', f0: 210, f1: 150, len: .14, v: .45, bp: 700, q: 2, flutter: 34 }); },
+  baa: (p, t) => p(t, { type: 'sawtooth', f0: 340, f1: 290, len: .75, v: .35, bp: 900, q: 1.6, wob: [11, 26] }),
+  squeak: (p, t) => { for (const i of [0, .13]) p(t + i, { f0: 1500 + R() * 300, f1: 2300, len: .09, v: .22 }); },
+  hum: (p, t) => { p(t, { f0: 176, f1: 196, len: 1.8, v: .25, wob: [4, 4] }); p(t + .1, { f0: 264, f1: 294, len: 1.6, v: .12 }); },
+  peep: (p, t) => { for (const i of [0, .14, .28]) p(t + i, { f0: 2500, f1: 1800, len: .09, v: .18 }); },
+  chitter: (p, t) => { for (let i = 0; i < 9; i++) p(t + i * .055 + R() * .03, { hissy: 1, len: .03, v: .7, bp: 2600 + R() * 2400, q: 9 }); },
+  growl: (p, t) => { p(t, { type: 'sawtooth', f0: 62, f1: 44, len: 1.4, v: .6, lp: 380, flutter: 21 }); p(t, { hissy: 1, len: 1.2, v: .25, bp: 310, q: 3, flutter: 23 }); },
+  howl: (p, t) => { p(t, { type: 'triangle', f0: 270, f1: 520, len: 1.1, v: .3, wob: [5, 9] }); p(t + 1, { type: 'triangle', f0: 520, f1: 215, len: 1.9, v: .32, wob: [6, 14] }); },
+  hoot: (p, t) => { for (const [i, l] of [[0, .28], [.5, .6]]) p(t + i, { f0: 430, f1: 390, len: l, v: .3 }); },
+  shriek: (p, t) => { p(t, { type: 'sawtooth', f0: 900, f1: 1900, len: .5, v: .3, bp: 1700, q: 2, wob: [31, 180] }); p(t, { hissy: 1, len: .45, v: .5, bp: 3200, q: 2 }); },
+  wail: (p, t) => p(t, { f0: 610, f1: 380, len: 2.6, v: .22, wob: [7, 38] }),
+  clicks: (p, t) => { for (let i = 0; i < 5; i++) p(t + i * (.21 - i * .022), { f0: 190, f1: 90, len: .045, v: .55 }); },
+  saucer: (p, t) => { p(t, { f0: 520, f1: 560, len: 1.6, v: .25, wob: [9, 90] }); p(t, { f0: 130, f1: 138, len: 1.6, v: .3, wob: [3, 8] }); },
+  ping: (p, t) => { for (const [i, v] of [[0, .3], [.22, .11], [.44, .045]]) { p(t + i, { f0: 1320, f1: 1180, len: .2, v }); p(t + i, { f0: 660, f1: 590, len: .2, v: v * .6 }); } p(t + .02, { f0: 88, f1: 70, len: .7, v: .35 }); },
+  tick: (p, t) => p(t, { f0: 1560, f1: 1440, len: .07, v: .14 }),
+  heart: (p, t) => { p(t, { f0: 78, f1: 44, len: .16, v: .75 }); p(t + .22, { f0: 68, f1: 40, len: .2, v: .55 }); },
+};
+export const NAMES = Object.keys(V);
+// name, how loud (0 to 1), from which side (-1 left to 1 right), how far off in metres (duller and with an echo), pitch
+export function call(name, v = 1, pan = 0, far = 0, k = 1) {
+  const o = snd.out('sfx'); if (!o || !V[name] || v < .004) return; const { ac } = o, t = ac.currentTime + .02, g = ac.createGain(), lp = ac.createBiquadFilter(), pn = ac.createStereoPanner(); g.gain.value = Math.min(1.2, v); lp.type = 'lowpass'; lp.frequency.value = far > 15 ? Math.max(500, 9000 / (1 + far / 18)) : 16000; pn.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(lp); lp.connect(pn); pn.connect(o.to);
+  if (far > 25) { const d = ac.createDelay(1), f = ac.createGain(); d.delayTime.value = .31; f.gain.value = .38; pn.connect(d); d.connect(f); f.connect(d); f.connect(o.to); setTimeout(() => { try { f.disconnect(); } catch { } }, 6000); }
+  V[name]((at, n) => tone(ac, g, at, { ...n, f0: n.f0 && n.f0 * k, f1: n.f1 ? n.f1 * k : n.f0 && n.f0 * k }), t);
+}

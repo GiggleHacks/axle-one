@@ -159,8 +159,6 @@ def gargle(dur, pitch, rate):
 
 
 def sounds():
-    for i, (d, p, r) in enumerate([(1.3, 92, 17), (1.0, 128, 23), (1.6, 74, 13), (.8, 165, 27)]):
-        mp3(f'h_gargle{i + 1}', gargle(d, p, r), .7)
     t = np.arange(int(SR * 1.4)) / SR
     noise = rng.standard_normal(len(t))
     sub = np.sin(2 * np.pi * np.cumsum(38 + 130 * np.exp(-t * 14)) / SR)

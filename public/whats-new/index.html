@@ -28,7 +28,7 @@ figcaption{color:var(--dim);font-size:13px;margin-top:8px}
 .guns figure{display:none}.guns figure.on{display:block}
 .guns h3{font-size:20px;margin:16px 0 4px}
 .guns figcaption{color:var(--ink);font-size:15px;margin:0}
-.keys{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:18px}
+.keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:18px}
 .keys button{font:inherit;font-size:13px;line-height:1.35;color:var(--dim);background:var(--surf);border:1px solid var(--line);border-bottom-width:4px;border-radius:6px;padding:8px 6px;cursor:pointer;text-align:left;overflow-wrap:anywhere}
 .keys button b{display:block;font-size:22px;color:var(--hi)}
 .keys button[aria-pressed=true]{border-color:var(--hot);color:var(--hi)}
@@ -42,8 +42,25 @@ footer.w{margin:96px auto 48px;padding-top:28px;border-top:1px solid var(--line)
 @media(max-width:760px){body{font-size:14px}section{margin-top:60px}.two,.two.flip{grid-template-columns:minmax(0,1fr);gap:18px}.two.flip>figure{order:0}.keys{grid-template-columns:repeat(3,minmax(0,1fr))}.pair{grid-template-columns:minmax(0,1fr)}h2{font-size:23px}.hero{height:62vh}}
 </style></head><body>
 <header class="hero"><img src="hero.jpg" alt="A rocket bursting on another pilot on the Moon, beside their ship" width="1280" height="720">
-<div><div class="w"><h1>What's new in AXLE ONE</h1><p>Ship lasers, rocket lock-on, exploding trees, six guns and Quake movement. Updated December 22, 2026.</p><p><a href="../">Play the game</a></p></div></div></header>
+<div><div class="w"><h1>What's new in AXLE ONE</h1><p>Things in the dark, animals, building, ten guns and a lot more quiet. Updated December 22, 2026.</p><p><a href="../">Play the game</a></p></div></div></header>
 <main class="w">
+
+<section><h2>Something is out there</h2>
+<p>Land on the night side and stand still. You will hear them a long way off before you see anything. Then there are red eyes, and they come closer while you are not looking. Your flashlight helps you see them, and a floodlight or campfire keeps them away.</p>
+<figure><img src="eyes.jpg" alt="Creatures with red eyes in the dark on the Moon" width="1280" height="720" loading="lazy"></figure></section>
+
+<section class="two flip"><div><h2>Animals, and odder things</h2>
+<p>Moo-lumps, snorts, fluffs, hoppers, longnecks, waddlers and glow snails graze and mind their own business. Watchers, burrowers, wisps and visitors turn up now and then. Very rarely there is something in the sky.</p></div>
+<figure><img src="animals.jpg" alt="A cow-like, a pig-like and a sheep-like creature grazing on the Moon" width="1280" height="720" loading="lazy"></figure></section>
+
+<section class="two"><div><h2>Build</h2>
+<p>Press <kbd>B</kbd> on foot: walls, platforms you can climb, floodlights, campfires and sentry guns. Click to place, right click to remove, <kbd>R</kbd> to turn. What you build stays on that world, on your computer.</p></div>
+<figure><img src="build.jpg" alt="A wall, a floodlight, a campfire and a platform built on the dark side of the Moon" width="1280" height="720" loading="lazy"></figure></section>
+
+<section><h2>Know where you stand</h2>
+<p>Your health is always on screen. A radar shows what is near and which way, and it sounds an alarm when something new shows up.</p>
+<p><kbd>J</kbd> jumps out at any moment, even in flight, and you fall the whole way down. The ship's lasers fire while you drive, and the animals are not safe from your wheels.</p>
+<p>Duke's voice lines and the gargling are gone, sentry guns can no longer be heard from across the map, and there is a fanfare when someone joins.</p></section>
 
 <section class="two"><div><h2>The ship shoots lasers</h2>
 <p>Both guns on the axle fire together, thin red bolts with a sharp zap. Hold the button too long and they overheat.</p>
@@ -56,9 +73,7 @@ footer.w{margin:96px auto 48px;padding-top:28px;border-top:1px solid var(--line)
 <figure><img src="lock.jpg" alt="A red box marked LOCKED around another pilot" width="1280" height="720" loading="lazy"></figure></section>
 
 <section class="two"><div><h2>Duke brought his boot</h2>
-<p>Press <kbd>8</kbd> or a side button on the mouse to kick. It does 40 damage up close.</p>
-<p>He has something to say after a kill, and <kbd>7</kbd> makes him say it whenever you like.</p>
-</div>
+<p>Press <kbd>,</kbd> or a side button on the mouse to kick. It does 40 damage up close.</p></div>
 <figure><img src="boot.jpg" alt="A big boot kicking another pilot" width="1280" height="720" loading="lazy"></figure></section>
 
 <section class="two flip"><div><h2>Ships go up properly</h2>
@@ -71,30 +86,34 @@ footer.w{margin:96px auto 48px;padding-top:28px;border-top:1px solid var(--line)
 </div>
 <figure><img src="tree.jpg" alt="A tree bursting into splinters and leaves" width="1280" height="720" loading="lazy"></figure></section>
 
-<section><h2>Aliens on every world</h2>
-<p>Little floating heads. They gargle, they bite, and they burst when shot. Every world has a few, and Uranus is still overrun. <a href="../?uranus">Go straight to Uranus.</a></p>
+<section><h2>The heads are rare now</h2>
+<p>One drifts up every long while, looks you over, and leaves again unless you shoot at it. Uranus, where they live, sees them more often. <a href="../?uranus">Go and meet one.</a></p>
 <div class="pair">
 <figure><img src="head-jupiter.jpg" alt="Floating heads over the grass on Jupiter" width="1280" height="720" loading="lazy" onerror="this.closest('figure').remove()"><figcaption>A few of them on Jupiter.</figcaption></figure>
 <figure><img src="head.jpg" alt="Floating heads beside the ship's wheel on Uranus" width="1280" height="720" loading="lazy" onerror="this.closest('figure').remove()"><figcaption>At home on Uranus.</figcaption></figure>
 </div></section>
 
 <section class="two flip"><div><h2>Sentry guns, on any world</h2>
-<p>Stand on the ground and press <kbd>B</kbd>. The turret shoots anything that floats, and on a hill it leans with the ground. You can have up to 10 on a world, and each one takes longer to earn than the last.</p>
+<p>Press <kbd>B</kbd> on the ground and pick the sentry gun. The turret shoots anything that floats or creeps, and leaves the animals alone. On a hill it leans with the ground. You can have up to 10 on a world, and each one takes longer to earn than the last.</p>
 </div>
 <figure><img src="tilt.jpg" alt="A sentry turret leaning with a snowy slope" width="640" height="360" loading="lazy"></figure></section>
 
-<section class="guns" aria-labelledby="h-guns"><h2 id="h-guns">Six guns</h2>
-<p>The machine gun is gone. The shotgun and rocket launcher stayed, and four guns that throw real projectiles joined them. They are drawn brighter now. Press <kbd>1</kbd> to <kbd>6</kbd>, here or in the game.</p>
+<section class="guns" aria-labelledby="h-guns"><h2 id="h-guns">Ten guns</h2>
+<p>Press <kbd>1</kbd> to <kbd>9</kbd> and <kbd>0</kbd>, here or in the game, or turn the wheel.</p>
 <div class="stage" style="margin-top:20px">
 <figure class="on"><img src="shotgun.jpg" alt="The shotgun held on the Moon" width="1280" height="720"><h3>Shotgun</h3><figcaption>Nine pellets of 13 damage each. Best up close.</figcaption></figure>
 <figure><img src="ripper.jpg" alt="The twin-barrelled Ripper firing, shells flying out" width="1280" height="720" loading="lazy"><h3>Ripper</h3><figcaption>Two barrels, 12 damage a round, and it never runs dry. Right mouse changes how the barrels fire. From Brutal Duke Nukem.</figcaption></figure>
 <figure><img src="rocket.jpg" alt="A rocket on its way to another pilot" width="1280" height="720" loading="lazy"><h3>Rocket launcher</h3><figcaption>100 damage in the blast. It also throws you, which is how you rocket jump.</figcaption></figure>
 <figure><img src="plasma.jpg" alt="The plasma gun firing blue bolts" width="1280" height="720" loading="lazy"><h3>Plasma gun</h3><figcaption>A stream of balls, 40 damage each.</figcaption></figure>
-<figure><img src="devastator.jpg" alt="The Devastator, a launcher in each hand, firing" width="1280" height="720" loading="lazy"><h3>Devastator</h3><figcaption>A launcher in each hand, taking turns. 70 on a direct hit, 45 in the blast. From Brutal Duke Nukem.</figcaption></figure>
+<figure><img src="rifle.jpg" alt="The assault rifle firing" width="1280" height="720" loading="lazy"><h3>Assault rifle</h3><figcaption>Thirty rounds, fast and straight. Right mouse fires a burst of three.</figcaption></figure>
 <figure><img src="bfg.jpg" alt="The BFG charging with a green glow" width="1280" height="720" loading="lazy"><h3>BFG 9000</h3><figcaption>Kills outright, then sends rays at everyone you can see. A shot costs 50 cells, and they refill.</figcaption></figure>
+<figure><img src="ssg.jpg" alt="The double-barrelled super shotgun" width="1280" height="720" loading="lazy"><h3>Super shotgun</h3><figcaption>Both barrels at once, then reload.</figcaption></figure>
+<figure><img src="minigun.jpg" alt="The minigun firing with its belt of shells" width="1280" height="720" loading="lazy"><h3>Minigun</h3><figcaption>Two hundred rounds. It spins up first.</figcaption></figure>
+<figure><img src="revolver.jpg" alt="The revolver held on the Moon" width="1280" height="720" loading="lazy"><h3>Revolver</h3><figcaption>Six heavy shots.</figcaption></figure>
+<figure><img src="flame.jpg" alt="The flamethrower throwing fire" width="1280" height="720" loading="lazy"><h3>Flamethrower</h3><figcaption>Short reach, lots of fire.</figcaption></figure>
 </div>
 <div class="keys" role="group" aria-label="Choose a gun">
-<button aria-pressed="true"><b>1</b>Shotgun</button><button aria-pressed="false"><b>2</b>Ripper</button><button aria-pressed="false"><b>3</b>Rockets</button><button aria-pressed="false"><b>4</b>Plasma</button><button aria-pressed="false"><b>5</b>Devastator</button><button aria-pressed="false"><b>6</b>BFG</button>
+<button aria-pressed="true"><b>1</b>Shotgun</button><button aria-pressed="false"><b>2</b>Ripper</button><button aria-pressed="false"><b>3</b>Rockets</button><button aria-pressed="false"><b>4</b>Plasma</button><button aria-pressed="false"><b>5</b>Rifle</button><button aria-pressed="false"><b>6</b>BFG</button><button aria-pressed="false"><b>7</b>Super</button><button aria-pressed="false"><b>8</b>Minigun</button><button aria-pressed="false"><b>9</b>Revolver</button><button aria-pressed="false"><b>0</b>Flame</button>
 </div></section>
 
 <section class="two"><div><h2>You move like in Quake</h2>
@@ -132,13 +151,13 @@ cmdlist                 <i>lists every command</i></pre></div>
 <p>The box in the bottom right corner is half the size, and footsteps are much quieter.</p></section>
 
 <section><h2>Keys that moved</h2>
-<dl><dt>Right mouse</dt><dd>With rockets, it locks on. It used to zoom.</dd><dt><kbd>7</kbd></dt><dd>Duke says something.</dd><dt><kbd>8</kbd></dt><dd>The boot. The side buttons on a mouse do it too.</dd><dt><kbd>B</kbd></dt><dd>Drops a sentry gun. It used to show country borders.</dd><dt><kbd>I</kbd></dt><dd>Country borders are here now.</dd><dt><kbd>X</kbd></dt><dd>Cruise control in the ship, jetpack on foot.</dd><dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>Pick a gun.</dd><dt><kbd>`</kbd></dt><dd>Opens the console.</dd></dl></section>
+<dl><dt>Right mouse</dt><dd>With rockets, it locks on. It used to zoom.</dd><dt><kbd>,</kbd></dt><dd>The boot. The side buttons on a mouse do it too.</dd><dt><kbd>B</kbd></dt><dd>Build mode.</dd><dt><kbd>J</kbd></dt><dd>Jumps out, any time.</dd><dt><kbd>N</kbd></dt><dd>Turns the narrator on. It starts off now.</dd><dt><kbd>I</kbd></dt><dd>Country borders are here now.</dd><dt><kbd>X</kbd></dt><dd>Cruise control in the ship, jetpack on foot.</dd><dt><kbd>1</kbd>–<kbd>0</kbd></dt><dd>Pick a gun.</dd><dt><kbd>`</kbd></dt><dd>Opens the console.</dd></dl></section>
 </main>
 <footer class="w"><a class="play" href="../">Play AXLE ONE</a>
-<p>Version 1.6.0. Gun pictures and sounds come from Brutal Doom v21 by Sergeant Mark IV and contributors, and from Brutal Duke Nukem 3D. Sentry models and sounds are from Team Fortress. Movement follows id Software's published Quake source.</p></footer>
+<p>Version 1.7.0. Gun pictures and sounds come from Brutal Doom v21 by Sergeant Mark IV and contributors, and the Ripper from Brutal Duke Nukem 3D. Sentry models and sounds are from Team Fortress. Movement follows id Software's published Quake source.</p></footer>
 <script>
 const figs = [...document.querySelectorAll('.stage figure')], btns = [...document.querySelectorAll('.keys button')];
 const pick = i => { figs.forEach((f, j) => f.classList.toggle('on', i === j)); btns.forEach((b, j) => b.setAttribute('aria-pressed', i === j)); };
 btns.forEach((b, i) => b.onclick = () => pick(i));
-addEventListener('keydown', e => { const i = '123456'.indexOf(e.key); if (i >= 0 && !e.ctrlKey && !e.altKey && !e.metaKey) pick(i); });
+addEventListener('keydown', e => { const i = '1234567890'.indexOf(e.key); if (i >= 0 && !e.ctrlKey && !e.altKey && !e.metaKey) pick(i); });
 </script></body></html>

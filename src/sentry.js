@@ -6,7 +6,7 @@ export const MAX = 10, WAIT = [2, 20, 35, 50, 70, 95, 125, 160, 200, 0];      //
 const HP = 180, RANGE = 42, TURN = 3.4, BUILD = 2;
 export const L = [];                                                          // every sentry, on whatever world it was left
 let grp, hooks, base, gunGeo, gunMat, baseMat, readyAt = 0, shotT = 0, told = 0, tipped = 0, walked = 0; const tracers = []; let ti = 0;
-const vol = p => 1 / (1 + p.distanceTo(S.man.pos) * 1000 / 22);
+const vol = p => { const d = p.distanceTo(S.mode === 'WALK' || S.mode === 'EVA' ? S.man.pos : S.pos) * 1000; return d < HEAR ? (1 - d / HEAR) ** 2 : 0; }, HEAR = 45;     // beyond HEAR metres a sentry is silent
 export const here = () => L.filter(s => s.body === S.F.b);
 export const wait = () => Math.max(0, readyAt - S.time);
 
@@ -47,7 +47,7 @@ export function build() {
 
 function kill(s) {
   const i = L.indexOf(s); if (i < 0) return; L.splice(i, 1); s.root.removeFromParent(); const q = s.p.clone().addScaledVector(s.up, .0008);
-  if (s.body === S.F.b) { M.gun.S.boom(q, s.up); snd.play('bd_explode1', .7 * vol(q) + .03, .9); for (let k = 0; k < 14; k++) M.emit(q, t1.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.012).addScaledVector(s.up, .004), .2 + R() * .4, .8 + R(), [.3, .28, .26]); hooks.toast('A sentry gun was destroyed'); }
+  if (s.body === S.F.b) { M.gun.S.boom(q, s.up); snd.play('bd_explode1', .7 * vol(q), .9); for (let k = 0; k < 14; k++) M.emit(q, t1.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.012).addScaledVector(s.up, .004), .2 + R() * .4, .8 + R(), [.3, .28, .26]); hooks.toast('A sentry gun was destroyed'); }
   if (wait() > WAIT[here().length]) readyAt = S.time + WAIT[here().length];
 }
 export function hurt(s, n) { s.hp -= n; if (s.hp <= 0) kill(s); }
@@ -67,11 +67,11 @@ export function update(dt, targets, fq) {
     if ((s.think -= dt) <= 0) {                                               // nearest thing it can reach
       s.think = .2; let best = null, d = RANGE / 1000;
       for (const t of targets) { if (t.dead) continue; const k = t.p.distanceTo(s.p); if (k < d) { d = k; best = t; } }
-      if (best && !s.aim) snd.play('t_spot', .55 * vol(s.p) + .04);
+      if (best && !s.aim && vol(s.p)) snd.play('t_spot', .5 * vol(s.p));
       s.aim = best;
     }
     const a = s.aim && !s.aim.dead && targets.includes(s.aim) ? s.aim : (s.aim = null);
-    let want; if (a) { const d = t1.copy(a.p).sub(s.p); want = Math.atan2(d.dot(s.right), d.dot(s.fwd)); } else { s.sweep += dt * .8; want = Math.sin(s.sweep) * .87; if (R() < dt * .06) snd.play('t_idle', .4 * vol(s.p)); }
+    let want; if (a) { const d = t1.copy(a.p).sub(s.p); want = Math.atan2(d.dot(s.right), d.dot(s.fwd)); } else { s.sweep += dt * .8; want = Math.sin(s.sweep) * .87; if (R() < dt * .06 && vol(s.p)) snd.play('t_idle', .3 * vol(s.p)); }
     let e = Math.atan2(Math.sin(want - s.yaw), Math.cos(want - s.yaw)); const step = TURN * (a ? 1 : .35) * dt; s.yaw += clamp(e, -step, step);
     s.head.quaternion.setFromAxisAngle(Y, -s.yaw);
     s.cool -= dt; s.flash -= dt;
@@ -80,7 +80,7 @@ export function update(dt, targets, fq) {
       const from = muzzle(s, new V()), to = a.p.clone().add(t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.0006));
       const tr = tracers[ti = (ti + 1) % tracers.length]; tr.a.copy(from); tr.b.copy(to); tr.t = .06; tr.F = s.body;
       if (s.frame === 0) M.gun.S.flash(from, .7);
-      if (shotT <= 0) { shotT = .09; snd.play('t_fire', .34 * vol(s.p) + .015, .95 + R() * .1); }
+      if (shotT <= 0) { shotT = .09; if (vol(s.p)) snd.play('t_fire', .32 * vol(s.p), .95 + R() * .1); }
       hooks.hit(a, .8, 'sentry');
     } else if (!a) s.head.geometry = gunGeo[3];
   }

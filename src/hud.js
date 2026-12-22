@@ -38,7 +38,7 @@ export class Hud {
   arrow(x, y, a, f) { cx.save(); cx.translate(x, y); cx.rotate(a); cx.fillStyle = f; cx.beginPath(); cx.moveTo(13, 0); cx.lineTo(-5, -7); cx.lineTo(-1, 0); cx.lineTo(-5, 7); cx.fill(); cx.restore(); }
   cross(x, y, g, f) { cx.globalAlpha = .85; cx.strokeStyle = 'rgba(3,8,15,.6)'; for (const w of [3.5, 1.5]) { cx.lineWidth = w; cx.beginPath(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { cx.moveTo(x + a * g, y + b * g); cx.lineTo(x + a * (g + 8), y + b * (g + 8)); } cx.stroke(); cx.strokeStyle = f; } cx.globalAlpha = 1; }
   hitmark(x, y) { cx.strokeStyle = '#ff6a3a'; cx.lineWidth = 2.2; cx.beginPath(); for (const [a, b] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { cx.moveTo(x + a * 7, y + b * 7); cx.lineTo(x + a * 14, y + b * 14); } cx.stroke(); }
-  life(h, ship) { show($('#hp'), h < 100); if (h < 100) { $('#hp i').style.width = Math.max(0, h) + '%'; set($('#hp span'), ship ? 'SHIP' : 'HEALTH'); $('#hp').classList.toggle('ship', !!ship); } }
+  life(h, ship) { const e = $('#hp'), n = Math.max(0, Math.round(h)); show(e, true); $('#hp i').style.width = n + '%'; set($('#hp span'), ship ? 'HULL' : 'HEALTH'); set($('#hp b'), String(n)); e.classList.toggle('ship', !!ship); e.classList.toggle('mid', n <= 60 && n > 30); e.classList.toggle('low', n <= 30); }
   dot(x, y, f) { cx.fillStyle = f; cx.fillRect(x - 1, y - 1, 2, 2); }
   // ---------------------------------------------------------------- star map
   map() {

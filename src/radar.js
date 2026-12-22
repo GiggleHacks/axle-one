@@ -1,0 +1,43 @@
+// radar.js v1.0 - the round screen that says you are not alone: what is near, which way, and a bad noise when something new shows up.
+import { S, mpx, cam } from './main.js'; import * as M from './main.js'; import { call } from './calls.js';
+import * as THREE from 'three';
+const V = THREE.Vector3, t1 = new V(), t2 = new V(), fw = new V(), rt = new V(), up = new V(), N = 160;
+let box, cv, cx, line, ban, known = new Map(), banT = 0, tickAt = 0, quietAt = 0;
+export function init() {
+  const css = document.createElement('style'); css.textContent = `#radar{position:fixed;right:14px;bottom:96px;width:142px;z-index:3;pointer-events:none;display:none;text-align:center;font:700 10px "JetBrains Mono",monospace;letter-spacing:.14em;color:#6fd8a0;text-shadow:0 1px 3px #000}
+#radar canvas{width:142px;height:142px;display:block}#radar.hot{color:#ff6a5a}
+#contact{position:fixed;left:50%;top:17%;transform:translateX(-50%);z-index:5;pointer-events:none;opacity:0;text-align:center;font:800 17px "JetBrains Mono",monospace;letter-spacing:.24em;color:#ff5a4a;text-shadow:0 0 14px rgba(255,40,20,.8),0 1px 3px #000;white-space:nowrap}#contact small{display:block;font-size:11px;letter-spacing:.2em;color:#ffb0a0;margin-top:3px}
+#dread{position:fixed;inset:0;pointer-events:none;z-index:1;opacity:0;background:radial-gradient(ellipse at center,transparent 34%,rgba(0,0,0,.8) 100%)}
+body.touch #radar{right:auto;left:50%;transform:translateX(-50%);bottom:auto;top:54px;width:92px}body.touch #radar canvas{width:92px;height:92px}`;
+  document.head.append(css);
+  box = Object.assign(document.createElement('div'), { id: 'radar' }); cv = document.createElement('canvas'); cv.width = cv.height = N * 2; cx = cv.getContext('2d'); line = document.createElement('div'); box.append(cv, line); ban = Object.assign(document.createElement('div'), { id: 'contact' }); document.body.append(box, ban);
+}
+// everything that could be out there: [key, position km, kind]. kind 0 harmless, 1 something, 2 a person
+function contacts() {
+  const L = []; for (const o of mpx.drones()) if (!o.dead) L.push([o, o.foot || o.p, o.tame ? 0 : 1]);
+  for (const o of mpx.foot(null)) L.push(['p' + o.id, o.p, 2]); for (const h of mpx.hulls()) if (h.id && !h.me) L.push(['s' + h.id, h.p, 2]); return L;
+}
+const where = (x, y) => { const a = Math.atan2(x, y), k = Math.abs(a); return k < .8 ? 'AHEAD' : k > 2.35 ? 'BEHIND YOU' : a > 0 ? 'TO YOUR RIGHT' : 'TO YOUR LEFT'; };
+const NEW = ['SOMETHING IS OUT THERE', 'MOVEMENT', 'UNKNOWN CONTACT', 'SOMETHING FOUND YOU', 'YOU ARE NOT ALONE'];
+export function update(dt) {
+  if (!box) return; const out = S.mode === 'WALK' || S.mode === 'EVA', playing = (out || S.mode === 'FLY' || S.mode === 'LANDED') && !S.dead && S.ui !== false;
+  banT -= dt; ban.style.opacity = banT > 0 ? Math.min(1, banT * 1.5) * (.75 + .25 * Math.sin(S.time * 14)) : 0;
+  const L = playing ? contacts() : [], range = out ? 90 : 450, e = out ? S.man.pos : S.pos, near = S.nav && S.F.b === S.nav && S.navAlt < 2;
+  up.copy(e).normalize(); fw.set(0, 0, -1).applyQuaternion(cam.quaternion); if (S.F.rot) fw.applyQuaternion(S.F.b.qInv); fw.addScaledVector(up, -fw.dot(up)); if (fw.lengthSq() < 1e-8) fw.copy(S.man.h); fw.normalize(); rt.crossVectors(fw, up);
+  const seen = []; let closest = 1e9;
+  for (const [key, p, kind] of L) {
+    const d = t1.copy(p).sub(e).length() * 1000; if (d > range) continue; t1.multiplyScalar(1000); const x = t1.dot(rt), y = t1.dot(fw); seen.push([x, y, d, kind]); if (kind === 1) closest = Math.min(closest, d);
+    if (!known.has(key) && kind > 0 && S.time > quietAt) { quietAt = S.time + 7; banT = 2.6; call('ping', .9, x / range); ban.innerHTML = `${kind === 2 ? 'SOMEONE IS NEAR' : NEW[Math.floor(Math.random() * NEW.length)]}<small>${Math.round(d)} m &middot; ${where(x, y)}</small>`; }
+    known.set(key, S.time);
+  }
+  for (const [k, t] of known) if (S.time - t > 12) known.delete(k);
+  if (closest < 24 && out && S.time > tickAt) { const k = closest / 24; tickAt = S.time + .18 + k * 1.3; call(closest < 6 ? 'heart' : 'tick', closest < 6 ? .8 : .5 - k * .3); }
+  const show = playing && (seen.length > 0 || (near && (out || S.mode === 'LANDED'))); box.style.display = show ? 'block' : 'none'; if (!show) return;
+  box.classList.toggle('hot', closest < 24);
+  const c = N, r = N - 6; cx.clearRect(0, 0, N * 2, N * 2); cx.fillStyle = 'rgba(3,18,12,.66)'; cx.beginPath(); cx.arc(c, c, r, 0, 7); cx.fill(); cx.strokeStyle = 'rgba(90,220,150,.5)'; cx.lineWidth = 2;
+  for (const k of [1, .66, .33]) { cx.beginPath(); cx.arc(c, c, r * k, 0, 7); cx.stroke(); } cx.beginPath(); cx.moveTo(c, c - r); cx.lineTo(c, c + r); cx.moveTo(c - r, c); cx.lineTo(c + r, c); cx.strokeStyle = 'rgba(90,220,150,.22)'; cx.stroke();
+  const a = S.time * 2.4, g = cx.createConicGradient(a - 1.571, c, c); g.addColorStop(0, 'rgba(90,255,170,0)'); g.addColorStop(.82, 'rgba(90,255,170,0)'); g.addColorStop(1, 'rgba(90,255,170,.4)'); cx.fillStyle = g; cx.beginPath(); cx.arc(c, c, r, 0, 7); cx.fill();
+  for (const [x, y, d, kind] of seen) { const k = Math.min(1, Math.sqrt(d / range)) * r / Math.max(d, .001), X = c + x * k, Y = c - y * k; cx.fillStyle = kind === 0 ? '#8fe8b0' : kind === 2 ? '#ffffff' : '#ff4a3a'; cx.shadowColor = cx.fillStyle; cx.shadowBlur = 10; cx.beginPath(); cx.arc(X, Y, kind === 0 ? 4 : 6.5, 0, 7); cx.fill(); cx.shadowBlur = 0; }
+  cx.fillStyle = '#eaf5fc'; cx.beginPath(); cx.moveTo(c, c - 11); cx.lineTo(c + 7, c + 8); cx.lineTo(c - 7, c + 8); cx.closePath(); cx.fill();
+  const t = seen.filter(s => s[3] > 0).length; line.textContent = closest < 1e9 ? `${Math.round(closest)} m` : t ? `${t} CONTACT${t > 1 ? 'S' : ''}` : 'RADAR';
+}
