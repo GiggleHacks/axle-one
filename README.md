@@ -1,8 +1,8 @@
-# AXLE ONE v1.2.0
+# AXLE ONE v1.5.0
 
 A space exploration game in the browser, written from scratch. You fly the polished steel ship from `generated_video.mp4` through the real solar system, with real positions for the current time, and on to the stars and the galaxy.
 
-- Project folder: `D:\vibe\galaxy-dolly`
+- Project folder: `D:\vibe\galaxy-dolly` (v1.5.0 was made in `D:\vibe\galaxy-dolly-quake`, based on v1.3.0)
 - Live site: https://galaxy.larrywew.fun (VPS folder `/var/www/galaxy`)
 
 ## Build and deploy
@@ -20,6 +20,44 @@ sh tools/deploy.sh            # the game: dist/ to /var/www/galaxy, leaves the l
 
 Multiplayer runs as the service `galaxy-mp` in `/opt/galaxy-mp` on 127.0.0.1:8946. nginx passes `/mp` to it. `https://galaxy.larrywew.fun/mp` shows how many are flying. Browsers must be able to reach the live tile servers listed under Sources.
 
+## Console, keys and movement
+
+Press `` ` `` for the console. `cmdlist`, `cvarlist` and `bindlist` show everything. Settings and keys are kept in the browser.
+
+```
+bind g "impulse 6"      // g takes out the BFG
+bind mouse3 +jump
+unbind g
+alias rj "impulse 3; wait; +jump; wait; -jump"
+fov 110
+invertmouse             // or m_pitch -0.022, or the switch in the help window (H)
+kill
+quit
+writeconfig, exec default.cfg
+```
+
+`sv_` variables, `god`, `noclip`, `fly` and `give` only work alone: type `disconnect` first, `reconnect` to go back.
+
+On foot the game follows Quake 1: 320 units a second, friction 4, air control 30, 32 units to a metre. Jumping on the landing and turning in the air builds speed. Each world's own gravity applies. An explosion pushes 8 units a second for every point of damage, and half of your own blast hurts you.
+
+| Key | Gun | Damage |
+|---|---|---|
+| 1 | Shotgun | 13 a pellet, 9 pellets |
+| 2 | Ripper | 12 a round, right mouse changes how the barrels fire |
+| 3 | Rocket launcher | 100 blast |
+| 4 | Plasma gun | 40 a ball |
+| 5 | Devastator | 70 direct, 45 blast |
+| 6 | BFG 9000 | kills outright, plus rays at everyone in sight. 50 cells a shot, they refill |
+
+## Tests
+
+```
+npm test                                  # movement rules and command line
+sh test/play/server.sh                    # multiplayer server
+node test/play/move.mjs                   # also guns, console, touch: the real game in hidden Chrome, run node tools/build.mjs first
+node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 ORIGINS=* FAST=1 node server/mp.mjs
+```
+
 ## Where things are
 
 | File | Job |
@@ -35,10 +73,12 @@ Multiplayer runs as the service `galaxy-mp` in `/opt/galaxy-mp` on 127.0.0.1:894
 | `src/aerial.js`, `city.js`, `cityworker.js` | close-up aerial photos and buildings on Earth |
 | `src/wheels.js`, `map3d.js` | tyres, skids and burnouts, the 3D map |
 | `src/mp.js`, `server/mp.mjs` | multiplayer: browser side and server (server decides hits and damage) |
-| `src/gun.js`, `gunfx.js`, `gundata.js` | the four guns, their effects, and the generated picture index |
+| `src/quake.js` | Quake 1 movement and blast rules |
+| `src/cmd.js`, `cvar.js`, `console.js` | commands and binds, settings, the console window |
+| `src/gun.js`, `gunfx.js`, `gundata.js` | the six guns, their effects, and the generated picture index |
 | `src/hud.js`, `input.js`, `audio.js` | screen text and map, controls, sound |
 | `tools/fetch_ephem.py`, `fetch_tle.py` | refresh live data from NASA JPL and CelesTrak |
-| `tools/build_guns.py` | `python -I tools/build_guns.py raw/brutal/pk3` rebuilds gun pictures and sounds from an unpacked Brutal Doom v21 |
+| `tools/build_guns.py` | `python -I tools/build_guns.py raw/brutal/pk3 <duke folder>` rebuilds gun pictures and sounds from an unpacked Brutal Doom v21 and Brutal Duke Nukem 3D |
 | `tools/make_sounds.mjs` | regenerates sounds, needs `ELEVENLABS_API_KEY` in the environment |
 
 Web address options for testing: `?at=lat,lon`, `alt=km`, `t=2026-12-22T05:00:00Z`, `low`, `high`, `touch`, `scale=0.7`.
@@ -69,4 +109,4 @@ Planets are calculated and never go stale. Satellite orbits drift after a week o
 
 NASA JPL Horizons, astronomy-engine, CelesTrak, Solar System Scope textures (CC BY 4.0), NASA/JPL/USGS maps, Sentinel-2 cloudless by EOX (contains modified Copernicus Sentinel data), AWS Terrain Tiles, MOLA, LOLA, HYG star database, Natural Earth, OpenStreetMap buildings by OpenFreeMap, national aerial photos (listed in the game's help), ElevenLabs for sound.
 
-Guns, their animations and sounds come from Brutal Doom v21 by Sergeant Mark IV and contributors. Doom belongs to id Software. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.
+Guns, their animations and sounds come from Brutal Doom v21 by Sergeant Mark IV and contributors. The Ripper and the Devastator come from Brutal Duke Nukem 3D. Movement follows the published Quake source by id Software. Doom and Quake belong to id Software, Duke Nukem to Gearbox. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.

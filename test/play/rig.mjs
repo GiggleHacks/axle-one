@@ -1,0 +1,10 @@
+// rig.mjs v1.0 - shared start for the browser tests: n players, on foot at one place, never touching the real mouse
+import { open } from '../../tools/shot.mjs'; import fs from 'fs'; import os from 'os'; import path from 'path';
+export const OUT = process.env.OUT || path.join(os.tmpdir(), 'axle-shots'); fs.mkdirSync(OUT, { recursive: true }); let bad = 0, n = 0; export const ok = (t, c, x = '') => { n++; if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', t, JSON.stringify(x)?.slice(0, 300)); };
+export async function rig(N, o = {}) {
+  const r = await open({ w: 1280, h: 720, query: '?mp=' + (o.mp || 'off') + (o.query || ''), ...o }), P = [r.pg], log = r.log, url = r.pg.url(), br = r.pg.context().browser();
+  for (let i = 1; i < N; i++) { const c = await br.newContext({ viewport: { width: 1280, height: 720 } }); await c.addInitScript(() => { Element.prototype.requestPointerLock = () => Promise.resolve(); }); const p = await c.newPage(); p.on('pageerror', e => log.push(i + ' PAGEERROR ' + e.stack?.slice(0, 600))); await p.goto(url); P.push(p); }
+  for (const p of P) { await p.waitForFunction(() => window.AX && !document.querySelector('#go')?.disabled, null, { timeout: 40000 }); await p.addScriptTag({ path: 'test/play/help.js' }); p.say = async (...L) => { for (const l of L) await p.evaluate(l => { const i = document.querySelector('#c-in'); AX.con.open(); i.value = l; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true })); }, l); await p.waitForTimeout(120); await p.evaluate(() => AX.con.close()); }; p.log = () => p.evaluate(() => document.querySelector('#c-log').innerText); p.snap = k => p.screenshot({ path: path.join(OUT, k + '.jpg'), type: 'jpeg', quality: 86 }); }
+  return { P, pg: P[0], log, end: async () => { console.log([...new Set(log)].slice(0, 10).join('\n---\n')); await r.close(); console.log(bad ? `${bad} of ${n} FAILED` : `all ${n} good`); process.exit(bad ? 1 : 0); } };
+}
+export const land = (p, where = ['moon', 20, 30]) => p.evaluate(async w => { tpl(w[0], w[1], w[2], .05); await zz(500); AX.action('act'); return out(); }, where);

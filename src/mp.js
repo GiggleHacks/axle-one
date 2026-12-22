@@ -1,7 +1,7 @@
 // mp.js v1.2 - other people in the same universe. Sends where we are, draws where they are.
 import * as THREE from 'three';
 import { bodies, diff } from './ephem.js'; import * as snd from './audio.js'; import * as F from './fmt.js'; import { Pilot } from './pilot.js'; import { OtherShip, K, DIM } from './ship.js'; import { LY } from './data.js';
-import * as M from './main.js'; import * as A from './arena.js'; import { push } from './quake.js'; import { reset } from './cvar.js'; import { bubble, sys } from './chat.js'; import { S, mpx, toF, toW, small, touch } from './main.js';
+import * as M from './main.js'; import * as A from './arena.js'; import { push } from './quake.js'; import { reset } from './cvar.js'; import { label } from './cmd.js'; import { bubble, sys } from './chat.js'; import { S, mpx, toF, toW, small, touch } from './main.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, Y = new V(0, 1, 0), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new QU(), qid = new QU();
 const MODES = ['FLY', 'LANDED', 'WALK', 'EVA'], ST = ['sit', 'idle', 'walk', 'run', 'jump', 'swim', 'float', 'grab'], C = K / 1000;
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), url = (local && new URLSearchParams(location.search).get('mp')) || (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp';
@@ -23,7 +23,7 @@ const where = o => { const b = o.s && body(o.s[1]); return b ? (o.s[3] === 1 || 
 function got(m) {
   const now = performance.now(); switch (m.t) {
     case 'n': mp.n = m.n; onList(); break;
-    case 'you': mp.me = m; mp.on = true; S.god = S.noclip = 0; reset(i => i.lock); for (const o of [...mp.others.values()]) drop(o); m.list.forEach(add); A.A.king = m.king || 0; A.A.best = m.best || {}; A.A.pts = 0; sys(m.list.length ? `You joined as ${m.name}. ${m.list.length} other pilot${m.list.length > 1 ? 's' : ''} out here.` : `You joined as ${m.name}. You are the first one out here.`, m.c); if (!m.list.length) sys(touch ? 'CHAT talks to everyone who joins.' : 'Press T to talk to everyone who joins.'); onList(); break;
+    case 'you': mp.me = m; mp.on = true; S.god = S.noclip = 0; reset(i => i.lock); for (const o of [...mp.others.values()]) drop(o); m.list.forEach(add); A.A.king = m.king || 0; A.A.best = m.best || {}; A.A.pts = 0; sys(m.list.length ? `You joined as ${m.name}. ${m.list.length} other pilot${m.list.length > 1 ? 's' : ''} out here.` : `You joined as ${m.name}. You are the first one out here.`, m.c); if (!m.list.length) sys(touch ? 'CHAT talks to everyone who joins.' : `Press ${label('messagemode')} to talk to everyone who joins.`); onList(); break;
     case 'join': if (!mp.others.has(m.id)) add(m); sys(`${m.name} joined`, m.c); snd.play('join', .8); onList(); break;
     case 'leave': { const o = mp.others.get(m.id); if (o) { sys(`${o.name} left`, o.c); snd.play('leave', .4); drop(o); } onList(); break; }
     case 'name': { const o = mp.others.get(m.id); if (o) o.name = m.name; else if (mp.me?.id === m.id) mp.me.name = m.name; onList(); break; }
