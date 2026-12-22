@@ -13,7 +13,7 @@ function step(m, c, e, dt, ev) {
   const v = m.v, G = gravity(c.g); up.copy(m.pos).normalize(); v.addScaledVector(up, -v.dot(up)); const wish = c.speed;
   if (!c.jump) m.jh = false; else if (!m.air && !m.jh) { m.vz = Math.min(CV.sv_jumpspeed, apex(c.g, 60)); m.air = m.jh = true; ev.jump = 1; }          // jump comes before friction, so a hop timed on the landing keeps all its speed
   if (!m.air) { friction(v, dt); accelerate(v, c.wish, wish, 1e9, CV.sv_accelerate, dt); m.vz = 0; }
-  else { if (c.jet) { accelerate(v, c.wish, wish, 1e9, 2, dt); m.vz = Math.min(Math.max(448, m.vz), m.vz + (G + 160 + G * .1) * dt); } else accelerate(v, c.wish, wish, CV.sv_maxairspeed, CV.sv_airaccelerate, dt); m.vz -= G * dt * (c.jet ? 0 : 1); if (c.down) m.vz -= 288 * dt; }
+  else { if (c.jet) { accelerate(v, c.wish, wish, 1e9, 2, dt); m.vz = Math.min(Math.max(448, m.vz), m.vz + (CV.sv_gravity * 15 / 9.81 - G) * dt); } else accelerate(v, c.wish, wish, CV.sv_maxairspeed, CV.sv_airaccelerate, dt); m.vz -= G * dt * (c.jet ? 0 : 1); if (c.down) m.vz -= 288 * dt; }
   const s = v.length(); if (s > CV.sv_maxvelocity) v.multiplyScalar(CV.sv_maxvelocity / s); m.vz = clamp(m.vz, -CV.sv_maxvelocity, CV.sv_maxvelocity);
   old.copy(m.pos); const r = old.length(), go = v.length() * dt; m.pos.addScaledVector(v, dt * KM).setLength(r + (m.air ? m.vz * dt * KM : 0)); const n0 = e.block(m, up); if (n0) { nh.copy(n0).addScaledVector(up, -n0.dot(up)); if (nh.lengthSq() > 1e-9) clip(v, nh.normalize()); ev.hit = 1; }
   let gr = e.ground(m.pos), h = (m.pos.length() - gr) / KM; const wall = n => { m.pos.copy(old); nh.copy(n).addScaledVector(up, -n.dot(up)); if (nh.lengthSq() > 1e-9) clip(v, nh.normalize()); else v.set(0, 0, 0); };

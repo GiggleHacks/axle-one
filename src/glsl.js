@@ -36,7 +36,11 @@ export const SURF_V = /* glsl */`
 attribute vec4 aW; attribute vec3 aC; uniform vec4 uCG, uCD, uTileT; varying vec2 vP; flat varying vec4 vW; flat varying vec3 vC;
 #elif !defined(BASE)
 attribute vec2 aG, aDet;
+#ifdef GAS
+attribute float aH;
 #endif
+#endif
+varying float vH;
 uniform float uInv; varying vec3 vRel, vN, vUp; varying vec2 vG, vUv, vDet;
 void main(){
   #ifdef BASE
@@ -46,6 +50,10 @@ void main(){
   #else
   vG = aG; vDet = aDet; vUv = uv; vUp = vec3(0.);
   #endif
+  vH = 0.;
+  #if defined(GAS) && !defined(BASE) && !defined(CITY)
+  vH = aH;
+  #endif
   vec4 mv = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*mv;
   vRel = (vec4(mv.xyz,0.)*viewMatrix).xyz*uInv; vN = mat3(modelMatrix)*normal;
   #include <logdepthbuf_vertex>
@@ -54,7 +62,7 @@ export const SURF_F = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
 uniform sampler2D uMap, uNight, uTile, uDetT; uniform vec4 uTileT; uniform float uTileOn, uDetA, uTime, uAmb, uSea, uGas, uFade, uBump, uInv, uExp; uniform vec3 uTint, uNorth, uTileTint; uniform vec4 uRing, uLamp, uTileBT, uTorchP[4]; uniform vec3 uTorchD[4]; uniform float uMatch, uMatchL; uniform sampler2D uTileB; uniform vec2 uNite; uniform sampler2D uRingT;
-varying vec3 vRel, vN, vUp; varying vec2 vG, vUv, vDet;
+varying vec3 vRel, vN, vUp; varying vec2 vG, vUv, vDet; varying float vH;
 #ifdef CITY
 varying vec2 vP; flat varying vec4 vW; flat varying vec3 vC; uniform float uBrick; float h1(float x){ return fract(sin(x*127.1)*43758.5); } float h2(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5); }
 #endif
@@ -93,10 +101,25 @@ void main(){
   } else col *= mix(.92,1.06,vW.z);
   #endif
   if(uSea > 0.) wet = smoothstep(.0,.05, wc.b - wc.r*1.25)*smoothstep(.34,.12,wc.r)*uSea;
+  float land = 0.;
+  #ifdef GAS
+  #ifndef BASE
+  land = clamp(uDetA/.9, 0., 1.);
+  if(land > 0.){                                                   // close up: soil, grass, bare rock and snow, like home
+    float dm = dist/uInv; vec2 warp = det(vDet/611.).rg-.5; float a = det(vDet/1024.+warp*.3).b, b = det(vDet/173.+warp*1.7+.3).b, c = det(vDet/19.+warp*9.).b, d = det(vDet.yx/2.7).b, slope = 1.-max(dot(N,up),0.);
+    c = mix(.5, c, 1.-smoothstep(60.,450.,dm)); d = mix(.5, d, 1.-smoothstep(15.,120.,dm));              // fine grain fades out before it can repeat
+    vec3 s = mix(vec3(.052,.096,.020), vec3(.105,.125,.030), smoothstep(.3,.7,b));
+    s = mix(s, vec3(.170,.105,.052), smoothstep(.50,.66,a*.55+b*.45));
+    s = mix(s, mix(vec3(.150,.132,.115), vec3(.245,.215,.180), c), smoothstep(.022,.075,slope+(b-.5)*.035));
+    s = mix(s, vec3(.34,.36,.40), smoothstep(.46,.62,vH+(b-.5)*.16));
+    s *= .55 + .9*(c*.55+d*.45);
+    col = mix(col, s, land); }
+  #endif
+  #endif
   if(uDetA > 0.){
     vec3 e = normalize(cross(uNorth, up)), n = cross(up, e); float near = smoothstep(6e4,2e3,dist/uInv);
     #ifdef GAS
-    vec3 a = det(vDet/8192.+uTime*.0004), b = det(vDet/1024.-uTime*.002), c = det(vDet/128.+uTime*.004); float s = (a.b*.45+b.b*.35+c.b*.2-.5); col *= 1.+s*uDetA*1.1; N = normalize(N + (e*(b.r-.5)+n*(b.g-.5))*uDetA*.8);
+    vec3 b = det(vDet/61.), c = det(vDet/6.3), d = det(vDet.yx/1.4); N = normalize(N + (e*((b.r-.5)*.5+(c.r-.5)*.7+(d.r-.5)*.5)+n*((b.g-.5)*.5+(c.g-.5)*.7+(d.g-.5)*.5))*uDetA*smoothstep(3e4,2e2,dist/uInv));
     #else
     float dm = dist/uInv; vec4 fw = vec4(1.-smoothstep(5e3,3e4,dm),1.-smoothstep(1.2e3,8e3,dm),1.-smoothstep(200.,1500.,dm),1.-smoothstep(30.,260.,dm)); vec3 a = mix(vec3(.5),det(vDet/2048.+.31*det(vDet.yx/7300.).rg),fw.x), b = mix(vec3(.5),det(vDet/256.+.2*a.rg),fw.y), c = mix(vec3(.5),det(vDet.yx/31.3),fw.z), d = mix(vec3(.5),det(vDet/4.1),fw.w); 
     if(wet > .3){ vec3 w1 = det(vDet/64.+vec2(uTime*.011,uTime*.007)), w2 = det(vDet.yx/23.27-vec2(uTime*.02,-uTime*.013)); N = normalize(up + (e*(w1.r+w2.r-1.)+n*(w1.g+w2.g-1.))*.16*near); }
@@ -106,7 +129,7 @@ void main(){
   float sl = dot(N,uSun), day = smoothstep(-.1,.12,dot(up,uSun)); vec3 sT = exp(-sunTau(pw*max(1.,1.00005/length(pw))));
   float lit = max(sl,0.); 
   #ifdef GAS
-  lit = pow(clamp(sl*.96+.04,0.,1.),.85);
+  lit = mix(pow(clamp(sl*.96+.04,0.,1.),.85), lit, land);
   #endif
   #ifdef RING
   { float k = dot(uSun,uNorth); vec3 q = pw - uSun*dot(pw,uNorth)/k; float rr = length(q), on = step(0., -dot(pw,uNorth)/k); float a = texture2D(uRingT, vec2((rr-uRing.x)/(uRing.y-uRing.x),.5)).a*step(uRing.x,rr)*step(rr,uRing.y); lit *= 1.-a*on*.82; }
@@ -120,7 +143,7 @@ void main(){
   #endif
   if(uLamp.w > 0.){ vec3 lv = uLamp.xyz - vRel/uInv; float ld = length(lv); L += vec3(1.,.95,.86)*uLamp.w*max(dot(N,lv/ld)*.8+.2,0.)*pow(max(0.,1.-ld/70.),2.)/(1.+ld*ld*.006); }
   for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 lv = uTorchP[i].xyz - vRel/uInv; float ld = length(lv); if(ld > 110.) continue; vec3 l = lv/ld; L += vec3(1.,.94,.82)*uTorchP[i].w*smoothstep(.885,.975,dot(-l,uTorchD[i]))*max(dot(N,l)*.65+.35,0.)*(1.-smoothstep(55.,110.,ld))/(1.+ld*ld*.0017); }   // flashlights
-  vec3 o = col*L*uExp;
+  vec3 o = col*L*mix(uExp, 1.0, land);
   if(wet > 0.){ vec3 h = normalize(uSun - rd); float s = pow(max(dot(N,h),0.), uDetA>0.?380.:90.)*day; float fr = pow(1.-max(dot(-rd,N),0.),5.); o += wet*sT*(s*(uDetA>0.?7.:.9) + fr*.12*day); }
   #ifdef NIGHT
   { float dk = 1.-smoothstep(-.12,.06,dot(up,uSun)); vec3 nl = texture2D(uNight,vG).rgb; nl = max(nl-vec3(.035),0.); o += nl*nl*vec3(9.,6.6,4.2)*dk*uNite.x;   // the glow of cities, seen from space only

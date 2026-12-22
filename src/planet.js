@@ -3,7 +3,7 @@ import { TORCH } from './torchu.js';
 import * as THREE from 'three';
 import * as G from './glsl.js';
 import { baseRadius, latOf, lonOf, dirOf } from './ephem.js';
-import { relief } from './noise.js';
+import { relief, hills } from './noise.js';
 import { aerial, empty } from './aerial.js'; import { City } from './city.js';
 
 const D = Math.PI / 180, V = THREE.Vector3;
@@ -116,15 +116,15 @@ export class Planet {
   }
   // terrain height above the reference surface in km
   height(dir, lat, lon, cell, node) {
-    const k = this.b.key; if (this.kind === 'gas') return 0; if (this.kind === 'sun') return 0;
-    if (k === 'earth') return 0; const r = this.b.R; let h = 0;
-    if (demData[k]) h = demAt(demData[k], lat, lon) / 1000; if (this.b.d.sea) { h = relief(k, dir.x * r, dir.y * r, dir.z * r, cell) * 2; return Math.max(0, h); }
-    return h + relief(k, dir.x * r, dir.y * r, dir.z * r, cell);
+    const k = this.b.key; if (this.kind === 'sun') return 0;
+    if (k === 'earth') return 0; const r = this.b.R, up = hills(dir.x * r, dir.y * r, dir.z * r, r, cell); if (this.kind === 'gas') return up; let h = 0;     // the gas giants get solid ground: this is a game
+    if (demData[k]) h = demAt(demData[k], lat, lon) / 1000; if (this.b.d.sea) { h = relief(k, dir.x * r, dir.y * r, dir.z * r, cell) * 2; return Math.max(0, h + up); }
+    return h + up + relief(k, dir.x * r, dir.y * r, dir.z * r, cell);
   }
   build(n) {                                            // returns false while elevation is still loading
     const b = this.b, R = b.R, merc = this.img?.merc, earth = b.key === 'earth', cap = n.cap; let dt = null, dz = 0, ox = 0, oy = 0, ds = 1;
     if (earth && !cap) { dz = Math.max(0, Math.min(13, n.z - 3)); const s = 2 ** (n.z - dz); dt = demTile(dz, Math.floor(n.x / s), Math.floor(n.y / s)); if (!dt.d) return false; ds = 256 / s; ox = (n.x % s) * ds; oy = (n.y % s) * ds; }
-    const g = new THREE.BufferGeometry(), nv = W * W, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), aG = new Float32Array(nv * 2), aD = new Float32Array(nv * 2);
+    const g = new THREE.BufferGeometry(), nv = W * W, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), aG = new Float32Array(nv * 2), aD = new Float32Array(nv * 2), aH = new Float32Array(nv);
     const s = 2 ** n.z, dir = new V(), P = new Float64Array(nv * 3), H = n.h = new Float32Array((N + 1) * (N + 1)); const cell = n.w / N, skirt = Math.max(n.w * .02, .002);
     const dem = (fx, fy) => { const X = Math.max(0, Math.min(254.99, ox + fx * ds - .5)), Y = Math.max(0, Math.min(254.99, oy + fy * ds - .5)), a = X | 0, e = Y | 0, u = X - a, v = Y - e, Z = dt.d; return Math.max(0, ((Z[e * 256 + a] * (1 - u) + Z[e * 256 + a + 1] * u) * (1 - v) + (Z[e * 256 + 256 + a] * (1 - u) + Z[e * 256 + 257 + a] * u) * v) / 1000); };
     const c = dirOf(n.lat, n.lon, new V()); n.hc = cap ? (cap < 0 ? 2.8 : 0) : dt ? dem(.5, .5) : this.height(c, n.lat, n.lon, cell, n); c.multiplyScalar(baseRadius(b, c) + n.hc); n.c = c; let lo = 1e9, hi = -1e9;
@@ -136,7 +136,7 @@ export class Planet {
       dirOf(lat, lon, dir); let h;
       if (cap) h = cap < 0 ? 2.8 : 0; else if (dt) h = dem(fx, fy);
       else h = this.height(dir, lat, lon, cell, n);
-      const r = baseRadius(b, dir) + h; P[q * 3] = dir.x * r - c.x; P[q * 3 + 1] = dir.y * r - c.y; P[q * 3 + 2] = dir.z * r - c.z;
+      aH[q] = h; const r = baseRadius(b, dir) + h; P[q * 3] = dir.x * r - c.x; P[q * 3 + 1] = dir.y * r - c.y; P[q * 3 + 2] = dir.z * r - c.z;
       if (i > 0 && j > 0 && i < W - 1 && j < W - 1) { H[(j - 1) * (N + 1) + i - 1] = r; lo = Math.min(lo, h); hi = Math.max(hi, h); }
       const ci = Math.max(1, Math.min(W - 2, i)), cj = Math.max(1, Math.min(W - 2, j)); uv[q * 2] = (ci - 1) / N; uv[q * 2 + 1] = (cj - 1) / N; aG[q * 2] = (lon + 180) / 360; aG[q * 2 + 1] = (90 - lat) / 180; aD[q * 2] = (lon * D * R - ax) * 1000; aD[q * 2 + 1] = (lat * D * R - ay) * 1000;
     }
@@ -148,7 +148,7 @@ export class Planet {
       const k = m !== q ? skirt : 0; pos[q * 3] = P[a] - up.x * k; pos[q * 3 + 1] = P[a + 1] - up.y * k; pos[q * 3 + 2] = P[a + 2] - up.z * k; rad = Math.max(rad, Math.hypot(P[a], P[a + 1], P[a + 2]));
       if (m !== q) { aG[q * 2] = aG[m * 2]; aG[q * 2 + 1] = aG[m * 2 + 1]; aD[q * 2] = aD[m * 2]; aD[q * 2 + 1] = aD[m * 2 + 1]; }
     }
-    n.rad = rad; n.hi = hi; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aG', new THREE.BufferAttribute(aG, 2)); g.setAttribute('aDet', new THREE.BufferAttribute(aD, 2)); g.setIndex(indices()); g.boundingSphere = new THREE.Sphere(new V(), rad);
+    n.rad = rad; n.hi = hi; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aG', new THREE.BufferAttribute(aG, 2)); g.setAttribute('aDet', new THREE.BufferAttribute(aD, 2)); g.setAttribute('aH', new THREE.BufferAttribute(aH, 1)); g.setIndex(indices()); g.boundingSphere = new THREE.Sphere(new V(), rad);
     const u = { ...this.u, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 0 } };
     n.mesh = new THREE.Mesh(g, this.mat(false, u)); n.mesh.position.copy(c); n.mesh.visible = false; n.mesh.renderOrder = 1; this.tiles.add(n.mesh); this.count++;
     if (this.img && !cap && n.z >= this.img.min && n.z <= this.img.max) reqImg(n, this.img.url(n.z, n.x, n.y));
@@ -163,7 +163,7 @@ export class Planet {
   makeRoots() { this.roots = []; if (this.img?.merc) { for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) this.roots.push(this.node(2, x, y, null)); for (let x = 0; x < 8; x++) this.roots.push(this.node(0, x, 0, null, 1), this.node(0, x, 0, null, -1)); } else for (let y = 0; y < 4; y++) for (let x = 0; x < 8; x++) this.roots.push(this.node(2, x, y, null)); }
   // cam: camera position in body-fixed km, fr: frustum test fn
   updateTiles(cam, see, now) {
-    if (!this.roots) this.makeRoots(); this.queue.length = 0; const R = this.b.R, cl = cam.length(), alt = Math.max(.002, cl - baseRadius(this.b, tmpA.copy(cam).normalize())); const hor = Math.sqrt(Math.max(0, cl * cl - R * R)) + Math.sqrt(2 * R * 10) * (this.kind === 'rock' ? 1 : .2);
+    if (!this.roots) this.makeRoots(); this.queue.length = 0; const R = this.b.R, cl = cam.length(), alt = Math.max(.002, cl - baseRadius(this.b, tmpA.copy(cam).normalize())); const hor = Math.sqrt(Math.max(0, cl * cl - R * R)) + Math.sqrt(2 * R * 10) * (this.kind === 'sun' ? .2 : 1);
     const draw = [], maxZ = this.maxZ; let ok = true;
     const walk = n => {
       n.seen = now; const dx = cam.x - n.c.x, dy = cam.y - n.c.y, dz = cam.z - n.c.z, dc = Math.sqrt(dx * dx + dy * dy + dz * dz), d = Math.max(dc - n.rad, alt * .8);
@@ -201,7 +201,7 @@ export class Planet {
       let [X, Y] = at(2); n = this.roots.find(r => !r.cap && r.x === Math.floor(X) && r.y === Math.floor(Y)); while (n && n.kids && n.kids.every(k => k.mesh) && !n.mesh?.visible) { [X, Y] = at(n.z + 1); const k = n.kids.find(k => k.x === Math.floor(X) && k.y === Math.floor(Y)); if (!k) break; n = k; }
       if (n && n.h) { [X, Y] = at(n.z); let u = (X - n.x) * N, v = (Y - n.y) * N; u = Math.max(0, Math.min(N - 1e-4, u)); v = Math.max(0, Math.min(N - 1e-4, v)); const i = u | 0, j = v | 0, a = u - i, b = v - j, w = N + 1, h = n.h, A = h[j * w + i], B = h[j * w + i + 1], C = h[(j + 1) * w + i], E = h[(j + 1) * w + i + 1]; const q = a + b <= 1 ? A + (B - A) * a + (C - A) * b : E + (C - E) * (1 - a) + (B - E) * (1 - b); return q - this.sag(n, a, b); }
     }
-    return base + (this.kind === 'rock' && this.b.key !== 'earth' ? this.height(tmpA, lat, lon, .1) : 0);
+    return base + (this.kind !== 'sun' && this.b.key !== 'earth' ? this.height(tmpA, lat, lon, .1) : 0);
   }
   sag(n, a, b) { const c = n.w / N; return c * c * (a * (1 - a) + b * (1 - b)) / 2 / this.b.R; }        // flat triangles sit slightly below the true sphere
   update(rel, s, sunDir, camFixed, alt, see, now, time, opt) {

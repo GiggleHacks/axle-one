@@ -69,7 +69,7 @@ function fly(dt) {
   }
   S.pos.addScaledVector(S.vel, dt); S.speed = S.vel.length(); if (S.kick.lengthSq() > 1e-12) { S.pos.addScaledVector(S.kick, dt); S.kick.multiplyScalar(1 - ex(dt, 1.5)); }
   if (S.loose && up && S.nav) {                              // thrown up by a bounce: gravity decides until the engine takes over again
-    const g = clamp(S.nav.g || 1, 7, 14) / 1000, on = a.fwd || a.up || S.cruise || S.ap; if (on && S.imp <= 0) { S.imp *= 1 - ex(dt, 4); if (S.imp > -.0004) S.loose = S.imp = 0; } else S.imp = Math.max(-.06, S.imp - g * dt); S.pos.addScaledVector(up, S.imp * dt); if (S.navAlt > 2) S.loose = 0; } else S.imp = 0;
+    const g = clamp(S.nav.g || 1, .05, 30) / 1000, on = a.fwd || a.up || S.cruise || S.ap; if (on && S.imp <= 0) { S.imp *= 1 - ex(dt, 4); if (S.imp > -.0004) S.loose = S.imp = 0; } else S.imp = Math.max(-.06, S.imp - g * dt); S.pos.addScaledVector(up, S.imp * dt); if (S.navAlt > 2) S.loose = 0; } else S.imp = 0;
   if (S.lev) { S.lev.t -= dt; S.q.slerp(S.lev.q, ex(dt, 7)); if (S.lev.t <= 0) S.lev = null; }
   bumpShips(); S.wr += (Math.sign(S.k || 1) * Math.min(1, Math.abs(S.k)) * 11 + S.boost * 24 + S.warp * 10 - S.wr) * ex(dt, S.k || S.boost > .05 ? 1.6 : .7); S.skid = S.burn = S.slip = 0; ship.spin += S.wr * dt;
   if (S.F.b.type === 'bh') { const l = S.pos.length(), m = S.F.b.R * 2.2; if (l < m) { S.pos.multiplyScalar(m / l); if (!S.warned) { S.warned = 1; hud.toast('As close as it gets', 'Any nearer and even light could not find a way back out.'); } } } else if (small(S.F.b)) { const l = S.pos.length(), m = S.F.b.R * .55 + .009; if (l < m) { S.pos.multiplyScalar(m / Math.max(l, 1e-6)); knock(t1.copy(S.pos).normalize(), .8); } }
@@ -124,7 +124,7 @@ function landed(dt) {
   const up = S.pos.clone().normalize(), H = S.heading; H.addScaledVector(up, -H.dot(up)).normalize(); const r = new V().crossVectors(H, up); let vf = S.vt.dot(H), vl = S.vt.dot(r);
   if (a.up > 0) { S.mode = 'FLY'; S.liftT = 1.8; S.up = 0; snd.play('takeoff', .8); dust(1.2); lookQ(H, up, S.q); S.vel.copy(S.vt).multiplyScalar(.001); S.k = clamp(vf / 120, 0, 1); S.loose = 0; S.imp = 0; S.lookY = S.lookP = 0; S.skid = S.burn = S.slip = 0; marks.lift(0); marks.lift(1); return; }
   // tires: the engine turns the wheels, the wheels push the ship only as hard as the ground can hold
-  const G = clamp(S.F.b.g || 1, 10, 16), air = S.h > .3, ice = near.ice, brake = a.up < 0, hot = a.boost && a.fwd > 0, top = hot ? 110 : a.fwd < 0 ? 13 : 34, mu = (ice ? 6 : 17) * (hot ? 1.4 : 1); let slip = 0;
+  const G = clamp(S.F.b.g || 1, .05, 30), air = S.h > .3, ice = near.ice, brake = a.up < 0, hot = a.boost && a.fwd > 0, top = hot ? 110 : a.fwd < 0 ? 13 : 34, mu = (ice ? 6 : 17) * (hot ? 1.4 : 1); let slip = 0;
   if (brake) S.ws += -S.ws * ex(dt, 9); else if (a.fwd) S.ws += (a.fwd * top - S.ws) * ex(dt, hot ? 2.3 : .75); else S.ws += (vf - S.ws) * ex(dt, air ? .4 : 14);
   if (!air) {
     slip = S.ws - vf; vf += clamp(slip * 2.4, -mu, mu) * dt; if (!a.fwd && !brake) vf *= 1 - ex(dt, Math.abs(vf) < 3 ? 2.5 : .55); if (Math.abs(vf) < .02 && !a.fwd) vf = 0; const hold = (brake ? 5 : 15) * (ice ? .35 : 1); vl -= clamp(vl * ex(dt, 9), -hold * dt, hold * dt);
