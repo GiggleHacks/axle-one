@@ -1,12 +1,12 @@
 // build.js v2.0 - build mode: walls, platforms you can climb, lights that keep the creeping things off, and the sentry gun. What you build stays on that world, on this computer.
-import * as THREE from 'three';
+import * as THREE from 'three'; import * as DG from './dig.js';
 import * as M from './main.js'; import { S, toW, mpx, touch } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as GO from './gore.js'; import { I } from './input.js'; import { label } from './cmd.js';
-const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), idq = new THREE.Quaternion(), KEY = 'axle.build', MAX = 80, STEP = .56;
+const FLOOD = 260, V = THREE.Vector3, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), idq = new THREE.Quaternion(), KEY = 'axle.build', MAX = 80, STEP = .56;
 // w wide, h high, d deep (metres). solid: you cannot walk through it
 export const ITEMS = [
   { k: 'wall', name: 'Wall', w: 3, h: 2.4, d: .4, solid: 1, hp: 18 },
   { k: 'platform', name: 'Platform', w: 2.6, h: .5, d: 2.6, solid: 1, hp: 24 },
-  { k: 'lamp', name: 'Floodlight', w: .5, h: 3.2, d: .5, solid: 1, hp: 6, light: { c: 0xdfeaff, i: 26, r: 34, keep: 15 } },
+  { k: 'lamp', name: 'Floodlight', w: .5, h: 3.2, d: .5, solid: 1, hp: 6, light: { c: 0xdfeaff, i: 110, r: 240, keep: 15 } },
   { k: 'fire', name: 'Campfire', w: 1.2, h: .4, d: 1.2, hp: 4, light: { c: 0xff8a30, i: 11, r: 22, keep: 9 } },
   { k: 'sentry', name: 'Sentry gun' },
 ];
@@ -50,7 +50,7 @@ function make(it) {
       f(dark, [0, h - .1, 0], [w, .2, d]); for (const x of [-1, 1]) for (const z of [-1, 1]) f(arm, [x * w / 4, h - .035, z * d / 4], [w / 2 - .05, .08, d / 2 - .05]); for (const s of [-1, 1]) { f(lit, [s * (w / 2 + .004), h - .1, 0], [.012, .035, d - .3]); f(lit, [0, h - .1, s * (d / 2 + .004)], [w - .3, .035, .012]); } for (const x of [-1, 1]) for (const z of [-1, 1]) { f(rim, [x * (w / 2 - .2), .16, z * (d / 2 - .2)], [.12, .34, .12]); f(dark, [x * (w / 2 - .2), .03, z * (d / 2 - .2)], [.36, .06, .36]); } const q = pool_(1.7, 0x2fb8ff, .3); q.userData.whole = 1; g.add(q);
     }
   }
-  else if (k === 'lamp') { box(g, std('post', 0x333a44), [0, h / 2, 0], [.14, h, .14]); box(g, std('post', 0x333a44), [0, .08, 0], [.7, .16, .7]); box(g, std('post', 0x333a44), [0, h, -.05], [.7, .34, .24]); const l = box(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.9, 3.4) }), [0, h, -.18], [.56, .22, .04]); l.userData.lens = 1; g.add(pool_(9, 0x9fb8e0, .2)); }
+  else if (k === 'lamp') { box(g, std('post', 0x333a44), [0, h / 2, 0], [.14, h, .14]); box(g, std('post', 0x333a44), [0, .08, 0], [.7, .16, .7]); box(g, std('post', 0x333a44), [0, h, -.05], [.7, .34, .24]); const l = box(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.9, 3.4) }), [0, h, -.18], [.56, .22, .04]); l.userData.lens = 1; l.material.color.setRGB(7, 8, 9.5); g.add(pool_(16, 0xb8d0f8, .3)); }
   else if (k === 'fire') { for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; box(g, std('stone', 0x4a4440), [Math.cos(a) * .55, .1, Math.sin(a) * .55], [.3, .2, .3]).rotation.y = -a; } for (let i = 0; i < 3; i++) { const l = box(g, std('log', 0x4a2d18), [0, .2, 0], [.14, .14, .95]); l.rotation.y = i * 1.05; } g.flames = []; for (let i = 0; i < 5; i++) { const f = new THREE.Mesh(new THREE.ConeGeometry(.17 - i * .012, .6, 7), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7 - i * .05, .5 + i * .1, .07), transparent: true, opacity: .6, blending: THREE.AdditiveBlending, depthWrite: false })); f.position.set((i % 3 - 1) * .14, .5, (i % 2 - .5) * .2); g.add(f); g.flames.push(f); } g.add(pool_(7, 0xff7020, .24)); }
   return g;
 }
@@ -89,6 +89,9 @@ export function blast(p, r, n) { for (const q of [...B.pieces]) { const mid = t3
 // ---------------------------------------------------------------- building
 function look() {                                             // where the thing would go: the first ground or deck your eye meets
   const d = t3.set(0, 0, -1).applyQuaternion(M.cam.quaternion); if (S.F.rot) d.applyQuaternion(S.F.b.qInv); d.normalize(); const eye = M.camF.clone(), p = new V(); let found = false;
+  if (S.under > 1.5) {                                      // down a burrow: as far as the wall your eye meets, then down to the floor below that
+    let s = 1.2; for (; s < 40; s += .25) if (DG.rock(p.copy(eye).addScaledVector(d, s / 1000))) break; p.copy(eye).addScaledVector(d, Math.max(1.2, s - .8) / 1000); p.setLength(Math.max(M.groundAt(p), floorTop(p))); return { p, h: S.man.h.clone().applyAxisAngle(p.clone().normalize(), B.turn * Math.PI / 4) };
+  }
   for (let s = 1.2; s < 15; s += .25) { p.copy(eye).addScaledVector(d, s / 1000); if (p.length() <= floor(p, M.groundAt(p))) { found = true; break; } }
   const up = p.clone().normalize(); if (!found) p.copy(S.man.pos).addScaledVector(S.man.h, .006); p.setLength(Math.max(M.groundAt(p), floorTop(p)));
   const h = S.man.h.clone().applyAxisAngle(up, B.turn * Math.PI / 4); return { p, h };
@@ -133,6 +136,7 @@ export function update(dt) {
   for (const q of B.pieces) { const near = q.p.distanceTo(M.camF) < 1.5; q.m.visible = near; if (!near) continue; M.gun.toCam(q.p, q.m.position); M.lookQ(q.h, q.up, q.m.quaternion); q.m.quaternion.premultiply(f); if (q.m.col) { const k = Math.max(0, q.hp / q.it.hp), bad = k < .3 ? (Math.sin(S.time * 22) > -.2 ? 1 : .15) : k < .6 ? .75 + .25 * Math.sin(S.time * 9) : 1, fl = Math.max(0, 1 - (S.time - (q.hitT ?? -9)) * 5); q.m.col.setRGB(k > .6 ? .25 : 2.1, k > .6 ? 1.35 : k > .3 ? .95 : .22, k > .6 ? 1.9 : .12).multiplyScalar(bad * (1 + fl * 1.6)); q.m.arm.emissive.copy(q.m.col); q.m.lit.color.copy(q.m.col); if (q.m.fu) { q.m.fu.uT.value = S.time; q.m.fu.uP.value = Math.max(0, (k - .18) / .82); q.m.fu.uHit.value.z += dt; } if (k < .45 && Math.random() < dt * 7) M.gun.S.spark(t2.copy(q.p).addScaledVector(q.r, (Math.random() - .5) * q.it.w / 1000).addScaledVector(q.up, Math.random() * q.it.h / 1000).clone(), t1.copy(q.up).multiplyScalar(2), 4, 3); } if (q.m.flames) q.m.flames.forEach((o, i) => { const k = 1 + Math.sin(S.time * (9 + i * 2.3) + i) * .22 + Math.sin(S.time * 23 + i * 5) * .1; o.scale.set(1, k, 1); o.position.y = .2 + .3 * k; o.rotation.y = S.time * (i % 2 ? 2 : -2); }); }
   // the four nearest lamps and fires give real light
   const lamps = B.pieces.filter(q => q.it.light && q.m.visible).sort((a, b) => a.p.distanceToSquared(M.camF) - b.p.distanceToSquared(M.camF));
+  DG.D.floods = lamps.filter(q => q.it.k === 'lamp').slice(0, 4).map(q => ({ p: q.p.clone().addScaledVector(q.up, q.it.h / 1000), range: FLOOD, b: S.F.b }));          // and light the rock down a burrow (dig.js): the terrain and the walls know no three.js lamps
   pool.forEach((l, i) => { const q = lamps[i]; if (!q) { l.intensity = 0; return; } const L = q.it.light; l.color.set(L.c); l.distance = L.r; l.intensity = L.i * (q.it.k === 'fire' ? .85 + Math.sin(S.time * 13 + i) * .1 + Math.random() * .1 : 1); M.gun.toCam(t2.copy(q.p).addScaledVector(q.up, (q.it.k === 'fire' ? .9 : q.it.h) / 1000), l.position); });
   if (!B.on) { if (ghost) ghost.visible = false; return; }
   if (I.lmb && !prevL) place(); if (I.free && !prevR) removePiece(); prevL = I.lmb; prevR = I.free; if (!B.on) return;

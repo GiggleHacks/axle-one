@@ -37,7 +37,7 @@ export async function init(h, world) {
   await loadHead();
   const drones = mpx.drones, dhit = mpx.dhit;                                  // to the guns, a head is one more thing that floats
   mpx.drones = () => { const d = drones(); return H.heads.length ? [...d, ...H.heads] : d; };
-  mpx.dhit = (o, w, n) => { if (!o.head) return dhit(o, w, n); damage(o, { 0: n, 2: 6 * n, 3: 2.5, 5: 2.5, 8: 4, 9: 2.2, 10: 2.2, 11: 5 * n, 12: 20 * n, 13: 4 * n, 14: 3, 15: 9, 16: 1.6, 17: 3 }[w] ?? n, 'you'); };
+  mpx.dhit = (o, w, n) => { if (!o.head) return dhit(o, w, n); damage(o, { 0: n, 2: 6 * n, 3: 2.5, 5: 2.5, 8: 4, 9: 2.2, 10: 2.2, 11: 5 * n, 12: 20 * n, 13: 4 * n, 14: 3, 15: 9, 17: 3 }[w] ?? n, 'you'); };
 }
 function dom() {
   const css = document.createElement('style'); css.textContent = `#horde{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:5;display:none;gap:14px;align-items:center;font:700 13px "JetBrains Mono",monospace;color:#eaf5fc;background:rgba(4,10,18,.72);border:1px solid #1f4a6b;border-radius:8px;padding:7px 14px;white-space:nowrap}
