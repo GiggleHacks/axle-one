@@ -16,6 +16,7 @@ export async function warm(world, ship, busy) {
   gun.prime();
   // the pictures those things wear, one at a time
   const T = new Set(), look = m => { for (const x of [m.material].flat()) if (x) for (const t of [...Object.values(x), ...Object.values(x.uniforms || {}).map(u => u?.value)]) if (t?.isTexture && !t.isRenderTargetTexture && !t.isCubeTexture && !t.isDepthTexture && t.version > 0 && t.image && t.image.complete !== false) T.add(t); };
-  s.traverse(look); keep.traverse(look); for (const t of T) { try { R.initTexture(t); } catch (e) { console.warn('warm', e); } await rest(busy() ? 60 : 8); }
+  s.traverse(look); keep.traverse(look); for (const t of T) { if (!t.image || t.image.width === 0) continue; try { R.initTexture(t); }          // no width: a photo of the ground that was thrown away while it waited here
+    catch (e) { console.warn('warm', e); } await rest(busy() ? 60 : 8); }
   return keep;                                              // kept: a program nobody uses any more is forgotten
 }
