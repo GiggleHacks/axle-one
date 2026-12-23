@@ -24,14 +24,14 @@ const N = 4, p = new THREE.Vector3(); export class Lamps {
     if (L.length > N) L.sort((a, b) => b[0] - a[0]); this.real.forEach((r, i) => { const q = L[i]; if (!q) { r.intensity = 0; return; } const l = q[1]; r.intensity = l.intensity; r.color.copy(l.color); r.distance = l.distance; r.decay = l.decay; r.position.set(q[2], q[3], q[4]); });
   }
 }
-// Sharpness. The picture is as sharp as the graphics card can draw it without dropping below 60 frames a second. Its own stopwatch tells how long a frame takes it, so a slow processor or a 60 Hz screen is not mistaken for a slow card
-const MOST = 13, LEAST = 8.5, AIM = 10.5; export class Pace {
+// Sharpness. The picture is as sharp as the graphics card can draw it without dropping below 60 frames a second. Its own stopwatch tells how long a frame takes it, so a slow processor or a 50 Hz screen is not mistaken for a slow card. A long time alone means nothing: a card with little to do slows itself down
+const BUSY = 10, LEAST = 8.5, AIM = 10.5; export class Pace {
   constructor(R) { const gl = this.gl = R.getContext(); this.x = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.q = null; this.open = false; this.n = 0; this.gpu = 0; this.avg = 16.7; this.bad = this.good = 0; this.wait = 5; this.since = 99; }
   begin() { if (!this.x || this.q || this.n++ % 6) return; this.q = this.gl.createQuery(); this.gl.beginQuery(this.x.TIME_ELAPSED_EXT, this.q); this.open = true; }
   end() { const gl = this.gl; if (this.open) { gl.endQuery(this.x.TIME_ELAPSED_EXT); this.open = false; return; } if (!this.q || !gl.getQueryParameter(this.q, gl.QUERY_RESULT_AVAILABLE)) return; if (!gl.getParameter(this.x.GPU_DISJOINT_EXT)) { const ms = Math.min(60, gl.getQueryParameter(this.q, gl.QUERY_RESULT) / 1e6); this.gpu = this.gpu ? this.gpu + (ms - this.gpu) * .2 : ms; } gl.deleteQuery(this.q); this.q = null; }
   tick(raw, dt, env, low) {                                  // raw: ms since the last frame
-    this.avg += (Math.min(100, raw) - this.avg) * .06; this.since += dt; const t = this.x, g = this.gpu, slow = t ? g > MOST : this.avg > 17.9, fine = t ? g > 0 && g < LEAST : this.avg < 17.3; this.bad = slow ? this.bad + dt : Math.max(0, this.bad - dt); this.good = fine ? this.good + dt : 0; const set = v => { env.pr = Math.min(env.prMax, Math.max(.55, v)); this.bad = -.5; this.good = this.gpu = 0; };
-    if (this.bad > .7 && env.pr > .56) { if (this.since < 8) this.wait = Math.min(60, this.wait * 2); this.since = 99; set(env.pr * (t ? Math.min(.92, Math.max(.7, Math.sqrt(AIM / g))) : .85)); if (low && env.pr < .8) env.bloom.enabled = false; }          // sharper did not work out: try again much later
+    this.avg += (Math.min(100, raw) - this.avg) * .06; this.since += dt; const t = this.x, g = this.gpu, slow = this.avg > 17.6 && (!t || g > BUSY), fine = t ? g > 0 && g < LEAST : this.avg < 17.3; this.bad = slow ? this.bad + dt : Math.max(0, this.bad - dt); this.good = fine ? this.good + dt : 0; const set = v => { env.pr = Math.min(env.prMax, Math.max(.55, v)); this.bad = -.5; this.good = this.gpu = 0; };
+    if (this.bad > .7 && env.pr > .56) { if (this.since < 8) this.wait = Math.min(60, this.wait * 2); this.since = 99; set(env.pr * (t ? Math.min(.92, Math.max(.7, Math.sqrt(AIM / Math.max(1, g)))) : .85)); if (low && env.pr < .8) env.bloom.enabled = false; }          // sharper did not work out: try again much later
     else if (this.good > this.wait && env.pr < env.prMax - .01) { this.since = 0; set(env.pr * (t ? Math.min(1.15, Math.sqrt(AIM / g)) : 1.1)); }
   }
 }
