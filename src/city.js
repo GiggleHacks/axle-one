@@ -1,19 +1,21 @@
 // city.js v1.2 - the real buildings of the world (OpenStreetMap, gaps filled from Overture Maps), around the player only: drawing, roofs and walls
 import * as THREE from 'three';
 import { latOf, lonOf } from './ephem.js';
-import { aerial, empty } from './aerial.js'; import { country } from './geo.js'; import { still, Mosaic } from './frame.js';
+import { Sites } from './site.js'; import { aerial, empty } from './aerial.js'; import { country } from './geo.js'; import { still, Mosaic } from './frame.js';
 const BRICK = { US: .3, CA: .3, GB: .55, IE: .5, NL: .6, BE: .45, DK: .5, DE: .22, CO: .4, FR: .04, ES: .1, IT: .06, JP: .05, TW: .06, TH: .04, GR: 0, AE: 0, EG: .1 };
 const now = () => performance.now(), V = THREE.Vector3, D = Math.PI / 180, E = 4096, N = 16384, G = 32, SRC = 'https://tiles.openfreemap.org/planet';
 export { E, uOf, vOf }; const uOf = lon => (lon + 180) / 360 * N, vOf = lat => (1 - Math.asinh(Math.tan(lat * D)) / Math.PI) / 2 * N, opt = { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
 export const C = { r: 2.6, near: 1.1, n: 9, cap: 30000 }; // km loaded around the player, km with the sharpest roofs, most tiles kept, buildings in a tile above which none are added
 export class City {
-  constructor(planet, demTile) { this.P = planet; this.dem = demTile; this.t = new Map(); this.id = 0; this.job = new Map(); this.busy = 0; this.on = false; this.imgs = 0; this.count = 0; }
+  constructor(planet, demTile) { this.P = planet; this.dem = demTile; this.t = new Map(); this.id = 0; this.job = new Map(); this.busy = 0; this.on = false; this.imgs = 0; this.count = 0; this.sites = new Sites(planet, () => { for (const t of [...this.t.values()]) if (t.cut !== undefined && t.cut !== this.cuts(t).length) this.kill(t); }); }
+  cuts(t) { return this.sites.cuts(90 - (90 - Math.atan(Math.sinh(Math.PI * (1 - 2 * (t.y + .5) / N))) / D), (t.x + .5) / N * 360 - 180); }
   start() { if (this.w) return; this.w = new Worker('cityworker.js'); this.w.onmessage = e => { const d = e.data, t = this.job.get(d.id); if (!d.second) this.busy--; if (!d.more) this.job.delete(d.id); if (!t || t.dead) return; if (d.err) { t.st = 0; t.wait = performance.now() + 9000; return; } this.add(t, d); }; fetch(SRC).then(r => r.json()).then(j => this.url = j.tiles[0]).catch(() => setTimeout(() => { this.w.terminate(); this.w = null; }, 15000)); }
   update(cam, alt, now) {
+    this.sites.update(cam, now);
     const on = alt < 7; if (!on) { if (this.on && alt > 12) { this.on = false; for (const t of [...this.t.values()]) this.kill(t); } return; } this.on = true; this.start(); if (!this.url || now - (this.ut || 0) < 200) return; this.ut = now;
     const la = latOf(cam), lo = lonOf(cam); if (Math.abs(la) > 80) return; const u = uOf(lo), v = vOf(la), km = 40075 / N * Math.cos(la * D), k = Math.ceil(C.r / km), want = [];
     for (let y = Math.floor(v) - k; y <= Math.floor(v) + k; y++) for (let x = Math.floor(u) - k; x <= Math.floor(u) + k; x++) { const d = Math.hypot(Math.max(x - u, 0, u - x - 1), Math.max(y - v, 0, v - y - 1)) * km; if (d < C.r) want.push([d, x, y]); } want.sort((a, b) => a[0] - b[0]); want.length = Math.min(want.length, C.n);
-    for (const [d, x, y] of want) { const key = x + '/' + y; let t = this.t.get(key); if (!t) this.t.set(key, t = { x, y, st: 0, key, wait: 0 }); t.d = d; t.seen = now; if (!t.st && now > t.wait && this.busy < 2) { const q = this.dem(13, x >> 1, y >> 1); if (q.d) { t.st = 1; const id = ++this.id; this.job.set(id, t); this.busy++; this.w.postMessage({ id, url: this.url.replace('{z}', 14).replace('{x}', x).replace('{y}', y), x, y, dem: q.d, f: this.P.b.axes[2], cap: C.cap }); } } if (t.mesh) this.roofs(t); }
+    for (const [d, x, y] of want) { const key = x + '/' + y; let t = this.t.get(key); if (!t) this.t.set(key, t = { x, y, st: 0, key, wait: 0 }); t.d = d; t.seen = now; if (!t.st && now > t.wait && this.busy < 2) { const q = this.dem(13, x >> 1, y >> 1); if (q.d) { t.st = 1; const id = ++this.id, cut = this.cuts(t); t.cut = cut.length; this.job.set(id, t); this.busy++; this.w.postMessage({ id, url: this.url.replace('{z}', 14).replace('{x}', x).replace('{y}', y), x, y, dem: q.d, cut, f: this.P.b.axes[2], cap: C.cap }); } } if (t.mesh) this.roofs(t); }
     for (const t of [...this.t.values()]) if (now - t.seen > 5000) this.kill(t);
   }
   add(t, d) {
@@ -42,14 +44,14 @@ export class City {
         if (ins || (pad && best < pu)) fn(t, i, ins, best, nx, ny); } }
   }
   // is this a built-up place? counts buildings within about 200 m
-  town(p) { if (!this.count) return 0; const U = uOf(lonOf(p)), W = vOf(latOf(p)), t = this.t.get(Math.floor(U) + '/' + Math.floor(W)); if (!t?.cs) return 0; const i = (U - t.x) * G | 0, j = (W - t.y) * G | 0; let n = 0; for (let y = Math.max(0, j - 3); y <= Math.min(G - 1, j + 3); y++) n += t.cs[y * G + Math.min(G - 1, i + 3) + 1] - t.cs[y * G + Math.max(0, i - 3)]; return n; }
+  town(p) { if (this.sites.at(p)) return 99; if (!this.count) return 0; const U = uOf(lonOf(p)), W = vOf(latOf(p)), t = this.t.get(Math.floor(U) + '/' + Math.floor(W)); if (!t?.cs) return 0; const i = (U - t.x) * G | 0, j = (W - t.y) * G | 0; let n = 0; for (let y = Math.max(0, j - 3); y <= Math.min(G - 1, j + 3); y++) n += t.cs[y * G + Math.min(G - 1, i + 3) + 1] - t.cs[y * G + Math.max(0, i - 3)]; return n; }
   // the highest roof under a point (km from the centre), 0 if none. from: how high the mover was a moment ago
   roof(p, len, from = len, min = 0) { const m = Math.max(len, from) + .001; let r = C.ru?.floor(p, m, min) || 0; this.each(p, 0, (t, i) => { if (t.ru?.has(i)) return; const h = t.top[i]; if (h <= m && h > r) r = h; }); return r; }
   by(p, r) { let y = false; if (this.count) this.each(p, r, () => { y = true; }); return y; }
-  inside(p) { const l = p.length(); let r = !!C.ru?.solid(p); if (!r) this.each(p, 0, (t, i) => { if (!t.ru?.has(i) && l < t.top[i] && l > t.bot[i]) r = true; }); return r; }
+  inside(p) { const s = this.sites.at(p); if (s) return s.inside(p); const l = p.length(); let r = !!C.ru?.solid(p); if (!r) this.each(p, 0, (t, i) => { if (!t.ru?.has(i) && l < t.top[i] && l > t.bot[i]) r = true; }); return r; }
   // pushes a point out of walls. pad: radius in metres, lo/hi: body extent below/above in km. Returns the outward direction or null
   wall(p, pad, lo, hi) {
-    let out = null; for (let n = 0; n < 2; n++) { const l = p.length(); let best = null, bd = 0; this.each(p, pad, (t, i, ins, d, nx, ny) => { if (pad < 1 && t.ru?.has(i)) return; if (t.top[i] < l - lo || t.bot[i] > l + hi) return; const m = ins ? d * t.mu + pad : pad - d * t.mu; if (m > bd) { bd = m; const s = ins ? -1 : 1; best = [nx * s, ny * s]; } }); if (!best) break;
+    const s = this.sites.near(p, pad / 1000), o = s?.wall(p, pad, lo, hi); if (o || s?.has(p)) return o; let out = null; for (let n = 0; n < 2; n++) { const l = p.length(); let best = null, bd = 0; this.each(p, pad, (t, i, ins, d, nx, ny) => { if (pad < 1 && t.ru?.has(i)) return; if (t.top[i] < l - lo || t.bot[i] > l + hi) return; const m = ins ? d * t.mu + pad : pad - d * t.mu; if (m > bd) { bd = m; const s = ins ? -1 : 1; best = [nx * s, ny * s]; } }); if (!best) break;
       const la = latOf(p) * D, lo2 = lonOf(p) * D, e = new V(-Math.sin(lo2), 0, -Math.cos(lo2)), no = new V(-Math.sin(la) * Math.cos(lo2), Math.cos(la), Math.sin(la) * Math.sin(lo2)); out = e.multiplyScalar(best[0]).addScaledVector(no, -best[1]).normalize(); p.addScaledVector(out, bd / 1000 + 1e-6); p.setLength(l); } return out;
   }
 }

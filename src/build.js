@@ -122,7 +122,7 @@ body.building #prompt,body.building #horde{display:none!important}body.touch #bu
   document.head.append(css); panel = Object.assign(document.createElement('div'), { id: 'build' }); document.body.append(panel);
   panel.addEventListener('pointerdown', e => { const b = e.target.closest('[data-b]')?.dataset.b; e.stopPropagation(); e.preventDefault(); if (b === 'place') place(); else if (b === 'turn') rotate(); else if (b === 'remove') removePiece(); else if (b === 'done') toggle(false); else if (b !== undefined) select(+b); });
   // being solid, to the pilot, the ship and every bullet
-  const walls = mpx.walls, ins = mpx.inside; mpx.walls = (m, ...a) => push(m.pos, .34) || walls?.(m, ...a); mpx.inside = p => inside(p) || ins?.(p); mpx.floor = floor; mpx.struck = struck; mpx.wallRay = ray; mpx.blast = blast; mpx.shipWall = p => push(p, 2.6, -.2, 2);
+  const walls = mpx.walls, ins = mpx.inside; mpx.walls = (m, ...a) => push(m.pos, .34) || walls?.(m, ...a); mpx.inside = p => inside(p) || ins?.(p); mpx.floor = floor; mpx.built = m => { push(m.pos, .34); const l = m.pos.length(), f = floor(m.pos, 0); if (f > l && f - l < .0006 && m.vz <= 0) { m.pos.setLength(f); m.air = false; m.vz = 0; } }; mpx.struck = struck; mpx.wallRay = ray; mpx.blast = blast; mpx.shipWall = p => push(p, 2.6, -.2, 2);
 }
 export function update(dt) {
   if (!grp) return; const key = S.F.rot ? S.F.b?.key : null;

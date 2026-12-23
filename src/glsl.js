@@ -61,6 +61,7 @@ void main(){
 export const SURF_F = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
+uniform mat4 uSite; uniform vec2 uSiteS;          // the rectangle where a hand made place brings its own ground
 #if !defined(BASE) && !defined(CITY)
 uniform sampler2D uHole; uniform float uHoleOn;
 #endif
@@ -76,6 +77,7 @@ ${VN}
 #endif
 void main(){
   #include <logdepthbuf_fragment>
+  if(uSiteS.x > 0.){ vec3 q = (uSite*vec4(vRel*6371000.,1.)).xyz; if(abs(q.x) < uSiteS.x && abs(q.y) < uSiteS.y && abs(q.z) < 900.) discard; }      // a hand made place brings its own ground
   float dist = length(vRel); vec3 rd = vRel/dist, pw = uCam + vRel, up = normalize(pw), N = normalize(vN);
   vec2 g = vG; 
   #ifdef GAS

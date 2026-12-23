@@ -1,5 +1,5 @@
 // cityworker.js v1.2 - turns one map tile into solid buildings, off the main thread: OpenStreetMap, plus what only Overture has
-import { VectorTile, classifyRings } from '@mapbox/vector-tile'; import { PbfReader } from 'pbf'; import earcut from 'earcut'; import { extras, merge } from './extra.js'; import { overture } from './overture.js';
+import { hides } from './sites.js'; import { VectorTile, classifyRings } from '@mapbox/vector-tile'; import { PbfReader } from 'pbf'; import earcut from 'earcut'; import { extras, merge } from './extra.js'; import { overture } from './overture.js';
 const D = Math.PI / 180, E = 4096, SLOW = Symbol();
 onmessage = async e => {
   const { id, url, x, y, cap } = e.data; let second = 0; try {
@@ -10,7 +10,7 @@ onmessage = async e => {
     build(e.data, merge(base, extras(add, mu), cap), 0, second);
   } catch (err) { postMessage({ id, err: String(err), second }); }
 };
-function build({ id, x, y, dem, f: pf }, list, more, second) {
+function build({ id, x, y, dem, cut, f: pf }, list, more, second) {
     if (!list.length) return postMessage({ id, n: 0, more, second });
     const N = 16384, latAt = v => Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + v / E) / N))) / D, lonAt = u => (x + u / E) / N * 360 - 180, dir = (la, lo) => [Math.cos(la * D) * Math.cos(lo * D), Math.sin(la * D), -Math.cos(la * D) * Math.sin(lo * D)];
     const R0 = 6371, rad = d => R0 / Math.sqrt(d[0] * d[0] + d[2] * d[2] + (d[1] / pf) ** 2), la0 = latAt(E / 2), lo0 = lonAt(E / 2), up0 = dir(la0, lo0), R = rad(up0), c = up0.map(v => v * R), mu = 2 * Math.PI * R0 * 1000 / N / E * Math.cos(la0 * D);                // metres per tile unit
@@ -19,7 +19,7 @@ function build({ id, x, y, dem, f: pf }, list, more, second) {
     const east = [-Math.sin(lo0 * D), 0, -Math.cos(lo0 * D)], north = [up0[1] * east[2] - up0[2] * east[1], up0[2] * east[0] - up0[0] * east[2], up0[0] * east[1] - up0[1] * east[0]];
     const put = (u, v, h, n, w, hh, seed, ty, cu, cv, hg) => { const la = latAt(v), lo = lonAt(u), d = dir(la, lo), k = rad(d) + h / 1000; pos.push(d[0] * k - c[0], d[1] * k - c[1], d[2] * k - c[2]); nor.push(n[0] * 127, n[1] * 127, n[2] * 127, 0); uv.push(u / E, v / E); aW.push(w, hh, seed, ty); aC.push(cu / E, cv / E, hg); return nv++; };
     for (const { rs, H, B } of list) {
-        let o = rs[0]; const n = o.length - 1; if (n < 3) continue; let cu = 0, cv = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let k = 0; k < n; k++) { cu += o[k].x; cv += o[k].y; x0 = Math.min(x0, o[k].x); x1 = Math.max(x1, o[k].x); y0 = Math.min(y0, o[k].y); y1 = Math.max(y1, o[k].y); } cu /= n; cv /= n; if (cu < 0 || cv < 0 || cu >= E || cv >= E) continue;
+        let o = rs[0]; const n = o.length - 1; if (n < 3) continue; let cu = 0, cv = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let k = 0; k < n; k++) { cu += o[k].x; cv += o[k].y; x0 = Math.min(x0, o[k].x); x1 = Math.max(x1, o[k].x); y0 = Math.min(y0, o[k].y); y1 = Math.max(y1, o[k].y); } cu /= n; cv /= n; if (cu < 0 || cv < 0 || cu >= E || cv >= E || cut?.some(s => hides(s, latAt(cv), lonAt(cu)))) continue;
         let g0 = 1e9, gs = 0; for (let k = 0; k < n; k++) { const h = elev(o[k].x, o[k].y); g0 = Math.min(g0, h); gs += h; } const g = gs / n, zt = g + H, zb = B > 0 ? g + B : g0 - 3, seed = Math.abs(Math.sin(cu * 12.9898 + cv * 78.233 + x * 3.1 + y * 7.7) * 43758.5453) % 1;
         for (const q of rs) { let w = 0; for (let k = 0; k < q.length - 1; k++) { const a = q[k], b = q[k + 1], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy); if (l < .5) continue;                                         // tile y runs south, outer rings run clockwise on the map, so outside is on the left
             const nn = [0, 1, 2].map(t => (dy * east[t] + dx * north[t]) / l), m = l * mu, i0 = put(a.x, a.y, zb, nn, w, zb - g, seed, 1, cu, cv, H), i1 = put(b.x, b.y, zb, nn, w + m, zb - g, seed, 1, cu, cv, H), i2 = put(b.x, b.y, zt, nn, w + m, H, seed, 1, cu, cv, H), i3 = put(a.x, a.y, zt, nn, w, H, seed, 1, cu, cv, H); idx.push(i0, i1, i2, i0, i2, i3); w += m; } }

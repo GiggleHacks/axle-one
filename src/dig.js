@@ -1,5 +1,5 @@
 // dig.js v1.0 - the holes you blow in a world: what you see of them (walls, the opening in the terrain, daylight coming in), what you bump into, and telling everybody else. The maths is in carve.js, buildings are in ruin.js.
-import * as THREE from 'three'; import { Carve, Field, cut, fine, sizeAt } from './carve.js'; import { TORCH } from './torchu.js'; import { detTex } from './planet.js'; import * as M from './main.js'; import { S, low, mpx, toW, touch } from './main.js'; import { mp, tx } from './mp.js'; import { bodies } from './ephem.js'; import * as snd from './audio.js'; import * as DB from './debris.js'; import { label } from './cmd.js'; import * as RU from './ruin.js';
+import * as THREE from 'three'; import { Carve, Field, cut, fine, sizeAt } from './carve.js'; import { TORCH } from './torchu.js'; import { detTex } from './planet.js'; import * as M from './main.js'; import { S, low, mpx, toW, touch } from './main.js'; import { mp, tx } from './mp.js'; import { bodies } from './ephem.js'; import * as snd from './audio.js'; import * as DB from './debris.js'; import { label } from './cmd.js'; import * as RU from './ruin.js'; import { kept } from './sites.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), R = Math.random, now = () => performance.now(), ST = 9, MAX = 600, SPAN = 24; let TEX = 256;     // ST: numbers per corner: place, normal, sun, sky, depth. SPAN: mask steps per metre
 export const D = { worlds: new Map(), asked: new Map(), flash: 0, sun: 1, sky: 1, W: null }; let grp, mat, world, hud;
 // ---------------------------------------------------------------- one world and its holes
@@ -90,7 +90,7 @@ void main(){
 export const near = (p, pad = .003) => { const W = cur(); if (!W) return false; const L = W.F.list; for (let i = L.length - 1; i >= 0; i--) { const c = L[i], r = c.R + pad, x = p.x - c.x, y = p.y - c.y, z = p.z - c.z; if (x * x + y * y + z * z < r * r) return true; } return false; };
 export const rock = p => { const W = cur(); return W && !S.sea ? W.F.rock(p.x, p.y, p.z) : p.length() < M.groundAt(p); }, holeAt = d => { const W = cur(); if (!W || !W.F.list.length) return false; const T = W.P.terrain(d) - 1e-6, l = d.length(); return !!W.F.at(d.x / l * T, d.y / l * T, d.z / l * T); };
 export const hit = p => rock(p) || !!mpx.inside?.(p);
-export function under(p) { const P = world?.planets.get(S.F.b); return S.F.rot && P ? (P.terrain(p) - p.length()) * 1000 : 0; }      // metres of rock overhead, below zero in the open
+export function under(p) { const P = world?.planets.get(S.F.b); return S.F.rot && P && !P.city?.sites.at(p) ? (P.terrain(p) - p.length()) * 1000 : 0; }      // metres of rock overhead, below zero in the open
 const RING = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]), PAD = .33;
 export function body(m, up) {                                // the pilot against rock and broken walls: out of the sides, and no head through the roof
   const inRock = near(m.pos), inTown = RU.near(m.pos); if (!inRock && !inTown) return; const bad = p => inRock && rock(p) || inTown && RU.solid(p), e = t1.set(-up.z, 0, up.x); if (e.lengthSq() < 1e-6) e.set(1, 0, 0); e.normalize(); const E = e.clone(), N = new V().crossVectors(up, E), q = new V(), d = new V();
@@ -111,7 +111,7 @@ const deepAt = p => { const P = world.planets.get(S.F.b); return P ? P.terrain(p
 export const bigAt = (k, p) => sizeAt(k, deepAt(p));        // km
 // my own shot went off at p, flying along d. k: which gun, see SIZE in carve.js. Says how big the hole is in km, 0 if there is none
 export function blast(p, d, k, scale = 1) {
-  if (!S.F.rot || S.F.b !== S.nav || S.F.b.type === 'star' || !M.solid(S.F.b) || !world.planets.get(S.F.b)) return 0; const deep = deepAt(p), r = sizeAt(k, deep) * scale, c = p.clone().addScaledVector(d, r * .25), g = deep > -r * .8 && dry(p) ? 1 : 0, town = RU.reach(c, r) ? 2 : 0; if (!g && !town) return 0; const e = [+c.x.toFixed(6), +c.y.toFixed(6), +c.z.toFixed(6), +(r * 1000).toFixed(2), 1 + Math.floor(R() * 99999), g | town];
+  if (!S.F.rot || S.F.b !== S.nav || S.F.b.type === 'star' || !M.solid(S.F.b) || !world.planets.get(S.F.b)) return 0; const deep = deepAt(p), r = sizeAt(k, deep) * scale, c = p.clone().addScaledVector(d, r * .25), g = deep > -r * .8 && dry(p) && !(S.F.b.key === 'earth' && kept(c)) ? 1 : 0, town = RU.reach(c, r) ? 2 : 0; if (!g && !town) return 0; const e = [+c.x.toFixed(6), +c.y.toFixed(6), +c.z.toFixed(6), +(r * 1000).toFixed(2), 1 + Math.floor(R() * 99999), g | town];
   hitWorld(S.F.b, e, true); if (mp.on) tx({ t: 'dig', d: e }); return g ? r : 0;
 }
 function hitWorld(b, e, fx) {
@@ -124,7 +124,7 @@ const colour = (W, d) => { const [A, B] = rockOf(W.b, M.near.al), al = M.near.al
 export function got(m) {                                     // news from the server
   if (m.t === 'dig') { const b = bodies[m.b]; if (b && ok(b, m.d)) hitWorld(b, m.d, true); } else if (m.t === 'digs') { const b = bodies[m.b]; if (!b) return; const W = open(b), has = new Set(W.ev.map(e => e.slice(0, 5).join())); for (const e of m.L) if (ok(b, e) && !has.has(e.slice(0, 5).join())) { put(W, e); if (e[5] & 2 && W.P) RU.blast(W, e, false); } }
 }
-const ok = (b, e) => Array.isArray(e) && e.length === 6 && e.every(Number.isFinite) && e[3] > .3 && e[3] <= Math.max(14, 1000 * sizeAt(12, b.R + 12 - Math.hypot(e[0], e[1], e[2])));          // a stranger cannot take half a planet away with one message
+const ok = (b, e) => Array.isArray(e) && e.length === 6 && e.every(Number.isFinite) && !(b.key === 'earth' && kept({ x: e[0], y: e[1], z: e[2] })) && e[3] > .3 && e[3] <= Math.max(14, 1000 * sizeAt(12, b.R + 12 - Math.hypot(e[0], e[1], e[2])));          // a stranger cannot take half a planet away with one message
 export const fresh = () => D.asked.clear();                  // joined again: ask again
 // ---------------------------------------------------------------- every picture, after the planets are drawn
 export function init(h, w) { hud = h; world = w; TEX = low ? 128 : 256; grp = new THREE.Group(); grp.visible = false; mat = shader(); { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); const m = new THREE.Mesh(g, mat); m.visible = false; grp.add(m); } w.scene.add(grp);          // never seen: it is there so warm.js learns the rock shader before the first hole
