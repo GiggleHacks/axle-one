@@ -1,13 +1,13 @@
-// build.js v1.0 - build mode: walls, platforms you can climb, lights that keep the creeping things off, and the sentry gun. What you build stays on that world, on this computer.
+// build.js v2.0 - build mode: walls, platforms you can climb, lights that keep the creeping things off, and the sentry gun. What you build stays on that world, on this computer.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, toW, mpx, touch } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import { I } from './input.js'; import { label } from './cmd.js';
+import * as M from './main.js'; import { S, toW, mpx, touch } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as GO from './gore.js'; import { I } from './input.js'; import { label } from './cmd.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), idq = new THREE.Quaternion(), KEY = 'axle.build', MAX = 80, STEP = .56;
 // w wide, h high, d deep (metres). solid: you cannot walk through it
 export const ITEMS = [
-  { k: 'wall', name: 'Wall', w: 3, h: 2.4, d: .4, solid: 1 },
-  { k: 'platform', name: 'Platform', w: 2.6, h: .5, d: 2.6, solid: 1 },
-  { k: 'lamp', name: 'Floodlight', w: .5, h: 3.2, d: .5, solid: 1, light: { c: 0xdfeaff, i: 26, r: 34, keep: 15 } },
-  { k: 'fire', name: 'Campfire', w: 1.2, h: .4, d: 1.2, light: { c: 0xff8a30, i: 11, r: 22, keep: 9 } },
+  { k: 'wall', name: 'Wall', w: 3, h: 2.4, d: .4, solid: 1, hp: 18 },
+  { k: 'platform', name: 'Platform', w: 2.6, h: .5, d: 2.6, solid: 1, hp: 24 },
+  { k: 'lamp', name: 'Floodlight', w: .5, h: 3.2, d: .5, solid: 1, hp: 6, light: { c: 0xdfeaff, i: 26, r: 34, keep: 15 } },
+  { k: 'fire', name: 'Campfire', w: 1.2, h: .4, d: 1.2, hp: 4, light: { c: 0xff8a30, i: 11, r: 22, keep: 9 } },
   { k: 'sentry', name: 'Sentry gun' },
 ];
 export const B = { on: false, item: 0, turn: 0, pieces: [] };
@@ -15,16 +15,47 @@ let grp, hud, ghost, panel, store = {}, body = null, aim = null, hit = null, pre
 const mats = {}, std = (n, c, o = {}) => mats[n] ||= new THREE.MeshStandardMaterial({ color: c, roughness: .75, metalness: .25, emissive: c, emissiveIntensity: .07, ...o });
 const box = (g, m, p, s) => { const o = new THREE.Mesh(new THREE.BoxGeometry(...s), m); o.position.set(...p); g.add(o); return o; };
 let discTex; function pool_(r, col, a) { if (!discTex) { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(.4, 'rgba(255,255,255,.3)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); discTex = new THREE.CanvasTexture(c); } const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: discTex, color: col, transparent: true, opacity: a, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4 })); m.rotation.x = -Math.PI / 2; m.position.y = .08; return m; }
+// the metal: dark plates with seams, bolts and vents, and circuits that glow in whatever colour the piece is feeling
+let plate = null; function plates() {
+  if (plate) return plate; const mk = () => { const c = document.createElement('canvas'); c.width = 512; c.height = 256; return [c, c.getContext('2d')]; }, [c, x] = mk(), [e, y] = mk(), g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#59636f'); g.addColorStop(.5, '#39424d'); g.addColorStop(1, '#262d36'); x.fillStyle = g; x.fillRect(0, 0, 512, 256); y.fillStyle = '#000'; y.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${i % 2 ? '255,255,255' : '0,0,0'},${Math.random() * .06})`; x.fillRect(Math.random() * 512, Math.random() * 256, 2 + Math.random() * 40, 1); }
+  const seam = (...p) => { for (const [o, s] of [[0, 'rgba(0,0,0,.75)'], [2, 'rgba(190,215,235,.28)']]) { x.strokeStyle = s; x.lineWidth = 2.4; x.beginPath(); p.forEach(([a, b], i) => x[i ? 'lineTo' : 'moveTo'](a + o * .5, b + o)); x.stroke(); } }; seam([0, 60], [150, 60], [186, 96], [326, 96], [362, 60], [512, 60]); seam([0, 206], [120, 206], [150, 176], [362, 176], [392, 206], [512, 206]); seam([186, 96], [186, 176]); seam([326, 96], [326, 176]); seam([70, 60], [70, 206]); seam([442, 60], [442, 206]);
+  for (const a of [20, 126, 256, 386, 492]) for (const b of [22, 234]) { x.fillStyle = '#12161b'; x.beginPath(); x.arc(a, b, 6, 0, 7); x.fill(); x.fillStyle = '#8b98a6'; x.beginPath(); x.arc(a - 1, b - 1, 3.4, 0, 7); x.fill(); } for (let i = 0; i < 6; i++) { x.fillStyle = '#0d1014'; x.fillRect(88 + i * 14, 84, 7, 98); x.fillRect(346 + i * 14, 84, 7, 98); }
+  x.save(); x.beginPath(); x.rect(196, 214, 120, 14); x.clip(); for (let i = 0; i < 12; i++) { x.fillStyle = i % 2 ? '#e0a12c' : '#14161a'; x.beginPath(); x.moveTo(186 + i * 14, 230); x.lineTo(200 + i * 14, 230); x.lineTo(212 + i * 14, 212); x.lineTo(198 + i * 14, 212); x.fill(); } x.restore(); x.fillStyle = 'rgba(215,232,245,.75)'; x.font = '700 15px monospace'; x.fillText('AX-1', 200, 120); x.font = '10px monospace'; x.fillText('BARRIER', 200, 134);
+  y.strokeStyle = '#fff'; y.fillStyle = '#fff'; y.lineWidth = 3; const wire = (...p) => { y.beginPath(); p.forEach(([a, b], i) => y[i ? 'lineTo' : 'moveTo'](a, b)); y.stroke(); }; wire([0, 40], [160, 40], [196, 76], [316, 76], [352, 40], [512, 40]); wire([0, 226], [150, 226], [170, 196], [342, 196], [362, 226], [512, 226]); for (let i = 0; i < 3; i++) wire([200 + i * 22, 160], [200 + i * 22, 146], [212 + i * 22, 146]); y.beginPath(); y.arc(292, 130, 17, 0, 7); y.stroke(); y.beginPath(); y.arc(292, 130, 7, 0, 7); y.fill();
+  const t = q => { const o = new THREE.CanvasTexture(q); o.colorSpace = THREE.SRGBColorSpace; o.anisotropy = 8; return o; }; return plate = { map: t(c), glow: t(e) };
+}
+const FIELD = { vertexShader: `#include <common>
+#include <logdepthbuf_pars_vertex>
+varying vec2 v; void main(){ v = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
+#include <logdepthbuf_vertex>
+}`, fragmentShader: `#include <common>
+#include <logdepthbuf_pars_fragment>
+varying vec2 v; uniform vec3 uC, uHit; uniform float uT, uP; float hx(vec2 p){ p = abs(p); return max(dot(p,vec2(.5,.8660254)),p.x); }
+void main(){
+#include <logdepthbuf_fragment>
+  vec2 p = v*6., s = vec2(1.,1.7320508), a = mod(p,s)-s*.5, b = mod(p-s*.5,s)-s*.5, g = dot(a,a)<dot(b,b) ? a : b, id = p-g; float e = smoothstep(.40,.5,hx(g)), n = fract(sin(dot(id,vec2(12.98,78.2)))*43758.5);
+  float scan = smoothstep(.16,0.,abs(fract(v.y*.5-uT*.23)-.5)), edge = smoothstep(.12,0.,.6-abs(v.y))+smoothstep(.12,0.,1.3-abs(v.x)), r = length(v-uHit.xy), hit = exp(-uHit.z*3.2)*(exp(-pow((r-uHit.z*2.2)*6.,2.))*2.2+exp(-r*r*26.)*2.5);
+  float on = step(n*.999, uP*1.08)*(uP > .55 ? 1. : .35+.65*step(.35,fract(sin(floor(uT*17.)+n*9.)*431.7))); float k = (.035+e*(.26+.24*sin(uT*1.7+n*6.28))+scan*(.09+e*.5)+edge*.5+hit*(.35+e))*on; gl_FragColor = vec4(uC*k*2.1,1.);
+}` };
 function make(it) {
   const g = new THREE.Group(), { w, h, d, k } = it;
-  if (k === 'wall') { box(g, std('wall', 0x5a6472), [0, h / 2, 0], [w, h, d]); for (const y of [.12, h - .12]) box(g, std('trim', 0xc8772a), [0, y, 0], [w + .06, .16, d + .06]); for (const x of [-1, 1]) box(g, std('post', 0x333a44), [x * (w / 2 - .1), h / 2, 0], [.2, h + .06, d + .1]); }
-  else if (k === 'platform') { box(g, std('deck', 0x4b5058), [0, h / 2, 0], [w, h, d]); box(g, std('plate', 0x767d88), [0, h - .02, 0], [w - .2, .08, d - .2]); for (const x of [-1, 1]) box(g, std('trim', 0xc8772a), [x * (w / 2 - .06), h, 0], [.1, .06, d]); }
+  if (k === 'wall' || k === 'platform') {
+    const P = plates(), C = g.col = new THREE.Color(.25, 1.35, 1.9), arm = new THREE.MeshStandardMaterial({ map: P.map, emissiveMap: P.glow, emissive: C, emissiveIntensity: 1, roughness: .42, metalness: .55 }), lit = g.lit = new THREE.MeshBasicMaterial({ color: C }), dark = std('gun', 0x20262e, { roughness: .4, metalness: .7 }), rim = std('rim', 0x8a97a5, { roughness: .3, metalness: .8 }); g.arm = arm; const f = (m, p, s, r) => { const o = box(g, m, p, s); if (r) o.rotation.set(...r); return o; };
+    if (k === 'wall') {
+      f(dark, [0, .09, 0], [w, .18, d]); f(rim, [0, .19, 0], [w - .3, .03, d - .12]); for (let i = 0; i < 3; i++) f(arm, [(i - 1) * .87, .63, 0], [.85, .84, .2]); f(rim, [0, 1.07, 0], [w - .36, .05, .26]); f(lit, [0, 1.105, 0], [w - .5, .02, .06]); f(dark, [0, h - .06, 0], [w - .2, .12, .22]); f(lit, [0, h - .13, 0], [w - .5, .02, .06]);
+      for (const s of [-1, 1]) { f(dark, [s * (w / 2 - .11), h / 2, 0], [.22, h, .3]); f(rim, [s * (w / 2 - .11), h - .02, 0], [.26, .08, .34]); for (const z of [-1, 1]) { f(lit, [s * (w / 2 - .11), 1.25, z * .152], [.035, 1.9, .012]); f(dark, [s * (w / 2 - .11), .3, z * .2], [.16, .62, .12], [z * -.28, 0, 0]); } }
+      const u = g.fu = { uC: { value: C }, uHit: { value: new V(0, 0, 9) }, uT: { value: 0 }, uP: { value: 1 } }, fm = new THREE.Mesh(new THREE.PlaneGeometry(w - .42, 1.18), new THREE.ShaderMaterial({ uniforms: u, ...FIELD, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); fm.position.y = 1.7; fm.userData.whole = 1; g.add(fm);
+    } else {
+      f(dark, [0, h - .1, 0], [w, .2, d]); for (const x of [-1, 1]) for (const z of [-1, 1]) f(arm, [x * w / 4, h - .035, z * d / 4], [w / 2 - .05, .08, d / 2 - .05]); for (const s of [-1, 1]) { f(lit, [s * (w / 2 + .004), h - .1, 0], [.012, .035, d - .3]); f(lit, [0, h - .1, s * (d / 2 + .004)], [w - .3, .035, .012]); } for (const x of [-1, 1]) for (const z of [-1, 1]) { f(rim, [x * (w / 2 - .2), .16, z * (d / 2 - .2)], [.12, .34, .12]); f(dark, [x * (w / 2 - .2), .03, z * (d / 2 - .2)], [.36, .06, .36]); } const q = pool_(1.7, 0x2fb8ff, .3); q.userData.whole = 1; g.add(q);
+    }
+  }
   else if (k === 'lamp') { box(g, std('post', 0x333a44), [0, h / 2, 0], [.14, h, .14]); box(g, std('post', 0x333a44), [0, .08, 0], [.7, .16, .7]); box(g, std('post', 0x333a44), [0, h, -.05], [.7, .34, .24]); const l = box(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.9, 3.4) }), [0, h, -.18], [.56, .22, .04]); l.userData.lens = 1; g.add(pool_(9, 0x9fb8e0, .2)); }
   else if (k === 'fire') { for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; box(g, std('stone', 0x4a4440), [Math.cos(a) * .55, .1, Math.sin(a) * .55], [.3, .2, .3]).rotation.y = -a; } for (let i = 0; i < 3; i++) { const l = box(g, std('log', 0x4a2d18), [0, .2, 0], [.14, .14, .95]); l.rotation.y = i * 1.05; } g.flames = []; for (let i = 0; i < 5; i++) { const f = new THREE.Mesh(new THREE.ConeGeometry(.17 - i * .012, .6, 7), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7 - i * .05, .5 + i * .1, .07), transparent: true, opacity: .6, blending: THREE.AdditiveBlending, depthWrite: false })); f.position.set((i % 3 - 1) * .14, .5, (i % 2 - .5) * .2); g.add(f); g.flames.push(f); } g.add(pool_(7, 0xff7020, .24)); }
   return g;
 }
 const save = () => { if (body) store[body] = B.pieces.map(p => [p.it.k, ...p.p.toArray().map(v => +v.toFixed(7)), ...p.h.toArray().map(v => +v.toFixed(4))]); try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { } };
-function add(k, p, h) { const it = ITEMS.find(i => i.k === k); if (!it || !it.w) return; const up = p.clone().normalize(), f = h.clone().addScaledVector(up, -h.dot(up)).normalize(), m = make(it); grp.add(m); const q = { it, p: p.clone(), h: f, r: new V().crossVectors(f, up).normalize(), up, m }; B.pieces.push(q); return q; }
+export function add(k, p, h) { const it = ITEMS.find(i => i.k === k); if (!it || !it.w) return; const up = p.clone().normalize(), f = h.clone().addScaledVector(up, -h.dot(up)).normalize(), m = make(it); grp.add(m); const q = { it, hp: it.hp, p: p.clone(), h: f, r: new V().crossVectors(f, up).normalize(), up, m }; B.pieces.push(q); return q; }
 function load(key) { for (const p of B.pieces) p.m.removeFromParent(); B.pieces.length = 0; body = key; for (const [k, a, b, c, d, e, f] of store[key] || []) add(k, new V(a, b, c), new V(d, e, f)); }
 
 // ---------------------------------------------------------------- being solid. p is a position in km; answers are in the piece's own metres
@@ -40,6 +71,20 @@ function floor(p, g) {                                       // the height to st
 const inside = p => B.pieces.some(q => { if (!q.it.solid || q.p.distanceToSquared(p) > 25e-6) return false; const L = local(q, p); return Math.abs(L.x) < q.it.w / 2 && Math.abs(L.z) < q.it.d / 2 && L.y > 0 && L.y < q.it.h; });
 export const lightNear = p => B.pieces.find(q => q.it.light && q.p.distanceTo(p) * 1000 < q.it.light.keep)?.p || null;
 export const creatureWall = (p, r) => push(p, r * .7, 0, 1);
+
+// ---------------------------------------------------------------- being shot. n: how hard, dir: which way the shot flew
+function hurt(q, n, at, dir) {
+  if (!q || q.hp <= 0) return false; q.hp -= n; q.hitT = S.time; const k = q.hp / q.it.hp, v = 1 / (1 + q.p.distanceTo(M.camF) * 50); if (q.m.fu && at) { const L = local(q, at); q.m.fu.uHit.value.set(-L.x, L.y - 1.7, 0); }
+  if (at) M.gun.S.spark(at, t2.copy(dir || q.up).multiplyScalar(-3).addScaledVector(q.up, 2), n > 3 ? 14 : 5, 5); if (S.time - (hurt.t || 0) > .07) { hurt.t = S.time; snd.play('clang', .4 * v, 1.2 + Math.random() * .5); if (q.m.fu && k > .2) snd.play('impact', .25 * v, 1.9); } if (q.hp > 0) return true;
+  const i = B.pieces.indexOf(q); if (i < 0) return true; B.pieces.splice(i, 1); if (hit === q) hit = null; const mid = q.p.clone().addScaledVector(q.up, q.it.h / 2000);
+  if (q.m.arm) { const s = new THREE.Group(); q.m.add(s); for (let i = 0; i < 16; i++) box(s, i % 3 ? q.m.arm : q.m.lit, [(Math.random() - .5) * q.it.w * .9, Math.random() * q.it.h, (Math.random() - .5) * q.it.d], [.12 + Math.random() * .4, .1 + Math.random() * .3, .03 + Math.random() * .07]).rotation.set(Math.random() * 6, Math.random() * 6, 0); }          // plates and splinters
+  GO.apart(q.m, mid, 1.1, dir, null, 40, 0); M.gun.S.boom(mid, q.up, 1.15); for (let i = 0; i < 3; i++) M.gun.S.spark(mid, t2.copy(q.up).multiplyScalar(5), 16, 9); M.gun.S.smoke(q.p, 7, 1.8, .5); snd.play('bd_explode1', .55 * v, 1.15); snd.play('crumble', .7 * v, .9); snd.play('cut', .5 * v, .7); S.shake = Math.max(S.shake, 1.4 * v); q.m.removeFromParent(); save(); return true;
+}
+export function ray(p, q) {                                    // the first piece a shot from p to q runs into, however thin: { q, k } with k from 0 to 1
+  let best = null, bk = 1.0001; for (const w of B.pieces) { if (w.p.distanceTo(p) > p.distanceTo(q) + .005) continue; const a = local(w, p), b = local(w, q), d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }; let lo = 0, hi = 1; for (const [c, m, n] of [['x', -w.it.w / 2, w.it.w / 2], ['y', 0, w.it.h], ['z', -w.it.d / 2, w.it.d / 2]]) { if (Math.abs(d[c]) < 1e-9) { if (a[c] < m || a[c] > n) lo = 2; continue; } const s = (m - a[c]) / d[c], e = (n - a[c]) / d[c]; lo = Math.max(lo, Math.min(s, e)); hi = Math.min(hi, Math.max(s, e)); } if (lo <= hi && lo < bk) { bk = lo; best = w; } } return best && { q: best, k: bk };
+}
+export const struck = (q, p, dir, n) => hurt(q, n, p, dir);
+export function blast(p, r, n) { for (const q of [...B.pieces]) { const mid = t3.copy(q.p).addScaledVector(q.up, q.it.h / 2000).clone(), d = Math.max(0, mid.distanceTo(p) * 1000 - 1.2); if (d < r) hurt(q, n * (1 - d / r), null, mid.sub(p).normalize()); } }
 
 // ---------------------------------------------------------------- building
 function look() {                                             // where the thing would go: the first ground or deck your eye meets
@@ -60,6 +105,7 @@ export function select(i) { if (i >= 0 && i < ITEMS.length) { B.item = i; draw()
 export const cycle = d => select((B.item + d + ITEMS.length) % ITEMS.length);
 export function rotate() { B.turn = (B.turn + 1) % 8; snd.play('click', .5); }
 export function toggle(on = !B.on) {
+  if (on && S.sea) return hud.toast('Not under water', 'Swim up and build on land.');
   if (on && (S.mode !== 'WALK' || S.hop || S.dead)) return hud.toast('Build on a world', `Land, step outside, then press ${label('build')}.`);
   B.on = on; S.building = on; prevL = prevR = 1; if (ghost) ghost.visible = false; draw(); snd.play(on ? 'map' : 'close', .6);
 }
@@ -76,15 +122,15 @@ body.building #prompt,body.building #horde{display:none!important}body.touch #bu
   document.head.append(css); panel = Object.assign(document.createElement('div'), { id: 'build' }); document.body.append(panel);
   panel.addEventListener('pointerdown', e => { const b = e.target.closest('[data-b]')?.dataset.b; e.stopPropagation(); e.preventDefault(); if (b === 'place') place(); else if (b === 'turn') rotate(); else if (b === 'remove') removePiece(); else if (b === 'done') toggle(false); else if (b !== undefined) select(+b); });
   // being solid, to the pilot, the ship and every bullet
-  const walls = mpx.walls, ins = mpx.inside; mpx.walls = (m, ...a) => push(m.pos, .34) || walls?.(m, ...a); mpx.inside = p => inside(p) || ins?.(p); mpx.floor = floor; mpx.shipWall = p => push(p, 2.6, -.2, 2);
+  const walls = mpx.walls, ins = mpx.inside; mpx.walls = (m, ...a) => push(m.pos, .34) || walls?.(m, ...a); mpx.inside = p => inside(p) || ins?.(p); mpx.floor = floor; mpx.struck = struck; mpx.wallRay = ray; mpx.blast = blast; mpx.shipWall = p => push(p, 2.6, -.2, 2);
 }
 export function update(dt) {
   if (!grp) return; const key = S.F.rot ? S.F.b?.key : null;
   if (key !== body) load(key);
-  if (B.on && (S.mode !== 'WALK' || S.dead)) toggle(false);
+  if (B.on && (S.sea || S.mode !== 'WALK' || S.dead)) toggle(false);
   document.body.classList.toggle('building', B.on);
   const f = S.F.rot ? S.F.b.q : idq;
-  for (const q of B.pieces) { const near = q.p.distanceTo(M.camF) < 1.5; q.m.visible = near; if (!near) continue; M.gun.toCam(q.p, q.m.position); M.lookQ(q.h, q.up, q.m.quaternion); q.m.quaternion.premultiply(f); if (q.m.flames) q.m.flames.forEach((o, i) => { const k = 1 + Math.sin(S.time * (9 + i * 2.3) + i) * .22 + Math.sin(S.time * 23 + i * 5) * .1; o.scale.set(1, k, 1); o.position.y = .2 + .3 * k; o.rotation.y = S.time * (i % 2 ? 2 : -2); }); }
+  for (const q of B.pieces) { const near = q.p.distanceTo(M.camF) < 1.5; q.m.visible = near; if (!near) continue; M.gun.toCam(q.p, q.m.position); M.lookQ(q.h, q.up, q.m.quaternion); q.m.quaternion.premultiply(f); if (q.m.col) { const k = Math.max(0, q.hp / q.it.hp), bad = k < .3 ? (Math.sin(S.time * 22) > -.2 ? 1 : .15) : k < .6 ? .75 + .25 * Math.sin(S.time * 9) : 1, fl = Math.max(0, 1 - (S.time - (q.hitT ?? -9)) * 5); q.m.col.setRGB(k > .6 ? .25 : 2.1, k > .6 ? 1.35 : k > .3 ? .95 : .22, k > .6 ? 1.9 : .12).multiplyScalar(bad * (1 + fl * 1.6)); q.m.arm.emissive.copy(q.m.col); q.m.lit.color.copy(q.m.col); if (q.m.fu) { q.m.fu.uT.value = S.time; q.m.fu.uP.value = Math.max(0, (k - .18) / .82); q.m.fu.uHit.value.z += dt; } if (k < .45 && Math.random() < dt * 7) M.gun.S.spark(t2.copy(q.p).addScaledVector(q.r, (Math.random() - .5) * q.it.w / 1000).addScaledVector(q.up, Math.random() * q.it.h / 1000).clone(), t1.copy(q.up).multiplyScalar(2), 4, 3); } if (q.m.flames) q.m.flames.forEach((o, i) => { const k = 1 + Math.sin(S.time * (9 + i * 2.3) + i) * .22 + Math.sin(S.time * 23 + i * 5) * .1; o.scale.set(1, k, 1); o.position.y = .2 + .3 * k; o.rotation.y = S.time * (i % 2 ? 2 : -2); }); }
   // the four nearest lamps and fires give real light
   const lamps = B.pieces.filter(q => q.it.light && q.m.visible).sort((a, b) => a.p.distanceToSquared(M.camF) - b.p.distanceToSquared(M.camF));
   pool.forEach((l, i) => { const q = lamps[i]; if (!q) { l.intensity = 0; return; } const L = q.it.light; l.color.set(L.c); l.distance = L.r; l.intensity = L.i * (q.it.k === 'fire' ? .85 + Math.sin(S.time * 13 + i) * .1 + Math.random() * .1 : 1); M.gun.toCam(t2.copy(q.p).addScaledVector(q.up, (q.it.k === 'fire' ? .9 : q.it.h) / 1000), l.position); });

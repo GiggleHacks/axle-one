@@ -91,6 +91,9 @@ void main(){
     #ifdef NIGHT
     { if(uMatch > 0.) t *= .82; float l = dot(t,vec3(.3,.6,.1)); t *= min(1., (.30+.45*(1.-exp(-max(l-.30,0.)*1.6)))/max(l,.30)); }
     #endif
+    #ifndef NIGHT
+    { const vec3 W = vec3(.3,.6,.1); t = col*clamp(dot(t,W)/max(dot(col,W),.01), .5, 1.7); }   // other worlds: the photo only gives light and dark, the colour is always the map's, so nothing changes colour on the way down
+    #endif
     col = mix(col, t, uTileOn); if(uMatch <= 0.) wc = col; }
   #ifdef CITY
   wc = vec3(1.,0.,0.); if(vW.w > .5){                                                          // a wall: plaster, brick, concrete or glass, with rows of windows
@@ -121,7 +124,7 @@ void main(){
     #ifdef GAS
     vec3 b = det(vDet/61.), c = det(vDet/6.3), d = det(vDet.yx/1.4); N = normalize(N + (e*((b.r-.5)*.5+(c.r-.5)*.7+(d.r-.5)*.5)+n*((b.g-.5)*.5+(c.g-.5)*.7+(d.g-.5)*.5))*uDetA*smoothstep(3e4,2e2,dist/uInv));
     #else
-    float dm = dist/uInv; vec4 fw = vec4(1.-smoothstep(5e3,3e4,dm),1.-smoothstep(1.2e3,8e3,dm),1.-smoothstep(200.,1500.,dm),1.-smoothstep(30.,260.,dm)); vec3 a = mix(vec3(.5),det(vDet/2048.+.31*det(vDet.yx/7300.).rg),fw.x), b = mix(vec3(.5),det(vDet/256.+.2*a.rg),fw.y), c = mix(vec3(.5),det(vDet.yx/31.3),fw.z), d = mix(vec3(.5),det(vDet/4.1),fw.w); 
+    float dm = dist/uInv; vec4 fw = vec4(1.-smoothstep(5e3,3e4,dm),1.-smoothstep(1.2e3,8e3,dm),1.-smoothstep(200.,1500.,dm),1.-smoothstep(30.,260.,dm)); vec3 a = mix(vec3(.5),det(vDet/2048.+.31*det(vDet.yx/7300.).rg),fw.x), b = mix(vec3(.5),det(vDet/256.+.2*a.rg),fw.y), c = mix(vec3(.5),(det(vDet.yx/31.3)+det(vec2(.8*vDet.x-.6*vDet.y,.6*vDet.x+.8*vDet.y)/19.7+b.rg*.1)-1.)*.8+.5,fw.z), d = mix(vec3(.5),(det(vDet/4.1)+det(vec2(.6*vDet.x+.8*vDet.y,.6*vDet.y-.8*vDet.x)/2.9)-1.)*.8+.5,fw.w); 
     if(wet > .3){ vec3 w1 = det(vDet/64.+vec2(uTime*.011,uTime*.007)), w2 = det(vDet.yx/23.27-vec2(uTime*.02,-uTime*.013)); N = normalize(up + (e*(w1.r+w2.r-1.)+n*(w1.g+w2.g-1.))*.16*near); }
     else { float s = (a.b-.5)*.5+(b.b-.5)*.6+(c.b-.5)*.6+(d.b-.5)*.5; float da = uDetA*(uMatch > 0. ? mix(1.25,.35,smoothstep(12.,220.,dm)) : 1.); col *= 1.+s*da; vec2 q = ((b.rg-.5)*.8+(c.rg-.5)*1.1+(d.rg-.5)*.9)*da*uBump; N = normalize(N + e*q.x + n*q.y); }
     #endif

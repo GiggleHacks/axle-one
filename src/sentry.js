@@ -57,7 +57,7 @@ const chest = (s, o) => o.copy(s.p).addScaledVector(s.up, .001);
 
 export function update(dt, targets, fq) {
   if (!base) return; shotT -= dt;
-  if (!tipped && !told && S.mode === 'WALK' && !S.hop && (walked += dt) > 6) { tipped = 1; hooks.toast(`Press ${label('sentry')} to set up a sentry gun`, 'It works on every planet.'); }
+  if (!tipped && !told && S.mode === 'WALK' && !S.sea && !S.hop && (walked += dt) > 6) { tipped = 1; hooks.toast(`Press ${label('build')} to build`, 'Walls, lights and a sentry gun. It works on every planet.'); }
   for (const s of L) {
     s.root.visible = s.body === S.F.b && !!S.F.rot; if (!s.root.visible) continue;
     s.age += dt; const rise = clamp(s.age / BUILD, 0, 1); s.p.setLength(M.groundAt(s.p)); if ((s.lt -= dt) <= 0) { s.lt = .5; lean(s); }

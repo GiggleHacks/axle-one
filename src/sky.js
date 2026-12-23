@@ -15,19 +15,19 @@ export async function loadStars() {
   return cat = { n, pos, col, abs, T, names: j.n, spect: j.s, named: j.p };
 }
 const SV = /* glsl */`
-attribute vec3 col; attribute float am; uniform vec3 uC; uniform float uDim, uPx, uFar; varying vec3 vC; varying float vS;
-void main(){ vec3 d = position - uC; float l = length(d); vec3 v = (viewMatrix*vec4(d/l,0.)).xyz; gl_Position = projectionMatrix*vec4(v*1000.,1.); gl_Position.z = gl_Position.w*.9999999;
+attribute vec3 col; attribute float am; uniform vec3 uC; uniform vec4 uB; uniform float uDim, uPx, uFar; varying vec3 vC; varying float vS;
+void main(){ vec3 d = position - uC; float l = length(d); vec3 n = d/l; if(uB.w > .001){ float c = dot(n,uB.xyz), k = 1./(1.+uB.w*c); n = uB.xyz*(c+uB.w)*k + (n-uB.xyz*c)*sqrt(1.-uB.w*uB.w)*k; } vec3 v = (viewMatrix*vec4(n,0.)).xyz; gl_Position = projectionMatrix*vec4(v*1000.,1.); gl_Position.z = gl_Position.w*.9999999;
   float m = am + 5.*log2(max(l,1e-4)/32.6156)*.30103; float f = pow(10., -.4*(m-1.6)); float s = clamp(1.5+1.25*pow(f,.3), 1.5, 9.); gl_PointSize = s*uPx; float e = f*7./(s*s); vS = s; vC = mix(vec3(dot(col,vec3(.33))),col,1.25)*min(max(e,.0)+.03*step(m,8.),14.)*uDim; if(m > 9.5 || l < .02) gl_Position = vec4(2.,2.,2.,1.); }`;
 const SF = /* glsl */`varying vec3 vC; varying float vS; void main(){ vec2 p = gl_PointCoord*2.-1.; float r = dot(p,p); if(r>1.) discard; float k = exp(-r*3.2)*(1.-r); gl_FragColor = vec4(vC*k,1.); }`;
 export class Sky {
   constructor(low) {
     this.group = new THREE.Group(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(cat.pos, 3)); g.setAttribute('col', new THREE.BufferAttribute(cat.col, 3)); g.setAttribute('am', new THREE.BufferAttribute(cat.abs, 1));
-    this.su = { uC: { value: new V() }, uDim: { value: 1 }, uPx: { value: 1 }, uFar: { value: 1 } };
+    this.su = { uC: { value: new V() }, uDim: { value: 1 }, uPx: { value: 1 }, uFar: { value: 1 }, uB: { value: new THREE.Vector4(0, 0, -1, 0) } };
     this.stars = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: this.su, vertexShader: SV, fragmentShader: SF, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.stars.frustumCulled = false; this.stars.renderOrder = -8; this.group.add(this.stars);
     // Milky Way panorama (NASA SVS Deep Star Maps 2020, celestial coordinates)
     const t = this.mw = new THREE.TextureLoader().load(Q.dir + 'milkyway.jpg'); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
-    this.mu = { map: { value: t }, uDim: { value: 1 } };
-    this.pano = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({ uniforms: this.mu, side: THREE.BackSide, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending, vertexShader: `varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*vec4((viewMatrix*vec4(position,0.)).xyz*1000.,1.); gl_Position.z = gl_Position.w*.9999999; }`, fragmentShader: `uniform sampler2D map; uniform float uDim; varying vec3 d; void main(){ vec3 n = normalize(d); float ra = atan(-n.z,n.x)/6.2831853; vec3 c = textureLod(map, vec2(.5-ra, .5-asin(clamp(n.y,-1.,1.))/3.14159265), 0.).rgb; gl_FragColor = vec4(pow(c,vec3(1.25))*uDim*.62,1.); }` })); this.pano.frustumCulled = false; this.pano.renderOrder = -10; this.group.add(this.pano);
+    this.mu = { map: { value: t }, uDim: { value: 1 }, uB: this.su.uB };
+    this.pano = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({ uniforms: this.mu, side: THREE.BackSide, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending, vertexShader: `varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*vec4((viewMatrix*vec4(position,0.)).xyz*1000.,1.); gl_Position.z = gl_Position.w*.9999999; }`, fragmentShader: `uniform sampler2D map; uniform vec4 uB; uniform float uDim; varying vec3 d; void main(){ vec3 n = normalize(d); if(uB.w > .001){ float c = dot(n,uB.xyz), k = 1./(1.-uB.w*c); n = normalize(uB.xyz*(c-uB.w)*k + (n-uB.xyz*c)*sqrt(1.-uB.w*uB.w)*k); } float ra = atan(-n.z,n.x)/6.2831853; vec3 c = textureLod(map, vec2(.5-ra, .5-asin(clamp(n.y,-1.,1.))/3.14159265), 0.).rgb; gl_FragColor = vec4(pow(c,vec3(1.25))*uDim*.62,1.); }` })); this.pano.frustumCulled = false; this.pano.renderOrder = -10; this.group.add(this.pano);
     this.makeGalaxy(low);
     this.makeFar();
   }
@@ -53,6 +53,7 @@ export class Sky {
     const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.12, 'rgba(255,255,255,.55)'); gr.addColorStop(.45, 'rgba(255,255,255,.14)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c);
     this.far = G.map(g => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(...g[6]).multiplyScalar(.5), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); m.renderOrder = -9.6; m.frustumCulled = false; m.userData = { name: g[0], gal: radec(g[1], g[2], g[3]), size: g[4], ratio: g[5], rot: g[7] * D, d: g[3] }; this.group.add(m); return m; });
   }
+  bend(e, b) { this.su.uB.value.set(-e[8], -e[9], -e[10], b); }          // near light speed the whole sky slides together in front of you (aberration). e: the matrix whose -z is the way you go
   // ly: camera position in light years from the Sun; km precision not needed here
   update(ly, dim, px, H) {
     this.su.uC.value.copy(ly); this.su.uDim.value = dim; this.su.uPx.value = px; const d = ly.length(); t1.copy(ly).sub(this.gCen); const gz = Math.abs(t1.dot(NGP)), k = Math.max(THREE.MathUtils.smoothstep(gz, 900, 5000), THREE.MathUtils.smoothstep(t1.length(), 42000, 60000)); this.mu.uDim.value = dim * (1 - k); this.gu.uDim.value = k * dim; this.gu.uH.value = H;

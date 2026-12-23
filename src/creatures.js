@@ -1,7 +1,7 @@
 // creatures.js v1.0 - what lives out there. Harmless animals that graze, small things that creep up in the dark with red eyes, and now and then something in the sky.
 // They are local to each player: nobody else online sees yours.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import { call } from './calls.js'; import * as snd from './audio.js';
+import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import { call } from './calls.js'; import * as snd from './audio.js'; import * as GO from './gore.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, R = Math.random, rnd = a => (R() - .5) * 2 * a, pick = L => L[Math.floor(R() * L.length)];
 const t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new THREE.Quaternion(), idq = new THREE.Quaternion();
 const QUIET = /[?&]noaliens/.test(location.search), PARADE = /[?&]creatures\b/.test(location.search);
@@ -39,19 +39,19 @@ const MAKE = {
 };
 // r: how big a target, mid: where its middle is above its feet, speed in m/s, say: its call, every: seconds between calls, col: what flies off it
 export const KINDS = {
-  moolump: { name: 'Moo-lump', tame: 1, hp: 8, r: 1.0, mid: .95, speed: .8, say: 'moo', every: [9, 24], col: [.8, .76, .7] },
-  snort: { name: 'Snort', tame: 1, hp: 5, r: .6, mid: .5, speed: 1, say: 'oink', every: [6, 18], col: [.85, .5, .52] },
-  fluff: { name: 'Fluff', tame: 1, hp: 5, r: .65, mid: .72, speed: .7, say: 'baa', every: [8, 22], col: [.85, .87, .9] },
-  hopper: { name: 'Hopper', tame: 1, hp: 2, r: .35, mid: .3, speed: 2.4, say: 'squeak', every: [7, 20], col: [.75, .62, .45] },
-  longneck: { name: 'Longneck', tame: 1, hp: 14, r: 1.2, mid: 2.1, speed: .7, say: 'hum', every: [14, 34], col: [.8, .62, .3] },
-  waddler: { name: 'Waddler', tame: 1, hp: 3, r: .45, mid: .5, speed: .65, say: 'peep', every: [5, 16], col: [.2, .24, .3] },
-  glowsnail: { name: 'Glow snail', tame: 1, hp: 2, r: .35, mid: .2, speed: .12, say: 'squeak', every: [30, 60], col: [.3, .9, .8] },
-  stalker: { name: 'Stalker', foe: 1, hp: 9, r: .55, mid: .6, speed: 2.3, say: 'growl', every: [6, 15], col: [.25, .02, .02], bite: 8 },
-  skitter: { name: 'Skitter', foe: 1, hp: 5, r: .55, mid: .3, speed: 6, say: 'chitter', every: [3, 9], col: [.15, .3, .06], bite: 5 },
+  moolump: { blood: [.62, .03, .04], name: 'Moo-lump', tame: 1, hp: 8, r: 1.0, mid: .95, speed: .8, say: 'moo', every: [9, 24], col: [.8, .76, .7] },
+  snort: { blood: [.62, .03, .04], name: 'Snort', tame: 1, hp: 5, r: .6, mid: .5, speed: 1, say: 'oink', every: [6, 18], col: [.85, .5, .52] },
+  fluff: { blood: [.62, .03, .04], name: 'Fluff', tame: 1, hp: 5, r: .65, mid: .72, speed: .7, say: 'baa', every: [8, 22], col: [.85, .87, .9] },
+  hopper: { blood: [.62, .03, .04], name: 'Hopper', tame: 1, hp: 2, r: .35, mid: .3, speed: 2.4, say: 'squeak', every: [7, 20], col: [.75, .62, .45] },
+  longneck: { blood: [.62, .03, .04], name: 'Longneck', tame: 1, hp: 14, r: 1.2, mid: 2.1, speed: .7, say: 'hum', every: [14, 34], col: [.8, .62, .3] },
+  waddler: { blood: [.62, .03, .04], name: 'Waddler', tame: 1, hp: 3, r: .45, mid: .5, speed: .65, say: 'peep', every: [5, 16], col: [.2, .24, .3] },
+  glowsnail: { blood: [.2, 1, .85], pop: 1, name: 'Glow snail', tame: 1, hp: 2, r: .35, mid: .2, speed: .12, say: 'squeak', every: [30, 60], col: [.3, .9, .8] },
+  stalker: { blood: [.3, .75, .08], name: 'Stalker', foe: 1, hp: 9, r: .55, mid: .6, speed: 2.3, say: 'growl', every: [6, 15], col: [.25, .02, .02], bite: 8 },
+  skitter: { blood: [.45, .8, .1], name: 'Skitter', foe: 1, hp: 5, r: .55, mid: .3, speed: 6, say: 'chitter', every: [3, 9], col: [.15, .3, .06], bite: 5 },
   watcher: { name: 'Watcher', hp: 14, r: .6, mid: 1.8, speed: 0, say: 'wail', every: [16, 30], col: [.03, .03, .04] },
-  wisp: { name: 'Wisp', hp: 3, r: .5, mid: 2.3, speed: .8, say: 'hoot', every: [10, 22], col: [.4, .7, 1] },
-  burrower: { name: 'Burrower', hp: 12, r: .6, mid: 1.0, speed: 0, say: 'clicks', every: [3, 7], col: [.45, .3, .24] },
-  grey: { name: 'Visitor', hp: 8, r: .5, mid: .9, speed: 1.1, say: 'clicks', every: [7, 14], col: [.5, .6, .55] },
+  wisp: { blood: [.4, .75, 1], pop: 1, name: 'Wisp', hp: 3, r: .5, mid: 2.3, speed: .8, say: 'hoot', every: [10, 22], col: [.4, .7, 1] },
+  burrower: { blood: [.55, .1, .3], pop: 1, name: 'Burrower', hp: 12, r: .6, mid: 1.0, speed: 0, say: 'clicks', every: [3, 7], col: [.45, .3, .24] },
+  grey: { blood: [.25, .85, .5], name: 'Visitor', hp: 8, r: .5, mid: .9, speed: 1.1, say: 'clicks', every: [7, 14], col: [.5, .6, .55] },
   saucer: { name: 'Saucer', ufo: 1, hp: 70, r: 4, mid: 0, speed: 38, say: 'saucer', every: [1.4, 1.5], col: [.6, .65, .72] },
   cigar: { name: 'Long ship', ufo: 1, hp: 110, r: 6, mid: 0, speed: 24, say: 'wail', every: [6, 9], col: [.5, .55, .62] },
   orbs: { name: 'Lights', ufo: 1, hp: 4, r: 1.6, mid: 0, speed: 14, say: 'wail', every: [5, 10], col: [1, .7, .4] },
@@ -77,18 +77,20 @@ export function spawn(kind, dist, angle, o = {}) {
 }
 function put(c) { const u = t1.copy(c.foot).normalize(); c.p.copy(c.foot).addScaledVector(u, (c.K.mid * c.size + c.alt) / 1000); }
 function remove(c) { c.dead = 1; c.m.removeFromParent(); const i = C.list.indexOf(c); if (i >= 0) C.list.splice(i, 1); }
-export function clear() { for (const c of [...C.list]) remove(c); }
+export function clear() { for (const c of [...C.list]) remove(c); GO.clear(); }
 const bits = (p, col, n, sp) => { const u = t1.copy(p).normalize().clone(); for (let i = 0; i < n; i++) M.emit(p, t2.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(sp).addScaledVector(u, sp * R()), .12 + R() * .35, .6 + R() * .9, col); };
 
+export const power = (w, n) => ({ 0: n, 2: 10 * n, 3: 4, 5: 4, 8: 7, 9: 1, 10: n, 12: 40 * n, 13: 5 * n, 14: 6, 23: .7, 99: 100 })[w] ?? n;
 export function damage(c, w, n = 1) {
-  if (c.dead) return; const d = ({ 0: n, 2: 10 * n, 3: 4, 5: 4, 8: 7, 9: 1, 10: n, 12: 40 * n, 13: 5 * n, 14: 6, 23: .7, 99: 100 })[w] ?? n; if (!(d > 0)) return; c.hp -= d; c.hurtT = .18; bits(c.p, c.K.col, 3, .004);
-  if (c.hp > 0) { if (c.tame) { c.state = 'flee'; c.st = 6; hear(c.K.say, c.p, 1, 30, 1.5); } else if (c.kind === 'watcher' || c.kind === 'grey') vanish(c); else if (c.kind === 'stalker') { c.angry = 1; c.state = 'idle'; } else if (c.kind === 'burrower') c.state = 'dive'; return; }
-  C.kills++; bits(c.p, c.K.col, low ? 14 : 34, .009);
-  if (c.ufo) { const u = c.p.clone().normalize(); M.gun.S.boom(c.p, u, c.kind === 'orbs' ? 1 : 4); snd.play('bd_explode1', .7, .7); snd.play('boom_deep1', .6, .9); S.shake = Math.max(S.shake, 1.4); if (c.prey) c.prey.held = 0; }
-  else { snd.play('h_splat', .5 / (1 + c.p.distanceTo(ear()) * 60), .7 + R() * .5); M.gun.S.puff(c.p, c.p.clone().normalize()); if (c.foe) hear('shriek', c.p, .5); }
-  remove(c);
+  if (c.dead) return; const d = power(w, n); if (!(d > 0)) return; c.hp -= d; c.hurtT = .22; const col = c.K.blood || c.K.col, big = w === 2 || w === 12 || w === 13 || w === 8 || w === 99, dir = flat(t3.copy(c.p).sub(ear()), t4.copy(c.p).normalize().clone()).clone(); bits(c.p, col, big ? 12 : 6, .0045);
+  if (!c.ufo) (c.kv ||= new V()).addScaledVector(dir, Math.min(7, 1 + d * .7) / (.4 + c.r));      // a hit shoves it
+  if (c.hp > 0) { if (c.tame) { c.state = 'flee'; c.st = 6; if (S.time - (c.cryT || 0) > .35) { c.cryT = S.time; hear(c.K.say, c.p, 1, 30, 1.5); } } else if (c.kind === 'watcher' || c.kind === 'grey') vanish(c); else if (c.kind === 'stalker') { c.angry = 1; c.state = 'idle'; } else if (c.kind === 'burrower') c.state = 'dive'; return; }
+  C.kills++;
+  if (c.ufo) { bits(c.p, c.K.col, low ? 14 : 34, .009); const u = c.p.clone().normalize(); M.gun.S.boom(c.p, u, c.kind === 'orbs' ? 1 : 4); snd.play('bd_explode1', .7, .7); snd.play('boom_deep1', .6, .9); S.shake = Math.max(S.shake, 1.4); if (c.prey) c.prey.held = 0; GO.burst(c, 1.8); return remove(c); }
+  if (c.K.foe) hear('shriek', c.p, .5); const m = c.m; c.m.scale.setScalar(c.size); remove(c); grp.add(m); GO.die(c, big ? 2 + d / c.K.hp : -c.hp / c.K.hp, dir);
 }
 function vanish(c) { bits(c.p, [.05, .05, .07], 26, .003); hear('wail', c.p, .7, 40, 1.6); remove(c); }
+export { hurtMe as bite };
 function hurtMe(c, n) {
   if (S.god || !walking() || S.time < (C.nextBite || 0)) return; C.nextBite = S.time + 4.5; S.hp -= n; S.hpT = S.time; S.shake = Math.max(S.shake, 1.3); hear('shriek', c.p, 1, 20); snd.play('h_bite', .6, 1.1); document.body.classList.add('hurt'); setTimeout(() => document.body.classList.remove('hurt'), 180);
   if (S.hp > 0) return; clear(); S.hp = 100; M.respawn(); hud.toast('Something got you', 'You wake up beside the ship.'); clock.foe = S.time + 40;
@@ -186,24 +188,25 @@ function director() {
 export function parade() { let i = 0; const L = Object.keys(KINDS).filter(k => !KINDS[k].ufo); for (const k of L) spawn(k, 7 + (i % 2) * 4, -.85 + 1.7 * i++ / (L.length - 1)); spawn('saucer', 60, 0, { alt: 20 }); }
 
 export function init(h, w) {
-  hud = h; grp = new THREE.Group(); w.scene.add(grp); w.hide.push(grp);
+  hud = h; grp = new THREE.Group(); w.scene.add(grp); w.hide.push(grp); GO.init(grp, hear);
   veil = Object.assign(document.createElement('div'), { id: 'dread' }); document.body.append(veil);                 // the edges of the dark close in
   const drones = mpx.drones, dhit = mpx.dhit; mpx.drones = () => { const d = drones(); return C.list.length ? [...d, ...C.list] : d; }; mpx.dhit = (o, w, n) => o.critter ? damage(o, w, n) : dhit(o, w, n);
 }
 let was = null, gone = 0, paraded = false;
 export function update(dt) {
+  if (grp && S.sea) { for (const c of [...C.list]) remove(c); GO.update(dt); C.landed = 0; veilV += -veilV * Math.min(1, dt); veil.style.opacity = veilV.toFixed(2); return; }
   if (!grp) return; const ok = !QUIET && world_ok() && S.navAlt < 1.2;
   if (was !== S.F.b) { clear(); was = S.F.b; C.landed = 0; C.stepped = 0; }
   if (!ok) { if ((gone += dt) > 1) { clear(); C.landed = 0; } } else gone = 0;
   if (ok) { const u = t1.copy(ear()).normalize(); if (S.F.rot) toW(u, u); C.dark = u.dot(M.world.sunDir) < .04; }
   if (ok && C.landed && C.at.distanceTo(ear()) > .6) { clear(); C.landed = 0; }               // somewhere else: it all starts again
   if (ok && grounded()) { if (PARADE) { if (!paraded && walking() && !S.hop) { paraded = true; C.landed = S.time; C.at = ear().clone(); parade(); } } else { if (!C.landed) arrive(); director(); } }
-  const e = ear();
+  const e = ear(); GO.update(dt);
   for (const c of [...C.list]) {
     if (c.dead) continue; if (c.ufo) { fly(c, dt); if (!c.dead) draw(c, dt); continue; }
     if (c.foot.distanceTo(e) > .17 && walking()) { remove(c); continue; }
     const v = think(c, dt); c.speedNow = v; if (c.dead) continue;
-    const w = wall(c.foot, c.r); c.foot.setLength(M.groundAt(c.foot)); put(c); pose(c, v, dt); draw(c, dt);
+    if (c.kv) { c.foot.addScaledVector(c.kv, dt / 1000); c.kv.multiplyScalar(Math.exp(-dt * 5)); if (c.kv.lengthSq() < .01) c.kv = null; } const w = wall(c.foot, c.r); c.foot.setLength(M.groundAt(c.foot)); put(c); pose(c, v, dt); draw(c, dt);
     if (S.mode === 'LANDED' && S.speed > .0035 && c.foot.distanceTo(S.pos) * 1000 < 4.6 + c.r) { snd.play('bump', .7, .8); S.shake = Math.max(S.shake, .5); damage(c, 99); }       // under the wheels
   }
   veilV += ((ok && walking() && C.dark ? 1 : ok && walking() ? .25 : 0) - veilV) * Math.min(1, dt * .7); veil.style.opacity = veilV.toFixed(2);

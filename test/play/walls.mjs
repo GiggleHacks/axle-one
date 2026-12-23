@@ -1,0 +1,11 @@
+// what you build can be shot to pieces, by every kind of gun, and nothing goes through it before that
+import { rig, land, ok } from './rig.mjs'; const g = await rig(1, { query: '&noaliens' }), p = g.pg, W = ms => p.waitForTimeout(ms), E = (f, a) => p.evaluate(f, a);
+await p.click('#go'); await W(800); ok('on foot', await land(p, ['moon', 20, 30]) === 'WALK'); await E(() => { AX.I.locked = true; AX.S.god = 1; AX.BD.B.pieces.slice().forEach(q => q.m.removeFromParent()); AX.BD.B.pieces.length = 0; });
+const put = (k, d, a = 0) => E(([k, d, a]) => { const m = AX.S.man, u = m.pos.clone().normalize(), h = m.h.clone().applyAxisAngle(u, a), at = m.pos.clone().addScaledVector(h, d / 1000); at.setLength(AX.M.groundAt(at)); AX.BD.add(k, at, m.h.clone().negate()); }, [k, d, a]);
+const aim = () => E(() => { const m = AX.S.man, q = AX.BD.B.pieces[0], u = m.pos.clone().normalize(), d = q.p.clone().addScaledVector(q.up, .5 * q.it.h / 1000).sub(m.pos.clone().addScaledVector(u, .00162)).normalize(), v = d.dot(u); m.h.copy(d).addScaledVector(u, -v).normalize(); m.pitch = Math.asin(v); });
+await put('wall', 6); await put('wall', 8, .5); await put('platform', 8, -.5); await W(900); await p.snap('w1_new');
+for (const [name, w, max] of [['shotgun', 0, 11000], ['rifle', 4, 9000], ['rocket', 2, 6000], ['plasma', 3, 6000]]) {
+  await E(() => { AX.BD.B.pieces.slice().forEach(q => q.m.removeFromParent()); AX.BD.B.pieces.length = 0; }); await put('wall', 6); await aim(); await E(w => { AX.M.gun.n = [8, Infinity, 6, 50, 30, 100, 2, 200, 120]; gn(w); }, w); await W(900); await E(() => { AX.I.lmb = true; }); const iv = setInterval(() => aim().catch(() => { }), 150), t0 = Date.now(); if (w === 4) { await p.waitForFunction(() => AX.BD.B.pieces[0]?.hp < 9, null, { timeout: max }).catch(() => { }); await p.snap('w2_hurt'); }
+  const done = await p.waitForFunction(() => !AX.BD.B.pieces.length, null, { timeout: max }).then(() => true, () => false); clearInterval(iv); await E(() => { AX.I.lmb = false; }); await W(150); await p.snap(`w3_${name}`); ok(`${name} breaks a wall`, done, `${((Date.now() - t0) / 1000).toFixed(1)} s, left ${await E(() => AX.BD.B.pieces.map(q => q.hp))}`); await W(500);
+}
+await g.end();

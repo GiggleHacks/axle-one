@@ -8,7 +8,7 @@ export const vol = { master: .75, voice: true, music: true, muted: false, narr: 
 export async function start() {
   if (ac) { ac.resume(); return; } ac = new (window.AudioContext || window.webkitAudioContext)(); const lim = ac.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 5; lim.release.value = .3; master = ac.createGain(); master.gain.value = 0; master.connect(lim); lim.connect(ac.destination); master.gain.linearRampToValueAtTime(vol.muted ? 0 : vol.master * lg('master'), ac.currentTime + 2.5);
   for (const k of ['sfx', 'amb', 'voice', 'music']) { bus[k] = ac.createGain(); bus[k].gain.value = lg(k); bus[k].connect(master); } bus.helm = ac.createBiquadFilter(); bus.helm.type = 'lowpass'; bus.helm.frequency.value = 20000; bus.helm.connect(bus.sfx);
-  try { have = new Set(await fetch('snd/index.json?v=1.7.0').then(r => r.json())); } catch { } for (const k of ['engine', 'cabin', 'space', 'boost', 'ignite', 'click', 'ping', 'lock', 'cut', 'join', 'leave', 'impact', 'bounce1', 'bounce2', 'bump', 'chirp', 'skid', 'burnout', 'spin', 'crumble', 'clang']) get(k);
+  try { have = new Set(await fetch('snd/index.json?v=1.8.0').then(r => r.json())); } catch { } for (const k of ['engine', 'cabin', 'space', 'boost', 'ignite', 'click', 'ping', 'lock', 'cut', 'join', 'leave', 'impact', 'bounce1', 'bounce2', 'bump', 'chirp', 'skid', 'burnout', 'spin', 'crumble', 'clang']) get(k);
 }
 function get(n) { if (!have.has(n)) return null; if (buf[n] === undefined) { buf[n] = null; fetch(`snd/${n}.mp3`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(b => buf[n] = b).catch(() => { }); } return buf[n]; }
 export const sync = () => { if (!master) return; master.gain.setTargetAtTime(vol.muted ? 0 : vol.master * lg('master'), ac.currentTime, .15); for (const k of ['sfx', 'amb', 'voice', 'music']) bus[k].gain.setTargetAtTime(lg(k), ac.currentTime, .12); };
@@ -35,4 +35,31 @@ export function chime() {
   const th = o.ac.createOscillator(), tg = o.ac.createGain(); th.frequency.setValueAtTime(160, t); th.frequency.exponentialRampToValueAtTime(48, t + .22); tg.gain.setValueAtTime(.55, t); tg.gain.exponentialRampToValueAtTime(.001, t + .35); th.connect(tg); tg.connect(o.to); th.start(t); th.stop(t + .4);
   [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => bell(o, f, t + .05 + i * .075, i === 3 ? 1.5 : .55, .2)); for (let i = 0; i < 6; i++) bell(o, 2093 * [1, 1.25, 1.5, 2][i % 4], t + .36 + i * .055, .5, .035); return true;
 }
+// the sound of great speed, made here: a low chord that climbs as you go faster, air rushing past it, and a slow throb. v: 0 to 1
+let wp = null, wv = 0; export function warp(v) {
+  if (!ac || (!wp && v < .06)) return; const t = ac.currentTime;
+  if (!wp) {
+    const g = ac.createGain(), lp = ac.createBiquadFilter(), bp = ac.createBiquadFilter(), ng = ac.createGain(), b = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate), d = b.getChannelData(0), n = ac.createBufferSource(), lfo = ac.createOscillator(), lg2 = ac.createGain(), sg = ac.createGain(), sub = ac.createOscillator(), pan = ac.createStereoPanner(), pl = ac.createOscillator(), pg = ac.createGain(); let q = 0; for (let i = 0; i < d.length; i++) { q = q * .6 + (Math.random() * 2 - 1) * .4; d[i] = q; }
+    g.gain.value = 0; lp.type = 'lowpass'; lp.Q.value = 5; bp.type = 'bandpass'; bp.Q.value = .8; n.buffer = b; n.loop = true; n.connect(bp); bp.connect(ng); ng.connect(pan); pan.connect(g); pl.frequency.value = .23; pg.gain.value = .55; pl.connect(pg); pg.connect(pan.pan); lfo.frequency.value = 2; lg2.gain.value = .25; sg.gain.value = .75; lfo.connect(lg2); lg2.connect(sg.gain); sub.connect(sg); sg.connect(g); lp.connect(g); g.connect(bus.sfx);
+    const os = [1, 1.004, 1.498, 2.003, 3.01].map((m, i) => { const o = ac.createOscillator(), a = ac.createGain(); o.type = i < 3 ? 'sawtooth' : 'triangle'; a.gain.value = [.2, .2, .11, .12, .07][i]; o.connect(a); a.connect(lp); o.start(); return [o, m]; }); for (const o of [n, lfo, pl, sub]) o.start(); wp = { g, lp, bp, ng, os, lfo, sub };
+  }
+  const f = 46 * 2 ** (v * 1.6), S = (p, x, k = .12) => p.setTargetAtTime(x, t, k); for (const [o, m] of wp.os) S(o.frequency, f * m); S(wp.sub.frequency, 34 + v * 22); S(wp.lp.frequency, 130 + v * v * 2300); S(wp.bp.frequency, 260 + v * v * 3400); S(wp.ng.gain, .1 + v * 1.1); S(wp.lfo.frequency, 1.5 + v * 7); S(wp.g.gain, v < .05 ? 0 : Math.min(1, v * 1.15) ** 1.4 * .42, v < wv ? .3 : .12);
+  if (wv < .62 && v >= .62) jump(1); else if (wv > .5 && v <= .5) jump(0); wv = v;
+}
+export const warping = () => wp ? { gain: wp.g.gain.value, pitch: wp.os[0][0].frequency.value } : null;
+function jump(up) {                                          // the moment you break through, and the moment you drop back out
+  const t = ac.currentTime + .01, o = ac.createOscillator(), g = ac.createGain(), n = ac.createBufferSource(), b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = b.getChannelData(0), f = ac.createBiquadFilter(), ng = ac.createGain(); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  o.frequency.setValueAtTime(up ? 150 : 90, t); o.frequency.exponentialRampToValueAtTime(up ? 30 : 38, t + .9); g.gain.setValueAtTime(up ? .8 : .45, t); g.gain.exponentialRampToValueAtTime(.001, t + 1.1); o.connect(g); g.connect(bus.sfx); o.start(t); o.stop(t + 1.2); n.buffer = b; f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(up ? 300 : 4200, t); f.frequency.exponentialRampToValueAtTime(up ? 5200 : 240, t + .7); ng.gain.setValueAtTime(.001, t); ng.gain.linearRampToValueAtTime(up ? .4 : .3, t + .12); ng.gain.exponentialRampToValueAtTime(.001, t + .95); n.connect(f); f.connect(ng); ng.connect(bus.sfx); n.start(t);
+}
 export const helmet = on => { if (ac) bus.helm.frequency.setTargetAtTime(on ? 900 : 20000, ac.currentTime, .3); };
+// under the sea: a slow, wide chord that swells and fades note by note, and the rumble of deep water. on: 0 or 1
+let dp = null; export function deep(on) {
+  if (!ac || (!dp && !on)) return; const t = ac.currentTime;
+  if (!dp) {
+    const g = ac.createGain(), b = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate), d = b.getChannelData(0), n = ac.createBufferSource(), lp = ac.createBiquadFilter(), ng = ac.createGain(); let q = 0; for (let i = 0; i < d.length; i++) { q = q * .985 + (Math.random() * 2 - 1) * .015; d[i] = q * 6; } g.gain.value = 0; n.buffer = b; n.loop = true; lp.type = 'lowpass'; lp.frequency.value = 240; ng.gain.value = .5; n.connect(lp); lp.connect(ng); ng.connect(g); n.start();
+    [110, 164.81, 220, 277.18, 329.63, 415.3, 493.88].forEach((f, i) => { const a = ac.createGain(), l = ac.createOscillator(), lg3 = ac.createGain(), pn = ac.createStereoPanner(); a.gain.value = .032; l.frequency.value = .031 + i * .013; lg3.gain.value = .03; l.connect(lg3); lg3.connect(a.gain); pn.pan.value = (i % 2 ? 1 : -1) * i * .13; for (const m of [1, 1.0035]) { const o = ac.createOscillator(); o.type = i < 3 ? 'triangle' : 'sine'; o.frequency.value = f * m; o.connect(a); o.start(); } a.connect(pn); pn.connect(g); l.start(); }); g.connect(bus.amb); dp = { g, v: 0 };
+  }
+  if (dp.v !== on) { dp.v = on; dp.g.gain.setTargetAtTime(on ? .8 : 0, t, on ? 1.6 : .35); }
+}
+export const deepOn = () => dp ? dp.g.gain.value : 0;
+export function splash(v = 1) { if (!ac) return; const t = ac.currentTime + .01, n = ac.createBufferSource(), b = ac.createBuffer(1, ac.sampleRate * 1.6, ac.sampleRate), d = b.getChannelData(0), f = ac.createBiquadFilter(), g = ac.createGain(); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; n.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(5200, t); f.frequency.exponentialRampToValueAtTime(260, t + 1.2); g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(.6 * v, t + .03); g.gain.exponentialRampToValueAtTime(.001, t + 1.5); n.connect(f); f.connect(g); g.connect(bus.sfx); n.start(t); }

@@ -6,7 +6,7 @@ let box, cv, cx, line, ban, known = new Map(), banT = 0, tickAt = 0, quietAt = 0
 export function init() {
   const css = document.createElement('style'); css.textContent = `#radar{position:fixed;right:14px;bottom:96px;width:142px;z-index:3;pointer-events:none;display:none;text-align:center;font:700 10px "JetBrains Mono",monospace;letter-spacing:.14em;color:#6fd8a0;text-shadow:0 1px 3px #000}
 #radar canvas{width:142px;height:142px;display:block}#radar.hot{color:#ff6a5a}
-#contact{position:fixed;left:50%;top:17%;transform:translateX(-50%);z-index:5;pointer-events:none;opacity:0;text-align:center;font:800 17px "JetBrains Mono",monospace;letter-spacing:.24em;color:#ff5a4a;text-shadow:0 0 14px rgba(255,40,20,.8),0 1px 3px #000;white-space:nowrap}#contact small{display:block;font-size:11px;letter-spacing:.2em;color:#ffb0a0;margin-top:3px}
+#contact{position:fixed;left:50%;top:57%;transform:translateX(-50%);z-index:5;pointer-events:none;opacity:0;text-align:center;font:800 17px "JetBrains Mono",monospace;letter-spacing:.24em;color:#ff5a4a;text-shadow:0 0 14px rgba(255,40,20,.8),0 1px 3px #000;white-space:nowrap}#contact small{display:block;font-size:11px;letter-spacing:.2em;color:#ffb0a0;margin-top:3px}
 #dread{position:fixed;inset:0;pointer-events:none;z-index:1;opacity:0;background:radial-gradient(ellipse at center,transparent 34%,rgba(0,0,0,.8) 100%)}
 body.touch #radar{right:auto;left:50%;transform:translateX(-50%);bottom:auto;top:54px;width:92px}body.touch #radar canvas{width:92px;height:92px}`;
   document.head.append(css);
@@ -14,7 +14,7 @@ body.touch #radar{right:auto;left:50%;transform:translateX(-50%);bottom:auto;top
 }
 // everything that could be out there: [key, position km, kind]. kind 0 harmless, 1 something, 2 a person
 function contacts() {
-  const L = []; for (const o of mpx.drones()) if (!o.dead) L.push([o, o.foot || o.p, o.tame ? 0 : 1]);
+  const L = []; for (const o of mpx.drones()) if (!o.dead && !o.fish && !o.jel) L.push([o, o.foot || o.p, o.tame ? 0 : 1]);
   for (const o of mpx.foot(null)) L.push(['p' + o.id, o.p, 2]); for (const h of mpx.hulls()) if (h.id && !h.me) L.push(['s' + h.id, h.p, 2]); return L;
 }
 const where = (x, y) => { const a = Math.atan2(x, y), k = Math.abs(a); return k < .8 ? 'AHEAD' : k > 2.35 ? 'BEHIND YOU' : a > 0 ? 'TO YOUR RIGHT' : 'TO YOUR LEFT'; };

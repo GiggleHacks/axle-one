@@ -41,13 +41,14 @@ const ATM = {
   pluto: { top: 180, H: 50, HM: 45, r: [3e-5, 7e-5, 1.6e-4], m: [2e-5, 4e-5, 7e-5], g: .6, I: 10 },
   t1e: { top: 100, H: 8, HM: 2, r: [5e-3, 12e-3, 26e-3], m: [5e-3, 4e-3, 4e-3], g: .75, I: 10 },
 };
+// tint: measured on 80 tiles each, so that the photos are as bright as the global map they replace.
 // Live imagery. Earth: EOX Sentinel-2 cloudless (10 m). Mars, Moon, Mercury: NASA Trek.
 const TREK = (w, l) => `https://trek.nasa.gov/tiles/${w}/EQ/${l}/1.0.0/default/default028mm/`;
 const IMG = {
   earth: { merc: 1, min: 5, max: 14, url: (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/${z}/${y}/${x}.jpg`, tint: [.98, .97, .95] },
-  mars: { min: 3, max: 7, url: (z, x, y) => TREK('Mars', 'Mars_Viking_MDIM21_ClrMosaic_global_232m') + `${z}/${y}/${x}.jpg`, tint: [1.12, .78, .54] },
-  moon: { min: 4, max: 8, url: (z, x, y) => TREK('Moon', 'LRO_WAC_Mosaic_Global_303ppd_v02') + `${z}/${y}/${x}.jpg`, tint: [2.1, 2.05, 1.95] },
-  mercury: { min: 4, max: 6, url: (z, x, y) => TREK('Mercury', 'Mercury_MESSENGER_MDIS_Basemap_EnhancedColor_Mosaic_Global_665m') + `${z}/${y}/${x}.jpg`, tint: [1.1, 1.08, 1.05] },
+  mars: { min: 3, max: 7, url: (z, x, y) => TREK('Mars', 'Mars_Viking_MDIM21_ClrMosaic_global_232m') + `${z}/${y}/${x}.jpg`, tint: [1.88, 1.15, .74] },
+  moon: { min: 4, max: 8, url: (z, x, y) => TREK('Moon', 'LRO_WAC_Mosaic_Global_303ppd_v02') + `${z}/${y}/${x}.jpg`, tint: [3.8, 3.6, 3.6] },
+  mercury: { min: 4, max: 6, url: (z, x, y) => TREK('Mercury', 'Mercury_MESSENGER_MDIS_Basemap_EnhancedColor_Mosaic_Global_665m') + `${z}/${y}/${x}.jpg`, tint: [1.35, 1.35, 1.35] },
 };
 const DEM = { mars: 'mars_h', moon: 'moon_h' }, demData = {};
 async function loadDem(k) {
@@ -185,7 +186,7 @@ export class Planet {
   skin(n) {                                             // use own imagery, or the closest ancestor's
     if (!this.img || n.cap) return; const u = n.mesh.material.uniforms; let a = n, sx = 0, sy = 0, k = 1; while (a && !a.img) { sx = (sx + (a.x & 1)) / 2; sy = (sy + (a.y & 1)) / 2; k /= 2; a = a.p; }
     if (!a) { u.uTileOn.value = 0; return; } if (u.uTile.value !== a.img) { u.uTile.value = a.img; u.uTileT.value.set(sx, sy, k, k);
-      let c = a, bx = sx, by = sy, m = k; if (a.z > this.img.max) { while (c && (!c.img || c.z > this.img.max)) { bx = (bx + (c.x & 1)) / 2; by = (by + (c.y & 1)) / 2; m /= 2; c = c.p; } } else c = null; u.uMatch.value = c ? 1 : 0; if (c) { u.uTileB.value = c.img; u.uTileBT.value.set(bx, by, m, m); u.uMatchL.value = Math.max(0, 6 - (a.z - c.z)); } } u.uTileOn.value = Math.min(1, u.uTileOn.value + .06);
+      let c = a, bx = sx, by = sy, m = k; if (a.z > this.img.max) { while (c && (!c.img || c.z > this.img.max)) { bx = (bx + (c.x & 1)) / 2; by = (by + (c.y & 1)) / 2; m /= 2; c = c.p; } } else c = null; u.uMatch.value = c ? 1 : 0; if (c) { u.uTileB.value = c.img; u.uTileBT.value.set(bx, by, m, m); u.uMatchL.value = Math.max(0, 6 - (a.z - c.z)); } } a.t0 ??= performance.now(); u.uTileOn.value = Math.max(u.uTileOn.value, Math.min(1, (performance.now() - a.t0) / 500));      // a photo fades in once. A new, smaller tile starts with the photo its parent was already showing
   }
   kill(n) { n.dead = true; if (n.mesh) { this.tiles.remove(n.mesh); n.mesh.geometry.dispose(); n.mesh.material.dispose(); n.mesh = null; this.count--; } if (n.img) { n.img.dispose(); n.img.image?.close?.(); n.img = null; } }
   drop() { if (!this.roots) return; const f = n => { if (n.kids) n.kids.forEach(f); this.kill(n); }; this.roots.forEach(f); this.roots = null; this.drawn = null; this.ready = false; }
@@ -210,7 +211,7 @@ export class Planet {
     u.uDetA.value = this.kind === 'sun' ? THREE.MathUtils.smoothstep(-alt, -6000, -30) : THREE.MathUtils.smoothstep(-alt, -60, -4) * (b.key === 'earth' ? .55 : .9);
     if (this.kind === 'sun') { const k = THREE.MathUtils.smoothstep(-alt, -3000, -20); u.uDetA.value = k; }
     if (b.key === 'earth') { const n = THREE.MathUtils.smoothstep(alt, 25, 420); u.uNite.value.set(n, 1 - n); }
-    if (!this.exp && u.uMap.value.userData?.ready && b.key !== 'earth') { this.exp = 1; const m = u.uMap.value.lum ??= meanLum(u.uMap.value.image); u.uExp.value = Math.max(.34, Math.min(1.5, Math.pow(.17 / m, .72))); }
+    if (!this.exp && u.uMap.value.userData?.ready && b.key !== 'earth') { this.exp = 1; const m = u.uMap.value.lum ??= meanLum(u.uMap.value.image); u.uExp.value = Math.max(.34, Math.min(1.5, Math.pow(.17 / m, .72))) * (b.key === 'mercury' ? .6 : 1); }
     u.uMap.value.load?.(); u.uNight.value.load?.(); u.uRingT.value?.load?.(); if (this.cu) { this.cu.uMap.value.load(); this.cu.uFade.value = THREE.MathUtils.clamp((alt + 4) / 16, .25, 1); this.cu.uDetA.value = THREE.MathUtils.smoothstep(-alt, -9000, -900); this.clouds.rotation.y = time * 2e-6; }
     const want = !b.d.bh && alt < Math.max(R * 1.2, 60) && !opt.noTiles; let ok = false;
     if (want) { if (!this.active) { this.active = true; if (DEM[b.key] && !demData[b.key]) { this.wait = loadDem(b.key).catch(() => { }).finally(() => this.wait = null); } } this.left = now; if (!this.wait) ok = this.updateTiles(camFixed, see, now); }

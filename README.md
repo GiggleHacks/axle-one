@@ -1,4 +1,4 @@
-# AXLE ONE v1.7.0
+# AXLE ONE v1.8.0
 
 A space exploration game in the browser, written from scratch. You fly the polished steel ship from `generated_video.mp4` through the real solar system, with real positions for the current time, and on to the stars and the galaxy.
 
@@ -50,8 +50,7 @@ On foot the game follows Quake 1: 320 units a second, friction 4, air control 30
 | 6 | BFG 9000 | kills outright, plus rays at everyone in sight. 50 cells a shot, they refill |
 | 7 | Super shotgun | both barrels, 20 pellets |
 | 8 | Minigun | spins up, 200 rounds |
-| 9 | Revolver | six heavy shots |
-| 0 | Flamethrower | short range fire |
+| 9 | Flamethrower | short range fire |
 
 `,` or a mouse side button is Duke's Mighty Boot (40 damage). The two ship guns fire lasers, also while driving. Trees can be blown up. `tools/add_guns.py`, `tools/build_duke.py` and `tools/make_fx.py` rebuild the gun, boot and laser assets.
 
@@ -62,6 +61,8 @@ Harmless animals graze wherever you land. In the dark, things with red eyes cree
 `B` is build mode: wall, platform, floodlight, campfire, sentry gun. What you build is saved in the browser, per world.
 
 `J` jumps out at any moment. In flight over a world you fall all the way down and the ship comes to you.
+
+What you build can be shot to pieces. Crash into open sea on Earth, or hold `C` while floating, and you are under water: a sea bed made from noise around the place you went in, with fish to shoot. `F` by the ship goes back up. Flying into the Sun burns the ship up unless `F` lands it in time.
 
 ## Tests
 
@@ -78,6 +79,9 @@ node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 OR
 |---|---|
 | `src/app.js` | loading, main loop, aiming, info cards, cockpit screens, sound mix, keys |
 | `src/main.js` | flight, autopilot, landing, driving, walking, spacewalks, camera |
+| `src/ocean.js`, `reef.js` | under water: sea bed, light, swimming, animals; the shapes of plants, fish and ruins |
+| `src/burn.js`, `warp.js` | burning up in the Sun; star streaks at speed |
+| `src/gore.js`, `build.js`, `keys.js` | how animals die and things break apart; walls and other buildings; the key list on screen |
 | `src/ephem.js`, `sats.js` | where every planet, moon, spacecraft and satellite is right now |
 | `src/planet.js`, `glsl.js` | planets, atmospheres, streamed imagery and terrain |
 | `src/sky.js`, `world.js` | stars, Milky Way, galaxy, black hole, lighting |
