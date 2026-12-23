@@ -92,6 +92,7 @@ node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 OR
 | `src/ship.js`, `pilot.js`, `models.js` | ship, cockpit, pilot, spacecraft |
 | `src/data.js` | facts and figures shown in the game |
 | `src/aerial.js`, `city.js`, `cityworker.js` | close-up aerial photos and buildings on Earth |
+| `src/extra.js`, `overture.js` | the buildings OpenStreetMap does not have, from Overture Maps: which to add, how tall, and loading them |
 | `src/debris.js` | what flies off an exploding ship or tree |
 | `src/creatures.js`, `calls.js` | the creatures, and their noises made on the spot |
 | `src/build.js`, `radar.js` | build mode, and the radar with its alarm |
@@ -126,6 +127,7 @@ Planets are calculated and never go stale. Satellite orbits drift after a week o
 - Travel speed is a cheat. Nothing real goes faster than light.
 - Brightness is adjusted for each world so dark ones can be seen.
 - Exoplanet surfaces are artistic guesses. Parts of some moons and Pluto were never photographed, so they look plain.
+- Buildings are real outlines. Most of the ones added from Overture have no known height, so it is guessed from their size.
 - Small ground detail (rocks, grass, trees, fine bumps) is generated.
 - Clouds on Earth are a typical pattern, not live weather.
 - The ozone layer is drawn far brighter than real.
@@ -133,6 +135,6 @@ Planets are calculated and never go stale. Satellite orbits drift after a week o
 
 ## Sources
 
-NASA JPL Horizons, astronomy-engine, CelesTrak, Solar System Scope textures (CC BY 4.0), NASA/JPL/USGS maps, Sentinel-2 cloudless by EOX (contains modified Copernicus Sentinel data), AWS Terrain Tiles, MOLA, LOLA, HYG star database, Natural Earth, OpenStreetMap buildings by OpenFreeMap, national aerial photos (listed in the game's help), ElevenLabs for sound.
+NASA JPL Horizons, astronomy-engine, CelesTrak, Solar System Scope textures (CC BY 4.0), NASA/JPL/USGS maps, Sentinel-2 cloudless by EOX (contains modified Copernicus Sentinel data), AWS Terrain Tiles, MOLA, LOLA, HYG star database, Natural Earth, OpenStreetMap buildings by OpenFreeMap, further buildings by Overture Maps (ODbL; Google Open Buildings, Microsoft and others), national aerial photos (listed in the game's help), ElevenLabs for sound.
 
 Guns, their animations and sounds, and the blood, come from Brutal Doom v21 by Sergeant Mark IV and contributors. The Ripper comes from Brutal Duke Nukem 3D. Movement follows the published Quake source by id Software. Doom and Quake belong to id Software, Duke Nukem to Gearbox. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.

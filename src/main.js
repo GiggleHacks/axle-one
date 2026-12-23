@@ -7,7 +7,7 @@ export const VERSION = '1.9.0';
 const V = THREE.Vector3, QU = THREE.Quaternion, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp, ex = (dt, k) => 1 - Math.exp(-dt * k);
 const X = new V(1, 0, 0), Y = new V(0, 1, 0), Z = new V(0, 0, 1), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), t5 = new V(), qa = new QU(), qb = new QU(), m4 = new THREE.Matrix4(), eu = new THREE.Euler();
 const qs = new URLSearchParams(location.search), touch = qs.has('touch') || (matchMedia('(pointer:coarse)').matches && !matchMedia('(pointer:fine)').matches), low = qs.has('low') || (touch && !qs.has('high')); I.touch = touch; if (touch) document.body.classList.add('touch');
-if (low) Object.assign(Q, { steps: 8, sky: 10, maxTiles: 230, sse: 1.35, perFrame: 2, imgPar: 5, dir: 'tex/s/' }); if (low) Object.assign(CITY, { r: 1.2, near: .35, n: 4 });
+if (low) Object.assign(Q, { steps: 8, sky: 10, maxTiles: 230, sse: 1.35, perFrame: 2, imgPar: 5, dir: 'tex/s/' }); if (low) Object.assign(CITY, { r: 1.2, near: .35, n: 4, cap: 6000 });
 
 // ------------------------------------------------------------------ renderer
 const canvas = $('#gl'); const R = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true, powerPreference: 'high-performance' }); R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.autoClear = true; R.info.autoReset = false; setAniso(Math.min(low ? 4 : 8, R.capabilities.getMaxAnisotropy()));
