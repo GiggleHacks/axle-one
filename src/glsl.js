@@ -10,12 +10,12 @@ vec3 sunTau(vec3 p){ float r = length(p), h = max(r-1.,0.), c = dot(p,uSun)/r;
   float a = exp(-h/uAtm.y)*uAtm.y*chap(r/uAtm.y,c), b = exp(-h/uAtm.z)*uAtm.z*chap(r/uAtm.z,c);
   float o = uOzCol.y*clamp((uOzCol.x+uOzCol.y-h)/(2.*uOzCol.y),0.,1.)*min(chap(r/uAtm.y,c),40.);
   return uBR*a + uBM*1.1*b + uBO*o; }
-// returns in-scattered light, T = transmittance to the end point
+// The nearer the end point, the fewer steps it takes. Returns in-scattered light, T = transmittance to the end point
 vec3 scatter(vec3 ro, vec3 rd, float tMax, float jit, out vec3 T){
   T = vec3(1.); float b = dot(ro,rd), c = dot(ro,ro) - uAtm.x*uAtm.x, d = b*b - c; if(d <= 0.) return vec3(0.);
   d = sqrt(d); float t0 = max(0., -b-d), t1 = min(tMax, -b+d); if(t1 <= t0) return vec3(0.);
-  float ds = (t1-t0)/float(STEPS); vec3 tau = vec3(0.), R = vec3(0.), M = vec3(0.), O = vec3(0.);
-  for(int i=0;i<STEPS;i++){ vec3 p = ro + rd*(t0 + ds*(float(i)+jit)); float h = max(length(p)-1.,0.);
+  int n = int(clamp(3.+(t1-t0)/uAtm.z*1.2, 3., float(STEPS))); float ds = (t1-t0)/float(n); vec3 tau = vec3(0.), R = vec3(0.), M = vec3(0.), O = vec3(0.);
+  for(int i=0;i<STEPS;i++){ if(i >= n) break; vec3 p = ro + rd*(t0 + ds*(float(i)+jit)); float h = max(length(p)-1.,0.);
     float dr = exp(-h/uAtm.y)*ds, dm = exp(-h/uAtm.z)*ds, dz = ozd(h)*ds; vec3 st = uBR*dr + uBM*1.1*dm + uBO*dz; tau += st;
     vec3 at = exp(-(tau - st*.5) - sunTau(p)); R += dr*at; M += dm*at; O += dz*(at.g*.9+.05); }
   T = exp(-tau); float mu = dot(rd,uSun), g = uAtm.w, g2 = g*g;

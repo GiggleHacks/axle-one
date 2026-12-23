@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as M from './main.js'; import { S, toF, low } from './main.js'; import * as snd from './audio.js'; import { BL, BLS } from './blooddata.js'; import { bleed, gibs } from './blood.js';
 const V = THREE.Vector3, R = Math.random, rnd = a => (R() - .5) * 2 * a, t1 = new V(), t2 = new V(), t3 = new V(), qa = new THREE.Quaternion(), idq = new THREE.Quaternion(), MAX = low ? 50 : 170;
-export const D = { dying: [], parts: [], pools: [], ways: {} }; let grp, tex, say = () => { };
+const FLAT = new THREE.PlaneGeometry(2, 2), spare = []; export const D = { dying: [], parts: [], pools: [], ways: {} }; let grp, tex, say = () => { };
 export const init = (g, f) => { grp = g; say = f; };
 const grav = () => Math.max(3.5, Math.min(14, S.F.b.g || 1)), upOf = p => t1.copy(p).normalize().clone(), dist = p => p.distanceTo(S.mode === 'WALK' || S.mode === 'EVA' ? S.man.pos : S.pos) * 1000;
 const spray = (p, col, n, sp, big = 1) => { const u = upOf(p); for (let i = 0; i < n; i++) M.emit(p, t2.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(sp * (.4 + R())).addScaledVector(u, sp * (.3 + R())), (.12 + R() * .4) * big, .5 + R() * .9, col.map(x => Math.min(1, x * (.7 + R() * .6)))); };
@@ -14,10 +14,10 @@ function decal(big) {
 }
 function splat() { if (tex) return tex; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#fff'; const b = (a, r, s) => { x.beginPath(); x.arc(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, s, 0, 7); x.fill(); }; b(0, 0, 25); for (let i = 0; i < 34; i++) { const a = i * 2.4, r = 14 + (i * 37 % 100) / 100 * 42; b(a, r, 13 * (1 - r / 64) + 1.5); } return tex = new THREE.CanvasTexture(c); }
 export function pool(p, col, r) {                               // the stain it leaves
-  if (D.pools.length > (low ? 18 : 60)) kill(D.pools.shift()); const g = M.groundAt(p), q = p.clone().setLength(g + .00004), u = upOf(q), map = decal(r > .5) || splat(), m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map, color: new THREE.Color(...col).multiplyScalar(.34 * (.25 + .75 * (M.world.lit ?? 1))), transparent: true, opacity: .95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); m.renderOrder = 1;
+  if (D.pools.length > (low ? 18 : 60)) kill(D.pools.shift()); const g = M.groundAt(p), q = p.clone().setLength(g + .00004), u = upOf(q), map = decal(r > .5) || splat(), m = new THREE.Mesh(FLAT, spare.pop() || new THREE.MeshBasicMaterial({ transparent: true, opacity: .95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); m.material.map = map; m.material.color.setRGB(...col).multiplyScalar(.34 * (.25 + .75 * (M.world.lit ?? 1))); m.renderOrder = 1;
   const f = new V(rnd(1), rnd(1), rnd(1)); f.addScaledVector(u, -f.dot(u)).normalize(); const n = M.slope(q, f, .6); D.pools.push({ m, p: q, f, n, r, t: 0, a: map.userData?.a || [1, 1] }); grp.add(m);
 }
-const kill = o => { o.m.removeFromParent(); if (o.own) o.m.material.dispose(); };
+const kill = o => { o.m.removeFromParent(); spare.push(o.m.material); };                                 // the paint goes back in the tin for the next stain
 // ---------------------------------------------------------------- apart. Every mesh of the animal becomes a thing of its own
 export function apart(m0, mid, power, dir, col, max = 26, loud = 1) {
   const u = upOf(mid); m0.updateWorldMatrix(true, true); const L = []; m0.traverse(o => { if (o.isMesh && o.visible && !o.userData.whole) L.push(o); }); L.sort(() => R() - .5);
@@ -61,4 +61,4 @@ export function update(dt) {
   });
   D.pools = D.pools.filter(o => { o.t += dt; if (o.t > 26) { kill(o); return false; } M.gun.toCam(o.p, o.m.position); M.lookQ(o.f, o.n, o.m.quaternion); o.m.quaternion.premultiply(S.F.rot ? S.F.b.q : idq); o.m.rotateX(-Math.PI / 2); { const s = o.r * 1.6 * Math.min(1, .35 + o.t * 2.6); o.m.scale.set(s * o.a[0], s * o.a[1], s); } o.m.material.opacity = .95 * Math.min(1, (26 - o.t) / 4); return true; });
 }
-export function clear() { for (const o of D.dying) o.c.m.removeFromParent(); for (const o of [...D.parts, ...D.pools]) o.m.removeFromParent(); D.dying = []; D.parts = []; D.pools = []; }
+export function clear() { for (const o of D.dying) o.c.m.removeFromParent(); for (const o of D.parts) o.m.removeFromParent(); D.pools.forEach(kill); D.dying = []; D.parts = []; D.pools = []; }

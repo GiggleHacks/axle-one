@@ -16,6 +16,8 @@ attribute vec4 iP, iS, iU, iC; varying vec2 u; varying vec2 k; varying vec3 cc; 
 #include <logdepthbuf_vertex>
 #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
 vFragDepth = 1.+gl_Position.w-min(gl_Position.w*.5,2.5*max(abs(iS.x),abs(iS.y)));
+#elif defined(USE_REVERSED_DEPTH_BUFFER)
+gl_Position.z = min(gl_Position.w,gl_Position.z*gl_Position.w/(gl_Position.w-min(gl_Position.w*.5,2.5*max(abs(iS.x),abs(iS.y)))));
 #endif
 }`, fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
