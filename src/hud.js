@@ -24,7 +24,7 @@ export class Hud {
     const m = log.next(); set($('#next'), m ? `<span>NEXT</span> ${m[1]}${m[3] ? ` <em>${keyed(m[3])}</em>` : ''}` : '<span>PLAN</span> All done. The universe is yours.');
   }
   card(t, info) {                                         // what am I looking at
-    const e = $('#card'); show(e, !!t); if (!t) return; set($('#c-name'), esc(t.name)); set($('#c-kind'), esc(t.kind)); set($('#c-dist'), info.dist); set($('#c-light'), info.light || ''); set($('#c-body'), info.rows.map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('')); set($('#c-fact'), info.fact ? esc(info.fact) : ''); set($('#c-act'), info.act); e.classList.toggle('lock', !!info.lock);
+    const e = $('#card'); show(e, !!t); if (!t) return; set($('#c-name'), esc(t.name)); set($('#c-kind'), esc(t.kind)); set($('#c-dist'), info.dist); set($('#c-light'), info.light || ''); set($('#c-body'), info.rows.map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('')); set($('#c-fact'), info.fact ? esc(info.fact) : ''); set($('#c-act'), info.act); e.classList.toggle('lock', !!info.lock); e.classList.toggle('brief', !!info.brief);
   }
   hint(k, a, b) { try { const h = JSON.parse(localStorage.getItem('axle.hints') || '{}'); if (h[k]) return; h[k] = 1; localStorage.setItem('axle.hints', JSON.stringify(h)); } catch { } this.toast(a, b); }          // how-to texts: once per player, ever
   toast(a, b, cls = '') { const e = el('div', 'toast ' + cls, `<b>${esc(a)}</b>${b ? `<span>${esc(b)}</span>` : ''}`), T = $('#toasts'); while (T.children.length > 1) T.firstChild.remove(); T.append(e); setTimeout(() => e.classList.add('go'), 30); setTimeout(() => { e.classList.remove('go'); setTimeout(() => e.remove(), 600); }, 5200 + (b ? b.length * 28 : 0)); }
