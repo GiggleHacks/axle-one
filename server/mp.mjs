@@ -60,7 +60,7 @@ srv.on('upgrade', (q, sock, head) => {
   wss.handleUpgrade(q, sock, head, ws => join(ws, ip));
 });
 // ---------------------------------------------------------------- holes and broken buildings: kept a few hours, so whoever comes later finds the same ones. [x, y, z km, size m, seed, 1 ground 2 buildings 3 both]
-const H = new Map(), HOLES = 600, KEEP = 3 * 36e5, isDig = d => Array.isArray(d) && d.length === 6 && d.every(num) && d[3] > .3 && d[3] <= 120e3 && Number.isInteger(d[4]) && d[4] > 0 && d[4] < 1e6 && (d[5] === 1 || d[5] === 2 || d[5] === 3);
+const H = new Map(), HOLES = 600, KEEP = 3 * 36e5, isDig = d => Array.isArray(d) && d.length === 6 && d.every(num) && d[3] > .3 && d[3] <= 120e3 && Number.isInteger(d[4]) && d[4] > 0 && d[4] < 1e6 && (d[5] === 1 || d[5] === 2 || d[5] === 3 || d[5] === 6);
 const DO = {
   boom(p, m, now) {                                         // I flew into the ground. Everyone hears of it. The crater travels as a 'dig'
     if (!p.s || !p.s[M.rot] || p.s[M.b] !== m.b || foot(p) || !vec(m.p) || !num(m.v) || now < p.boomT + 4000 || dist(m.p, ship(p)) > 5) return; p.boomT = now; p.boomAt = m.p; p.craters = 2; p.safe = now + 12000; p.ks = 0; p.sh = SHIP; p.hp = BODY;
