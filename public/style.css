@@ -79,3 +79,4 @@ body:not(.touch) #card.brief:not(.off){display:block}body:not(.touch) #card.brie
 
 /* how badly the police want you */
 #stars{position:fixed;top:14px;right:var(--pad);display:none;gap:3px;z-index:3;pointer-events:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.8))}#stars.on{display:flex}#stars svg{width:19px;height:19px;fill:rgba(255,255,255,.16);stroke:rgba(0,0,0,.35);stroke-width:1}#stars svg.lit{fill:#fff}#stars.cool svg.lit{animation:st-cool .9s steps(2,jump-none) infinite}@keyframes st-cool{from{fill:#fff}to{fill:rgba(255,255,255,.22)}}
+#jump{position:fixed;left:50%;top:31%;transform:translateX(-50%);z-index:3;pointer-events:none;opacity:0;transition:opacity .25s;font:700 22px/1 "JetBrains Mono",monospace;color:#fff;text-shadow:0 1px 3px #000,0 0 12px rgba(0,0,0,.6)}#jump.on{opacity:.92}#jump.best{color:#ffc53d}

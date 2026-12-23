@@ -50,7 +50,7 @@ export function furnish(L, mu, free = () => true, X = crossings(L), max = 9000) 
     }
     if (wide && !l.deck) step(118, 46, (x, y, a) => {        // a stunt ramp in the parking strip. The cars parked there and in front of it go away
       const h = hash(x * 3, y * 3, 91), sd = l.way || h < .16 ? 1 : -1; if (h > .32 || !clear(x, y, 24)) return; const q = off(x, y, a, sd * (hw - 1.45)), b = a + (sd > 0 ? 0 : Math.PI), at2 = m => [q[0] + Math.cos(b) * m / mu, q[1] + Math.sin(b) * m / mu]; if (![-12, -6, 0, 6, 12, 20].every(m => free(...at2(m)))) return;
-      put(ramps, q[0], q[1], b, h * 3); for (let i = cars.length - 4; i >= 0; i -= 4) { const dx = (cars[i] - q[0]) * mu, dy = (cars[i + 1] - q[1]) * mu, al = dx * Math.cos(b) + dy * Math.sin(b), si = Math.abs(dy * Math.cos(b) - dx * Math.sin(b)); if (al > -26 && al < 34 && si < 2.2) cars.splice(i, 4); }
+      put(ramps, q[0], q[1], b, h * 3); for (let i = cars.length - 4; i >= 0; i -= 4) { const dx = (cars[i] - q[0]) * mu, dy = (cars[i + 1] - q[1]) * mu, al = dx * Math.cos(b) + dy * Math.sin(b), si = Math.abs(dy * Math.cos(b) - dx * Math.sin(b)); if (al > -44 && al < 36 && si < 2.2) cars.splice(i, 4); }
     });
   }
   return { cars: new Float32Array(cars), trees: new Float32Array(trees), lamps: new Float32Array(lamps), props: new Float32Array(props), ramps: new Float32Array(ramps), roads, lanes };
