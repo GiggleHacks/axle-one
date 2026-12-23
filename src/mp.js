@@ -51,7 +51,7 @@ function sendState(now) {
 export function update(dt) {
   hl = null; const now = performance.now(); if (mp.on && (tk -= dt) < 0 && S.mode !== 'TITLE') { tk = mp.others.size ? .075 : 1; apart(); sendState(now); }
   const L = []; for (const o of mp.others.values()) { o.away = now - o.seen > 6000; if (!o.s) continue; const b = body(o.s[1]); if (!b) { o.d = 1e40; hide(o); continue; } place(o, b, now); if (b.root !== S.F.b.root || o.dead > now) { hide(o); continue; } L.push(o); }
-  L.sort((x, y) => x.d - y.d); let np = 0; for (const o of L) draw(o, dt, o.d < 9 && L.indexOf(o) < (M.low ? 6 : 20), o.md < .22 && np++ < (M.low ? 3 : 10));
+  L.sort((x, y) => x.d - y.d); let np = 0; for (const o of L) draw(o, dt, o.d < 9 && L.indexOf(o) < (M.low ? 6 : 20), o.md < .22 * Math.min(7, Math.max(1, M.gun.zs)) && np++ < (M.low ? 3 : 10));
 }
 function place(o, b, now) {
   const a = o.a, s = o.b, t = now - o.off - Math.max(110, o.gap * 1.25), k = s[0] === a[0] ? 1 : Math.max(0, Math.min(1.35, (t - a[0]) / (s[0] - a[0]))), mix = (i, v) => v.set(a[i] + (s[i] - a[i]) * k, a[i + 1] + (s[i + 1] - a[i + 1]) * k, a[i + 2] + (s[i + 2] - a[i + 2]) * k), kq = Math.min(1, k), rq = (i, q) => { q.set(a[i], a[i + 1], a[i + 2], a[i + 3]); qa.set(s[i], s[i + 1], s[i + 2], s[i + 3]); return q.slerp(qa, kq).normalize(); };
@@ -72,7 +72,7 @@ const inF = r => toF(t1.copy(r), new V()).add(M.camF);
 function ships() { const L = []; for (const o of mp.others.values()) if (o.s && o.d < .4 && !o.away && !out3(o)) L.push(inF(o.rel)); return L; }
 const out3 = o => o.dead > performance.now() || o.wreck > performance.now(), xr = q => { const v = new V(1, 0, 0).applyQuaternion(q); return S.F.rot ? v.applyQuaternion(S.F.b.qInv) : v; }; let hl = null;
 function hulls() { if (hl) return hl; const L = hl = []; if (!S.dead && !S.noShip) L.push({ id: mp.me?.id || 0, me: 1, p: S.pos, r: new V(1, 0, 0).applyQuaternion(S.vis) }); for (const o of mp.others.values()) if (o.s && o.d < 1.2 && !out3(o) && o.wq) L.push({ id: o.id, name: o.name, p: inF(o.rel), r: xr(o.wq) }); return L; }                      // every ship close by, for the guns
-function foot(not) { const L = []; for (const o of mp.others.values()) if (o.s && o.mode === 2 && !(o.dead > performance.now()) && o.id !== not && o.mrel.length() < .5 && o.d < 1e30) L.push({ id: o.id, p: inF(o.mrel) }); return L; }
+function foot(not) { const L = []; for (const o of mp.others.values()) if (o.s && o.mode === 2 && !(o.dead > performance.now()) && o.id !== not && o.mrel.length() < (M.gun.w === 1 ? 1.5 : .5) && o.d < 1e30) L.push({ id: o.id, p: inF(o.mrel) }); return L; }
 export { grp as group };
 export const pilots = () => [...mp.others.values()].filter(o => o.s && o.body).map(o => ({ id: o.id, name: o.name, c: o.c, tags: o.tags, pts: o.pts || 0, body: o.body, rel: o.out ? o.manS : o.relS, q: o.wq, gal: o.gal, d: o.d, where: where(o) + (o.away ? ', away' : '') }));
 function talk(hud, x, y, m) { const L = []; let l = ''; for (const w of m.split(' ')) { if ((l + ' ' + w).length > 34 && l) { L.push(l); l = w; } else l = l ? l + ' ' + w : w; } L.push(l); L.slice(0, 4).reverse().forEach((s, i) => hud.text(x, y - i * 16, s, { c: 1, f: '#ffffff', w: 500, s: 13, a: 1, force: 1 })); }

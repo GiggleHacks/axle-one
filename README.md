@@ -40,12 +40,12 @@ writeconfig, exec default.cfg
 
 `sv_` variables, `god`, `noclip`, `fly` and `give` only work alone: type `disconnect` first, `reconnect` to go back.
 
-On foot the game follows Quake 1: 320 units a second, friction 4, air control 30, 32 units to a metre. Jumping on the landing and turning in the air builds speed. Each world's own gravity applies. An explosion pushes 8 units a second for every point of damage, and half of your own blast hurts you.
+On foot the game follows Quake 1: 320 units a second, friction 4, air control 30, 32 units to a metre. Hold jump to keep hopping (`cl_autohop 0` for one jump per press, as in Quake). Turning in the air while you hop builds speed. Each world's own gravity applies. An explosion pushes 8 units a second for every point of damage, and half of your own blast hurts you.
 
 | Key | Gun | Damage |
 |---|---|---|
 | 1 | Shotgun | 13 a pellet, 9 pellets |
-| 2 | Ripper | 12 a round, right mouse changes how the barrels fire |
+| 2 | Sniper rifle | 90 a round, 180 to the head, up to 1.5 km away. Right click looks through the scope at 8 times, the wheel goes from 2 to 24 |
 | 3 | Rocket launcher | 100 blast. Hold right mouse to lock on |
 | 4 | Plasma gun | 40 a ball |
 | 5 | Assault rifle | 10 a round, right mouse fires a burst of three |
@@ -53,8 +53,10 @@ On foot the game follows Quake 1: 320 units a second, friction 4, air control 30
 | 7 | Super shotgun | both barrels, 20 pellets |
 | 8 | Minigun | spins up, 200 rounds |
 | 9 | Flamethrower | short range fire |
+| 0 | Lightning gun | a beam 24 metres long, about 115 a second |
+| . | Gauntlet | a saw for up close, 20 a bite, seven bites a second |
 
-`,` or a mouse side button is Duke's Mighty Boot (40 damage). The two ship guns fire lasers, also while driving. Trees can be blown up. `tools/add_guns.py`, `tools/build_duke.py` and `tools/make_fx.py` rebuild the gun, boot and laser assets.
+`,` or a mouse side button is Duke's Mighty Boot (40 damage). The two ship guns fire lasers, also while driving. Trees can be blown up. `tools/add_guns.py`, `tools/add_mod_guns.py` (from the QCDE mod files), `tools/build_duke.py` and `tools/make_fx.py` rebuild the gun, boot and laser assets.
 
 ## Creatures, building and jumping out
 
@@ -108,6 +110,7 @@ A new gun needs one row in each of three lists in `src/gunfx.js`: `SIDE` (its pi
 | `src/ship.js`, `pilot.js`, `models.js` | ship, cockpit, pilot, spacecraft |
 | `src/data.js` | facts and figures shown in the game |
 | `src/aerial.js`, `city.js`, `cityworker.js` | close-up aerial photos and buildings on Earth |
+| `src/extra.js`, `overture.js` | the buildings OpenStreetMap does not have, from Overture Maps: which to add, how tall, and loading them |
 | `src/debris.js` | what flies off an exploding ship or tree |
 | `src/creatures.js`, `calls.js` | the creatures, and their noises made on the spot |
 | `src/build.js`, `radar.js` | build mode, and the radar with its alarm |
@@ -115,9 +118,10 @@ A new gun needs one row in each of three lists in `src/gunfx.js`: `SIDE` (its pi
 | `src/torch.js`, `torchu.js` | your flashlight |
 | `src/wheels.js`, `map3d.js` | tyres, skids and burnouts, the 3D map |
 | `src/mp.js`, `server/mp.mjs` | multiplayer: browser side and server (server decides hits and damage) |
+| `tools/build_gunvote.py` | makes `gun-vote.html`, the page for choosing guns from the QCDE mod (kept out of git) |
 | `src/quake.js` | Quake 1 movement and blast rules |
 | `src/cmd.js`, `cvar.js`, `console.js` | commands and binds, settings, the console window |
-| `src/gun.js`, `gunfx.js`, `gundata.js` | the guns, their effects, and the generated picture index |
+| `src/gun.js`, `gunfx.js`, `gundata.js` | the eleven guns, their effects, and the generated picture index |
 | `src/ranger.js` | the player everyone is: frames, colours, suits. `tools/build_ranger.py` makes his data from your own Quake `PAK0.PAK` |
 | `tools/build_hands.py` | the hands in the cockpit, out of the pilot `tools/build_pilot.py` makes |
 | `src/hud.js`, `input.js`, `audio.js` | screen text and map, controls, sound |
@@ -144,12 +148,13 @@ Planets are calculated and never go stale. Satellite orbits drift after a week o
 - Travel speed is a cheat. Nothing real goes faster than light.
 - Brightness is adjusted for each world so dark ones can be seen.
 - Exoplanet surfaces are artistic guesses. Parts of some moons and Pluto were never photographed, so they look plain.
+- Buildings are real outlines. Most of the ones added from Overture have no known height, so it is guessed from their size.
 - Small ground detail (rocks, grass, trees, fine bumps) is generated.
 - Clouds on Earth are a typical pattern, not live weather.
 - The ozone layer is drawn far brighter than real.
 
 ## Sources
 
-NASA JPL Horizons, astronomy-engine, CelesTrak, Solar System Scope textures (CC BY 4.0), NASA/JPL/USGS maps, Sentinel-2 cloudless by EOX (contains modified Copernicus Sentinel data), AWS Terrain Tiles, MOLA, LOLA, HYG star database, Natural Earth, OpenStreetMap buildings by OpenFreeMap, national aerial photos (listed in the game's help), ElevenLabs for sound.
+NASA JPL Horizons, astronomy-engine, CelesTrak, Solar System Scope textures (CC BY 4.0), NASA/JPL/USGS maps, Sentinel-2 cloudless by EOX (contains modified Copernicus Sentinel data), AWS Terrain Tiles, MOLA, LOLA, HYG star database, Natural Earth, OpenStreetMap buildings by OpenFreeMap, further buildings by Overture Maps (ODbL; Google Open Buildings, Microsoft and others), national aerial photos (listed in the game's help), ElevenLabs for sound.
 
-Guns, their animations and sounds, and the blood, come from Brutal Doom v21 by Sergeant Mark IV and contributors. The Ripper comes from Brutal Duke Nukem 3D. Movement follows the published Quake source by id Software. The player is the original Quake player model, also by id Software. Doom and Quake belong to id Software, Duke Nukem to Gearbox. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.
+Guns, their animations and sounds, and the blood, come from Brutal Doom v21 by Sergeant Mark IV and contributors. The sniper rifle (after Unreal Tournament), the lightning gun (after Half-Life) and the gauntlet (after Quake 2) come from Quake Champions: Doom Edition v3.0 by the QCDE team. The boot comes from Brutal Duke Nukem 3D. Movement follows the published Quake source by id Software. The player is the original Quake player model, also by id Software. Doom and Quake belong to id Software, Duke Nukem to Gearbox. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.
