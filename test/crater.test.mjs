@@ -2,11 +2,11 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as C from '../src/crater.js';
 import { Carve, Field } from '../src/carve.js';
 const R = 6371;
-test('only a fast hit is a crash', () => { assert.equal(C.isCrash(60), false); assert.equal(C.isCrash(249), false); assert.equal(C.isCrash(260), true); });
-test('the faster you hit, the bigger the crater, within limits', () => { assert.ok(C.sizeOf(300) >= 28 && C.sizeOf(900) > C.sizeOf(400) + 30); assert.equal(C.sizeOf(50000), 150); });
+test('only a fast hit is a crash', () => { assert.equal(C.isCrash(60), false); assert.equal(C.isCrash(399), false); assert.equal(C.isCrash(410), true); });
+test('the faster you hit, the bigger the crater, within limits', () => { assert.ok(C.sizeOf(410) >= 28 && C.sizeOf(900) > C.sizeOf(410) + 30); assert.equal(C.sizeOf(50000), 150); });
 test('a fast ship smashes a building: faster than it drives, slower than it flies', () => { assert.equal(C.isRam(34), false); assert.equal(C.isRam(49), false); assert.equal(C.isRam(50), true); assert.equal(C.isRam(110), true); });
 test('the harder the ram, the wider the hole, never past what the server believes', () => { assert.equal(C.ramSize(50), 8); assert.ok(C.ramSize(200) > C.ramSize(60)); assert.equal(C.ramSize(5000), 14); });
-test('what a building does to the ship: through it, wheels off, the end', () => { assert.equal(C.ramEnds(60), 'through'); assert.equal(C.ramEnds(60, 2), 'through'); assert.equal(C.ramEnds(60, 3), 'bust'); assert.equal(C.ramEnds(100), 'bust'); assert.equal(C.ramEnds(300), 'crash'); });
+test('what a building does to the ship: through it, wheels off, the end', () => { assert.equal(C.ramEnds(60), 'through'); assert.equal(C.ramEnds(60, 2), 'through'); assert.equal(C.ramEnds(60, 11), 'through'); assert.equal(C.ramEnds(60, 12), 'bust'); assert.equal(C.ramEnds(250), 'through'); assert.equal(C.ramEnds(350), 'bust'); assert.equal(C.ramEnds(600), 'crash'); assert.equal(C.ramEnds(600, 1, .3), 'through', 'a glancing hit skids along'); });
 // flat ground of radius 6371 km, the ball cut where crash() puts it
 const hole = (w, u, first) => { const D = C.dish(w, u, first), h = R + D.lift; return { D, F: new Carve(u.x * h, u.y * h, u.z * h, D.r, D.seed) }; };
 const ups = [[1, 0, 0], [0, 1, 0], [0, -1, 0], [.6, .48, -.64], [-.36, .8, .48], [0, 0, -1]].map(([x, y, z]) => ({ x, y, z }));
@@ -30,6 +30,6 @@ test('a trail shows on fast ships near a world only', () => {
   assert.equal(C.trailK(.05, 1, R), 0); assert.equal(C.trailK(.9, 1, R), 1); assert.ok(C.trailK(5, 2000, R) > .9); assert.equal(C.trailK(5, R * 3, R), 0); assert.equal(C.trailK(1e6, 100, R), 0, 'a jump across the map is no speed');
 });
 test('a soft touch lands, a hard one bounces, a harder one costs the wheels, and speed kills', () => {
-  assert.equal(C.verdict(4, 20), 'land'); assert.equal(C.verdict(12, 60), 'bounce'); assert.equal(C.verdict(45, 60), 'bust'); assert.equal(C.verdict(3, 200), 'bust', 'too fast to roll'); assert.equal(C.verdict(30, 800), 'crash', 'shallow, but far too fast'); assert.equal(C.verdict(300, 0), 'crash');
-  assert.equal(C.wallVerdict(20, 30), 'knock'); assert.equal(C.wallVerdict(90, 120), 'bust'); assert.equal(C.wallVerdict(400, 700), 'crash');
+  assert.equal(C.verdict(4, 20), 'land'); assert.equal(C.verdict(12, 60), 'bounce'); assert.equal(C.verdict(45, 60), 'bounce'); assert.equal(C.verdict(200, 60), 'bust'); assert.equal(C.verdict(200, 400), 'bounce', 'fast and shallow skids'); assert.equal(C.verdict(3, 200), 'land', 'a fast plane landing'); assert.equal(C.verdict(30, 800), 'bounce'); assert.equal(C.verdict(450, 0), 'crash');
+  assert.equal(C.wallVerdict(20, 30), 'knock'); assert.equal(C.wallVerdict(90, 120), 'knock'); assert.equal(C.wallVerdict(350, 360), 'bust'); assert.equal(C.wallVerdict(600, 700), 'crash'); assert.equal(C.wallVerdict(310, 900), 'knock', 'glancing');
 });

@@ -27,8 +27,8 @@ export class Hud {
   card(t, info) {                                         // what am I looking at
     const e = $('#card'); show(e, !!t); if (!t) return; set($('#c-name'), esc(t.name)); set($('#c-kind'), esc(t.kind)); set($('#c-dist'), info.dist); set($('#c-light'), info.light || ''); set($('#c-body'), info.rows.map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('')); set($('#c-fact'), info.fact ? esc(info.fact) : ''); set($('#c-act'), info.act); e.classList.toggle('lock', !!info.lock); e.classList.toggle('brief', !!info.brief);
   }
-  hint(k, a, b) { try { const h = JSON.parse(localStorage.getItem('axle.hints') || '{}'); if (h[k]) return; h[k] = 1; localStorage.setItem('axle.hints', JSON.stringify(h)); } catch { } this.toast(a, b); }          // how-to texts: once per player, ever
-  toast(a, b, cls = '') { const e = el('div', 'toast ' + cls, `<b>${esc(a)}</b>${b ? `<span>${esc(b)}</span>` : ''}`), T = $('#toasts'); while (T.children.length > 1) T.firstChild.remove(); T.append(e); setTimeout(() => e.classList.add('go'), 30); setTimeout(() => { e.classList.remove('go'); setTimeout(() => e.remove(), 600); }, 5200 + (b ? b.length * 28 : 0)); }
+  hint() { }                                                 // silent on purpose since v1.12.3: the game shows what happens, it does not say it in pop-ups
+  toast() { }
   // ---------------------------------------------------------------- overlay canvas: brackets, names, reticle
   begin() { cx.setTransform(R, 0, 0, R, 0, 0); cx.clearRect(0, 0, W, H); cx.lineJoin = 'round'; this.lab.length = 0; }
   fit(x, y, w, h) { for (const l of this.lab) if (x < l[2] && x + w > l[0] && y < l[3] && y + h > l[1]) return false; this.lab.push([x, y, x + w, y + h]); return true; }
