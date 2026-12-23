@@ -12,6 +12,7 @@ export async function start() {
   try { have = new Set(await fetch('snd/index.json?v=' + VER).then(r => r.json())); } catch { } for (const k of ['engine', 'cabin', 'space', 'boost', 'ignite', 'click', 'ping', 'q_talk', 'lock', 'cut', 'join', 'leave', 'impact', 'bounce1', 'bounce2', 'bump', 'chirp', 'skid', 'burnout', 'spin', 'crumble', 'clang', 'crash_boom', 'crash_far', 'boom_deep1']) get(k);
 }
 function get(n) { if (!have.has(n)) return null; if (buf[n] === undefined) { buf[n] = null; fetch(`snd/${n}.mp3?v=${VER}`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(b => buf[n] = b).catch(() => { }); } return buf[n]; }
+export const names = () => have, buffer = n => ac ? get(n) : null;                // for soundfx.js, which gives its sounds a place
 export const sync = () => { if (!master) return; master.gain.setTargetAtTime(vol.muted ? 0 : vol.master * lg('master'), ac.currentTime, .15); for (const k of ['sfx', 'amb', 'voice', 'music']) bus[k].gain.setTargetAtTime(lg(k), ac.currentTime, .12); };
 export const preload = L => { if (ac) for (const n of L) get(n); };
 export function play(n, v = 1, rate = 1, b = 'sfx') { if (!ac) return; const x = get(n); if (!x) { if (have.has(n)) setTimeout(() => { if (buf[n]) play(n, v, rate, b); }, 350); return; } const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = x; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); g.connect(bus[b]); s.start(); return s; }

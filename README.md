@@ -70,6 +70,18 @@ When you are killed, your ship blows up where it is and a new one puts you in sp
 
 What you build can be shot to pieces. Set the ship down on open sea on Earth, or hold `C` while floating, and you are under water: a sea bed made from noise around the place you went in, with fish to shoot. `F` by the ship goes back up. Flying into the Sun burns the ship up unless `F` lands it in time.
 
+## The streets of Earth
+
+In every city with a street map, on foot (`src/earth.js` decides where: Earth, on land, below 1.2 km). Nothing of this exists on other worlds or in space, and there are no missions, money, shops or messages about it.
+
+- **Cars** (`cars.js`, `carmodels.js`, `traffic.js`, `radio.js`): `F` beside any car takes it, also from its driver. `W A S D`, `Space` for the handbrake, `H` horn or siren. Cars take damage, burn, blow up and set off the next one. Drivers brake, swerve, honk and flee.
+- **People, pigeons, dogs** (`people.js`, `peds.js`): they walk, look, film, panic, and fly a long way.
+- **Street things** (`props.js`): hydrants, signs, lights, bins, tanks, all of which break in their own way.
+- **Police** (`heat.js`, `wanted.js`): one to five stars, from a cruiser to jets. Get out of sight, or leave the atmosphere, and they go out one by one.
+- **Ramps, parachute, hook, helicopters** (`ramps.js`, `chute.js`, `grapple.js`): `E` throws the hook, `Space` in a long fall opens the parachute, helicopters stand on flat roofs.
+- **Downtown Bakersfield** (`hub.js`) has its own cars, people, ramps and a helicopter pad.
+- **Others** (`shared.js`): people within 3 km see the car you drive, what you blow up and your stars.
+
 ## Downtown Bakersfield
 
 The map `bakersfielddowntown` from the BakersfieldQuake mod stands at its real place in California: search for Bakersfield, land in a street, go inside, upstairs and down into the cellar. It is loaded (12 MB) only when you come within 30 km. The Bakersfield Sign and the Beale Memorial Clock Tower stand where they are in town. After changing the map in the mod:
@@ -84,7 +96,7 @@ node test/play/bakersfield.mjs            # PICS=1 also takes pictures
 
 ## Digging and breaking buildings
 
-A ship that meets a building of the map at 50 m/s or more (`RAM` in `src/crater.js`) brings it down, in flight, on wheels or onto its roof. Up to 80 m/s it carries on through, but the third building in a row takes the wheels. Up to 190 m/s it loses them at once, and past that the ship is gone. Autopilot and landing never ram.
+A ship that meets a building of the map at 50 m/s or more (`RAM` in `src/crater.js`) brings it down and flies on through, in flight, on wheels or onto its roof. The wheels only come off above 300 m/s straight in, or after 12 buildings in a row; above 500 m/s straight in the ship is gone. Into the ground it takes 180 m/s for the wheels and 400 for the ship, again only when most of the speed goes straight in (`DIRECT`): anything flatter skids and bounces. The gauntlet cuts the ground as well. Autopilot and landing never ram.
 
 A rocket, a BFG ball, a ship laser or a crashing ship takes a bite out of the ground on every solid world. Holes get bigger the deeper you are, so it is possible to dig right through: about 260 rockets for the Moon. Hold jump in the air for the jetpack. At sea and on stars nothing is dug.
 

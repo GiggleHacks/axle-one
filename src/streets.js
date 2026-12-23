@@ -57,37 +57,38 @@ export function wreck(o, v, burn) {
 }
 export function fling(o, v, burn) {
   if (o.ghost || !ST.live.includes(o)) return; const was = o.by; drop(o); o.by = was; const d = wreck(o, v, burn), vol = EA.vol(o.p); if (o === S.car) ST.mine?.(d, burn);
-  snd.play('clang', Math.min(.8, .7 * vol + .02), .6 + R() * .3); if (burn) boom(d.p, vol, SPEC[o.k], o.by); else { if (R() < .3) d.fuse = 1.6 + R() * 3; DB.burst(d.p, v.clone().multiplyScalar(.5), { n: low ? 5 : 12, size: .28, speed: 7, mix: [0, 0, 1, 3], glow: 0 }); glassy(d.p, v, 5); } EA.note('crash', d.p, 70, o.by); return d;
+  EA.at('crash_hard', d.p, .9, 50, .9); if (burn) boom(d.p, vol, SPEC[o.k], o.by); else { if (R() < .3) d.fuse = 1.6 + R() * 3; DB.burst(d.p, v.clone().multiplyScalar(.5), { n: low ? 5 : 12, size: .28, speed: 7, mix: [0, 0, 1, 3], glow: 0 }); glassy(d.p, v, 5); } EA.note('crash', d.p, 70, o.by); return d;
 }
-function boom(p, vol, K, by) { const up = t1.copy(p).normalize().clone(); M.gun.S.boom(p.clone(), up, K.l > 8 ? 4.5 : 3); DB.burst(p, null, { n: low ? 14 : 34, size: .45, speed: 15, mix: [0, 0, 1, 2, 3, 3], glow: .6 }); snd.play(R() < .5 ? 'bd_explode1' : 'bd_explode2', .6 * vol + .02, .85 + R() * .2); snd.play('boom_deep2', .5 * vol, 1.1); S.shake = Math.max(S.shake, 1.2 * vol); EA.note('blast', p, 160, by); }
+function boom(p, vol, K, by) { const up = t1.copy(p).normalize().clone(); M.gun.S.boom(p.clone(), up, K.l > 8 ? 4.5 : 3); DB.burst(p, null, { n: low ? 14 : 34, size: .45, speed: 15, mix: [0, 0, 1, 2, 3, 3], glow: .6 }); if (!EA.at('car_boom', p, .9, 60, 1, true)) snd.play(R() < .5 ? 'bd_explode1' : 'bd_explode2', .6 * vol + .02, .85 + R() * .2); snd.play('boom_deep2', .5 * vol, 1.1); S.shake = Math.max(S.shake, 1.2 * vol); EA.note('blast', p, 160, by); }
 const glassy = (p, v, n = 4) => { const c = [.5, .62, .66]; for (let i = 0; i < (low ? n / 2 : n); i++) M.emit(t1.copy(p).add(t2.set(rnd(.0006), rnd(.0006), rnd(.0006))), t2.set(rnd(.004), rnd(.004), rnd(.004)).addScaledVector(t3.copy(p).normalize(), .002), .05 + R() * .07, .5 + R() * .5, c, 1); EA.hear('glass', p, .35, 18, .9 + R() * .3); };
 // the tank goes up: hurts everything near, and that may go up too
 export function explode(o, by) {
-  if (o.boomed || o.ghost || !(ST.live.includes(o) || o.run)) return; o.boomed = 1; by = by || o.by; const p = o.p.clone(), up = EA.upOf(p), K = SPEC[o.k], mine = o === S.car; drop(o); EA.sound('clang', p, .7, .55); const d = wreck(o, up.clone().multiplyScalar(6.5 + R() * 5).add(t2.set(rnd(3), rnd(3), rnd(3))), true); d.w.multiplyScalar(1.6); if (o.v) d.v.addScaledVector(o.v, .7); if (mine) ST.mine?.(d, 1);
+  if (o.boomed || o.ghost || !(ST.live.includes(o) || o.run)) return; o.boomed = 1; by = by || o.by; const p = o.p.clone(), up = EA.upOf(p), K = SPEC[o.k], mine = o === S.car; drop(o); EA.at('crash_hard', p, .8, 50, .8); const d = wreck(o, up.clone().multiplyScalar(6.5 + R() * 5).add(t2.set(rnd(3), rnd(3), rnd(3))), true); d.w.multiplyScalar(1.6); if (o.v) d.v.addScaledVector(o.v, .7); if (mine) ST.mine?.(d, 1);
   DB.burst(d.p, null, { n: low ? 14 : 34, size: .45, speed: 15, mix: [0, 0, 1, 2, 3, 3], glow: .6 }); glassy(d.p, null, 8); ST.boomed?.(o, d); EA.bang(d.p, K.l > 8 ? 8 : 5.5, by, { from: d }); return d;
 }
-function fallLamp(o, v) { if (ST.fallLamp) return ST.fallLamp(o, v); drop(o); const up = t1.copy(o.p).normalize().clone(); DB.burst(o.p.clone().addScaledVector(up, .002), null, { n: 7, size: .5, speed: 6, mix: [1, 1, 1, 0, 3], glow: .2 }); snd.play('clang', .5 / (1 + o.p.distanceTo(M.focus) * 1000 / 40), 1.3); }
+function fallLamp(o, v) { if (ST.fallLamp) return ST.fallLamp(o, v); drop(o); const up = t1.copy(o.p).normalize().clone(); DB.burst(o.p.clone().addScaledVector(up, .002), null, { n: 7, size: .5, speed: 6, mix: [1, 1, 1, 0, 3], glow: .2 }); EA.at('crash_soft', o.p, .7, 40); }
 // something was shot until it gave up
 export function broke(o, own, v) { if (o.lamp) return fallLamp(o, v); if (o.tree) { drop(o); return M.gun.timber(o, M.gun.vol(o.c)); } explode(o, own); }
 // a shot, a kick or a blast that found something of ours (gun.js). at: where (km), d: which way it was going, kick: a boot
 export function hit(o, dmg, own, at, d, kick) {
   if (o.wreck) return nudge(o.wreck, dmg, own, at, d, kick); if (o.prop) return ST.props?.hit(o, dmg, own, at, d, kick); if (!o.car) { o.hp -= dmg; if (o.hp <= 0) broke(o, own, d); return; }
-  if (kick) { const v = EA.level(d.clone(), EA.upOf(o.p)).multiplyScalar(9 / Math.sqrt(SPEC[o.k].m)); EA.sound('clang', o.p, .7, .7); rock(o, 1.4, at); hurt(o, 3, own, at, d); if (o.hp > 0 || o.fuse) shove(o, v, at); return; } hurt(o, dmg, own, at, d);
+  if (kick) { const v = EA.level(d.clone(), EA.upOf(o.p)).multiplyScalar(9 / Math.sqrt(SPEC[o.k].m)); EA.at('crash_soft', o.p, .9, 45); rock(o, 1.4, at); hurt(o, 3, own, at, d); if (o.hp > 0 || o.fuse) shove(o, v, at); return; } hurt(o, dmg, own, at, d);
 }
 const rock = (o, k, at) => { o.sway = Math.min(1.5, (o.sway || 0) + k); o.swayT = 0; if (at) { const l = t1.copy(at).sub(o.p).applyQuaternion(qa.copy(o.q).invert()); o.swayS = Math.sign(l.x) || 1; } if (!o.mv && !o.run) ST.busy.add(o); };
+let fires = 0;
 export function hurt(o, dmg, own, at, d) {
-  if (o.boomed) return; if (o.ghost) { if (own) ST.tell?.(o, dmg); if (at) M.gun.S.spark(at, EA.upOf(o.p).multiplyScalar(4).clone(), 3, 3); return; } if (own) o.by = true; ST.onHurt?.(o, dmg, own); if (o.mv) TF.frighten(o.mv.d ||= TF.driver(), 1, R()); if (at) {
-    const K = SPEC[o.k], up = EA.upOf(o.p), l = t1.copy(at).sub(o.p).multiplyScalar(1000).applyQuaternion(qa.copy(o.q).invert()), v = d ? t2.copy(d).multiplyScalar(-7).addScaledVector(up, 3).clone() : up.clone().multiplyScalar(5); M.gun.S.spark(at, v, low ? 2 : 4, 3); EA.sound('clang', at, .16 + Math.min(.4, dmg * .02), 1.5 + R() * .7, 24); if (l.y > K.h * .58 && R() < .55 && (o.glass = (o.glass || 0) + 1) < 7) glassy(at, null, 5); if (Math.abs(l.z) > K.l * .42 && l.y < K.h * .62 && !o.noL) { if (l.z < 0) o.noL = 1; glassy(at, null, 3); } rock(o, Math.min(.6, dmg * .05), at);
+  if (o.boomed) return; if (!o.mv && !o.run && o.k < 3 && !alarms.has(o) && alarms.size < 3 && R() < .4) alarms.set(o, S.time + 9 + R() * 8); if (o.ghost) { if (own) ST.tell?.(o, dmg); if (at) M.gun.S.spark(at, EA.upOf(o.p).multiplyScalar(4).clone(), 3, 3); return; } if (own) o.by = true; ST.onHurt?.(o, dmg, own); if (o.mv) TF.frighten(o.mv.d ||= TF.driver(), 1, R()); if (at) {
+    const K = SPEC[o.k], up = EA.upOf(o.p), l = t1.copy(at).sub(o.p).multiplyScalar(1000).applyQuaternion(qa.copy(o.q).invert()), v = d ? t2.copy(d).multiplyScalar(-7).addScaledVector(up, 3).clone() : up.clone().multiplyScalar(5); M.gun.S.spark(at, v, low ? 2 : 4, 3); EA.at('body_hit', at, .45 + Math.min(.4, dmg * .02), 30); if (l.y > K.h * .58 && R() < .55 && (o.glass = (o.glass || 0) + 1) < 7) glassy(at, null, 5); if (Math.abs(l.z) > K.l * .42 && l.y < K.h * .62 && !o.noL) { if (l.z < 0) o.noL = 1; glassy(at, null, 3); } rock(o, Math.min(.6, dmg * .05), at);
   }
   o.hp -= dmg; if (o.mesh) { o.mesh.instanceColor.setXYZ(o.i, ...shade(o)); o.mesh.instanceColor.needsUpdate = true; } else shade(o); if (!o.mv && !o.run && o.hp < o.max * .6) ST.busy.add(o);
-  if (o.hp <= 0) { if (-o.hp > o.max * .45 || o.fuse && dmg > 14) return explode(o, own); if (!o.fuse) { o.fuse = 2 + R() * 2; EA.hear('whoosh', o.p, .5, 40); if (o.mv) abandon(o); } }
+  if (o.hp <= 0) { if (-o.hp > o.max * .45 || o.fuse && dmg > 14) return explode(o, own); if (!o.fuse) { o.fuse = 2 + R() * 2; EA.at('ignite', o.p, .9, 40); if (o.mv) abandon(o); } }
 }
 // pushed, not thrown: it gets real wheels and rolls away (cars.js)
 export function shove(o, v, at) { if (!ST.adopt) return fling(o, v); const c = o.run ? o : ST.adopt(o); if (!c) return fling(o, v); c.v.add(v); if (at) { const l = t1.copy(at).sub(o.p).applyQuaternion(qa.copy(o.q).invert()), w = t2.copy(v).applyQuaternion(qa); c.spin += clamp((l.z * w.x - l.x * w.z) * 260, -3, 3); } return c; }
 // the driver jumps out and runs
 export function abandon(o) { if (o.mv && ST.adopt) { const v = o.mv.vel.clone(), c = ST.adopt(o); if (!c) return; ST.eject?.(c, v); return c; } }
 function nudge(d, dmg, own, at, dir, kick) {                 // a wreck can be shot, kicked and blown up a second time
-  EA.sound('clang', d.p, Math.min(.6, .12 + dmg * .012), .9 + R() * .6, 24); if (at) M.gun.S.spark(at, EA.upOf(d.p).multiplyScalar(5), 3, 3); d.rest = d.sit = 0; if (dir && dmg > 3) { const k = Math.min(9, kick ? 8 : dmg * .14) / Math.sqrt(d.m); d.v.addScaledVector(dir, k).addScaledVector(EA.upOf(d.p, t1), k * .5); d.w.add(t2.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(k * .4)); }
+  EA.at('body_hit', d.p, .6, 30, .85); if (at) M.gun.S.spark(at, EA.upOf(d.p).multiplyScalar(5), 3, 3); d.rest = d.sit = 0; if (dir && dmg > 3) { const k = Math.min(9, kick ? 8 : dmg * .14) / Math.sqrt(d.m); d.v.addScaledVector(dir, k).addScaledVector(EA.upOf(d.p, t1), k * .5); d.w.add(t2.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(k * .4)); }
   if (d.burn) return; d.hp -= dmg; if (own) d.by = true; if (d.hp <= 0) light(d);
 }
 function light(d) { if (d.burn) return; d.burn = 1; d.fuse = 0; d.t = .2; d.col = CM.burnt(d.paint); d.rest = d.sit = 0; d.v.addScaledVector(EA.upOf(d.p, t1), 6 + R() * 4); d.w.add(t2.set(rnd(4), rnd(4), rnd(4))); DB.burst(d.p, null, { n: low ? 10 : 24, size: .4, speed: 13, mix: [0, 1, 2, 3, 3], glow: .5 }); EA.bang(d.p, 5.5, d.by, { from: d }); }
@@ -113,7 +114,7 @@ export function ram(p, v, wide = 9.4) {
 export function push(p, pad) { let hit = false; for (const o of ST.live) { if (!o.car && !o.pr || o.p.distanceToSquared(p) > 6e-5) continue;
     if (o.pr) { const up = t2.copy(p).normalize(), d = t1.copy(p).sub(o.p).multiplyScalar(1000), h = d.dot(up); if (h > o.ph || h < -1) continue; d.addScaledVector(up, -h); const l = d.length(), k = o.pr + pad; if (l < k && l > .001) p.addScaledVector(d, (k - l) / l / 1000); continue; }
     const K = SPEC[o.k], d = t1.copy(p).sub(o.p).multiplyScalar(1000).applyQuaternion(qa.copy(o.q).invert()), x = K.w / 2 + pad - Math.abs(d.x), z = K.l / 2 + pad - Math.abs(d.z); if (x <= 0 || z <= 0 || d.y > K.h - .1 || d.y < -1.9) continue; const v = o.mv ? o.mv.vel : o.v; if (x < z) d.x += Math.sign(d.x || 1) * x; else d.z += Math.sign(d.z || 1) * z; const l = p.length(); p.copy(d.applyQuaternion(o.q)).multiplyScalar(.001).add(o.p).setLength(l); hit = true;
-    if (v && p === S.man.pos && S.mode === 'WALK' && !S.car && v.length() > 5 && S.time - (S.runT || -9) > 1) { const sp = v.length(), m = S.man; S.runT = S.time; mpx.self(20, clamp(sp * 1.5, 5, 70)); m.v.addScaledVector(v, 32 * .8); m.vz = Math.max(m.vz, 110 + sp * 7); m.air = true; EA.sound('bd_kickhit', p, .8, .8); S.shake = Math.max(S.shake, 1.2); if (o.mv) TF.frighten(o.mv.d ||= TF.driver(), .5, 0); } } return hit; }
+    if (v && p === S.man.pos && S.mode === 'WALK' && !S.car && v.length() > 5 && S.time - (S.runT || -9) > 1) { const sp = v.length(), m = S.man; S.runT = S.time; mpx.self(20, clamp(sp * 1.5, 5, 70)); m.v.addScaledVector(v, 32 * .8); m.vz = Math.max(m.vz, 110 + sp * 7); m.air = true; EA.at('hit_body', p, 1, 30); S.shake = Math.max(S.shake, 1.2); if (o.mv) TF.frighten(o.mv.d ||= TF.driver(), .5, 0); } } return hit; }
 // a rocket near by: what it did not destroy still jumps
 export function jolt(p, r, by) { for (const o of [...ST.live]) { if (!o.car || o.mv && o.fuse) continue; const d = Math.max(0, o.p.distanceTo(p) * 1000 - 1.5); if (d > r) continue; const k = 1 - d / r, up = EA.upOf(o.p); hurt(o, 9 * k, by); if (o.boomed) continue; if (k > .3) shove(o, EA.flat(t3.copy(o.p).sub(p), up).normalize().multiplyScalar(k * 8 / Math.sqrt(SPEC[o.k].m)).clone(), p); else rock(o, k * 3, p); } }
 // does the way from p to q (km) cross the box of a car? 0 to 1 along it, or 2
@@ -131,7 +132,7 @@ const smokeCol = [[.62, .62, .64], [.24, .24, .25], [.035, .033, .032]];
 export function reek(p, how, dt, size = 1) { if (how < 0 || p.distanceTo(M.focus) > .35) return; const up = t3.copy(p).normalize(); if (R() < dt * (how > 1 ? 26 : 15)) M.emit(t1.copy(p).add(t2.set(rnd(.0003), rnd(.0003), rnd(.0003))), t2.copy(up).multiplyScalar(.0022 + R() * .002).add(t4.set(rnd(.0007), rnd(.0007), rnd(.0007))), (.7 + R() * .8) * size * (how > 1 ? 1.5 : 1), 1.3 + R() * 1.6, smokeCol[Math.min(2, how)], how ? .95 : .5); if (how > 2 && R() < dt * 17) M.gun.S.flame(t1.copy(p).add(t2.set(rnd(.0005), rnd(.0003), rnd(.0005))), 1.1 * size); }
 const nose = (o, q) => { const K = SPEC[o.k]; return q.set(0, K.h * (K.h > 2 ? .4 : .66), -K.l * .36).applyQuaternion(o.q).multiplyScalar(.001).add(o.p); }, state = o => { const k = o.hp / o.max; return o.fuse ? 3 : k < .2 ? 2 : k < .4 ? 1 : k < .6 ? 0 : -1; };
 // smoke and fire of a hurt car, and the tank at the end of it
-export function sick(o, dt) { const k = state(o); if (k >= 0) reek(nose(o, qv2), k, dt); if (o.fuse && (o.fuse -= dt) <= 0) { o.fuse = .01; explode(o, o.by); } else if (o.fuse && !o.lit) { o.lit = 1; EA.sound('bd_explode2', o.p, .3, 1.8); } }
+export function sick(o, dt) { const k = state(o); if (k >= 0) reek(nose(o, qv2), k, dt); if (o.fuse && (o.fuse -= dt) <= 0) { o.fuse = .01; explode(o, o.by); } else if (o.fuse && !o.lit) { o.lit = 1; EA.at('ignite', o.p, .6, 40, 1.2); } }
 const cnt = {}, slot = (m, n = 1) => { const i = cnt[m.uuid] || 0; if (i + n > m.instanceMatrix.count) return -1; cnt[m.uuid] = i + n; return i; };
 function draw(mesh, p, q, col, s = 1) { const i = slot(mesh); if (i < 0) return; m4.compose(qv.copy(p).sub(A).multiplyScalar(1000), q, sc.setScalar(s)); mesh.setMatrixAt(i, m4); mesh.instanceColor.setXYZ(i, col[0], col[1], col[2]); }
 function shine(o, vel, brake, sir) {                         // its lamps
@@ -141,8 +142,8 @@ function shine(o, vel, brake, sir) {                         // its lamps
 function wrecks(dt, c) {
   const g = S.F.b.g || 9.8, up = new V(), n = ST.down.length; ST.down = ST.down.filter(d => d.F === S.F.b && (d.t += dt) < 150); if (n !== ST.down.length) ST.hk = 1;
   for (const d of [...ST.down]) { up.copy(d.p).normalize();
-    if (!d.rest) { const s = tumble(d, dt, up, g, c); if (s && (d.hit -= 1) < 0) { d.hit = 2; const v = EA.vol(d.p); snd.play('clang', Math.min(.6, s * .03) * v, .7 + R() * .4); if (v > .1) { DB.burst(d.p, d.v, { n: 4, size: .25, speed: 5, mix: [0, 1, 3], glow: 0 }); M.gun.S.spark(d.p, up.clone().multiplyScalar(5), 4, 5); } if (d.v.lengthSq() > 30) for (const o of [...ST.live]) if (o.car && o.p.distanceToSquared(d.p) < 1.1e-5) { o.by ||= d.by; hurt(o, s * .6, d.by); if (!o.boomed) shove(o, d.v.clone().multiplyScalar(.35 * d.m / SPEC[o.k].m).clampLength(0, 12)); } } }
-    if (d.fuse) { reek(d.p, 3, dt); if ((d.fuse -= dt) <= 0) light(d); } else if (d.burn && d.t < 60) { reek(t4.copy(d.p).addScaledVector(up, .0004).clone(), d.t < 24 ? 3 : R() < .4 ? 2 : -1, dt * (d.t < 24 ? 1.3 : 1), 1.25); if (d.t < 24 && R() < dt * 2) EA.hear('crackle', d.p, .2, 14); }
+    if (!d.rest) { const s = tumble(d, dt, up, g, c); if (s && (d.hit -= 1) < 0) { d.hit = 2; const v = EA.vol(d.p); EA.at(s > 9 ? 'crash_soft' : 'metal_fall', d.p, Math.min(.9, s * .05), 40); if (v > .1) { DB.burst(d.p, d.v, { n: 4, size: .25, speed: 5, mix: [0, 1, 3], glow: 0 }); M.gun.S.spark(d.p, up.clone().multiplyScalar(5), 4, 5); } if (d.v.lengthSq() > 30) for (const o of [...ST.live]) if (o.car && o.p.distanceToSquared(d.p) < 1.1e-5) { o.by ||= d.by; hurt(o, s * .6, d.by); if (!o.boomed) shove(o, d.v.clone().multiplyScalar(.35 * d.m / SPEC[o.k].m).clampLength(0, 12)); } } }
+    if (d.fuse) { reek(d.p, 3, dt); if ((d.fuse -= dt) <= 0) light(d); } else if (d.burn && d.t < 60) { reek(t4.copy(d.p).addScaledVector(up, .0004).clone(), d.t < 24 ? 3 : R() < .4 ? 2 : -1, dt * (d.t < 24 ? 1.3 : 1), 1.25); if (d.t < 24) EA.hum('f' + (d.fid ||= ++fires), 'fire', d.p, .5 * Math.min(1, (24 - d.t) / 5), 1, 13); }
     draw(kinds[d.k].mn, t4.copy(d.p).addScaledVector(t1.copy(Y).applyQuaternion(d.q), -SPEC[d.k].h * .5 / 1000), d.q, d.col, d.t > 146 ? (150 - d.t) / 4 : 1); }
 }
 function runs() {                                            // cars with real wheels
@@ -172,8 +173,16 @@ export function update(dt) {
   if (M.near.hits !== seenHits || ST.hk) hook();
   grp.quaternion.copy(S.F.b.q); M.gun.toCam(A, grp.position); grp.updateMatrix(); inv.copy(grp.matrix).invert(); for (const k in cnt) cnt[k] = 0;
   ST.night = 1 - THREE.MathUtils.smoothstep(t1.copy(foc).normalize().applyQuaternion(S.F.b.q).dot(world.sunDir), -.1, .05); const night = ST.night; heads.material.color.setRGB(.35 + night * 7, .34 + night * 5, .32 + night * 2.9);
-  traffic(dt, foc); parked(dt); wrecks(dt, c); runs(); for (const K of kinds) for (const m of [K.mn, K.mf, K.body]) flush(m); flush(wheel); for (const k in glow) flush(glow[k]);
+  around(dt, foc); traffic(dt, foc); parked(dt); wrecks(dt, c); runs(); for (const K of kinds) for (const m of [K.mn, K.mf, K.body]) flush(m); flush(wheel); for (const k in glow) flush(glow[k]);
 }
+// what the city sounds like: its hum, the two cars that pass closest, the alarm of a car somebody hit
+function around(dt, foc) {
+  const h = Math.max(0, S.navAlt) / .35, k = clamp(1 - h, 0, 1) * Math.min(1, ST.live.length / 250); EA.hum('city', 'city', null, .5 * k * (1 - ST.night), 1, 40, 'amb'); EA.hum('cityn', 'city_night', null, .5 * k * ST.night, 1, 40, 'amb'); if (h > 1) return;
+  let a = null, b = null; for (const m of ST.moving) { const d = m.o.p.distanceToSquared(foc); if (d > .0036) continue; m.sd2 = d; if (!a || d < a.sd2) { b = a; a = m; } else if (!b || d < b.sd2) b = m; } for (const m of [a, b]) if (m) { const v = m.vel.length(), K = SPEC[m.o.k]; EA.hum('t' + m.o.id, K.n === 'bike' ? 'eng_bike' : K.m > 2.5 ? 'eng_heavy' : v < 2 ? 'eng_idle' : 'eng_run', m.o.p, v < 2 ? .12 : .1 + Math.min(.25, v * .016), v < 2 ? 1 : .55 + v * .025, 12); }
+  for (const c of ST.run) if (c !== S.car && !c.fly && c.v.lengthSq() > 9 && c.p.distanceToSquared(foc) < .0049) EA.hum('r' + (c.nid ||= ++fires), SPEC[c.k].m > 2.5 ? 'eng_heavy' : 'eng_sport', c.p, .4, .5 + c.v.length() * .02, 22);
+  for (const [o, t] of alarms) if (S.time > t || o.boomed || !ST.live.includes(o)) alarms.delete(o); else EA.hum('al' + o.id, 'alarm', o.p, .55, 1, 32);
+}
+const alarms = new Map();
 const flush = m => { m.count = cnt[m.uuid] || 0; m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; };
 export const anchor = () => A, group = () => grp, inverse = () => inv;
 export const seen = () => ({ cars: ST.live.filter(o => o.car).length, moving: ST.moving.length, trees: trees?.count || 0, lamps: lamps?.count || 0, flying: ST.down.length, gone: ST.gone.size, run: ST.run.length, burning: [...ST.busy].filter(o => o.fuse).length });          // for the play tests

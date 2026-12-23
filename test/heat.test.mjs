@@ -1,4 +1,4 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import { fresh, crime, step, starsOf, cooling, NEED, CRIME, FORCE, HIDE, LOSE } from '../src/heat.js';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { fresh, crime, step, starsOf, cooling, NEED, CRIME, FORCE, HIDE, LOSE, CALL } from '../src/heat.js';
 const run = (w, s, seen, out) => { for (let t = 0; t < s; t += .1) step(w, .1, seen, out); return w; };
 test('nothing done, nobody comes', () => { const w = run(fresh(), 30, false); assert.equal(w.stars, 0); });
 test('taking a car from its driver is one star', () => assert.equal(crime(fresh(), 'hijack').stars, 1));
@@ -7,8 +7,9 @@ test('it gets worse with what you do', () => { const w = fresh(), s = []; for (c
 test('a building that comes down brings two stars at once', () => assert.equal(crime(fresh(), 'fall').stars, 2));
 test('never more than five', () => { const w = fresh(); for (let i = 0; i < 60; i++) crime(w, 'fall'); assert.equal(w.stars, 5); assert.equal(starsOf(1e9), 5); });
 test('seen: the stars stay', () => { const w = crime(fresh(), 'fall'); assert.equal(run(w, 120, true).stars, 2); assert.equal(cooling(w), false); });
-test('out of sight they go one by one', () => { const w = crime(fresh(), 'fall'); run(w, HIDE + .5, false); assert.equal(w.stars, 2); assert.ok(cooling(w)); run(w, LOSE[2] + .5, false); assert.equal(w.stars, 1); run(w, LOSE[1] + .5, false); assert.equal(w.stars, 0); assert.equal(w.heat, 0); });
+test('out of sight they go one by one', () => { const w = crime(fresh(), 'fall'); step(w, .1, true); run(w, HIDE + .5, false); assert.equal(w.stars, 2); assert.ok(cooling(w)); run(w, LOSE[2] + .5, false); assert.equal(w.stars, 1); run(w, LOSE[1] + .5, false); assert.equal(w.stars, 0); assert.equal(w.heat, 0); });
 test('seen again while they cool: from the start', () => { const w = crime(fresh(), 'hijack'); run(w, HIDE + 5, false); step(w, .1, true); assert.equal(w.cool, 0); run(w, HIDE + 5, false); assert.equal(w.stars, 1); });
-test('a new crime while hiding stops the cooling', () => { const w = crime(fresh(), 'fall'); run(w, HIDE + 6, false); crime(w, 'shot'); assert.equal(cooling(w), false); });
+test('a new crime while hiding stops the cooling', () => { const w = crime(fresh(), 'fall'); step(w, .1, true); run(w, HIDE + 6, false); assert.ok(cooling(w)); crime(w, 'shot'); assert.equal(cooling(w), false); });
 test('out of the air five stars are gone in seconds', () => { const w = fresh(); for (let i = 0; i < 9; i++) crime(w, 'fall'); assert.equal(run(w, 6, false, true).stars, 0); });
 test('tables fit', () => { assert.equal(NEED.length, 6); assert.equal(FORCE.length, 6); for (const k in CRIME) assert.ok(CRIME[k][0] > 0 && CRIME[k][1] >= 1 && CRIME[k][1] <= 5); assert.ok(FORCE[3][1] && !FORCE[3][2] && FORCE[4][2] && !FORCE[4][3] && FORCE[5][3]); });
+test('a new call: they get time to come before hiding counts', () => { const w = crime(fresh(), 'hijack'); run(w, CALL + HIDE - .5, false); assert.equal(cooling(w), false); run(w, 1, false); assert.ok(cooling(w)); run(w, LOSE[1] + .5, false); assert.equal(w.stars, 0); });
