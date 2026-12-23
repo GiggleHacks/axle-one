@@ -128,7 +128,7 @@ export const fresh = () => D.asked.clear();                  // joined again: as
 export function init(h, w) { hud = h; world = w; TEX = low ? 128 : 256; grp = new THREE.Group(); grp.visible = false; mat = shader(); w.scene.add(grp); w.hide.push(grp); RU.init(h, w); }
 let seen = 0, turn = 0, wasUnder = 0;
 export function update(dt) {
-  if (!grp) return; const b = S.F.b, rot = S.F.rot && M.isPl(b), out = S.mode === 'WALK' || S.mode === 'EVA', me = out ? S.man.pos : S.pos; if (rot && mp.on && S.navAlt < 60 && !D.asked.has(b.key)) { D.asked.set(b.key, 1); tx({ t: 'digs' }); } const W = rot ? D.worlds.get(b.key) ? open(b) : null : null;
+  if (!grp) return; const b = S.F.b, rot = S.F.rot && M.isPl(b), out = S.mode === 'WALK' || S.mode === 'EVA', me = out ? S.man.pos : S.pos; if (rot && mp.on && S.navAlt < 60 && !D.asked.has(b.key)) { D.asked.set(b.key, 1); tx({ t: 'digs', b: b.key }); } const W = rot ? D.worlds.get(b.key) ? open(b) : null : null;
   if (D.W !== W) { if (D.W?.F) for (const c of D.W.F.list) shut(c); if (D.W) D.W.jobs.length = 0; D.W = W; } RU.update(dt, W); const eye = M.camF, u = under(me) + (out ? -1.6 : 0); S.under = rot && u > 0 && !S.sea ? u : 0; grp.visible = !!W?.F?.list.length; let sun = 1, sky = 1;
   if (grp.visible) {
     const F = W.F, P = W.P; if (P.ready) for (let i = 0; i < F.list.length; i++) { const c = F.list[i], d = Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z) - c.R; if (d < .3 + c.r * 45) { if (!c.V && !c.job) build(W, c); } else if (d > .5 + c.r * 60 && c.mesh) shut(c); }
