@@ -2,7 +2,7 @@
 import { S, mpx, cam } from './main.js'; import * as M from './main.js'; import { call } from './calls.js';
 import * as THREE from 'three';
 const V = THREE.Vector3, t1 = new V(), t2 = new V(), fw = new V(), rt = new V(), up = new V(), N = 160;
-let box, cv, cx, line, ban, known = new Map(), banT = 0, tickAt = 0, quietAt = 0;
+let box, cv, cx, line, ban, known = new Map(), banT = 0, tickAt = 0, drawAt = 0, quietAt = 0;
 export function init() {
   const css = document.createElement('style'); css.textContent = `#radar{position:fixed;right:14px;bottom:96px;width:142px;z-index:3;pointer-events:none;display:none;text-align:center;font:700 10px "JetBrains Mono",monospace;letter-spacing:.14em;color:#6fd8a0;text-shadow:0 1px 3px #000}
 #radar canvas{width:142px;height:142px;display:block}#radar.hot{color:#ff6a5a}
@@ -33,11 +33,11 @@ export function update(dt) {
   for (const [k, t] of known) if (S.time - t > 12) known.delete(k);
   if (closest < 24 && out && S.time > tickAt) { const k = closest / 24; tickAt = S.time + .18 + k * 1.3; call(closest < 6 ? 'heart' : 'tick', closest < 6 ? .8 : .5 - k * .3); }
   const show = playing && (seen.length > 0 || (near && (out || S.mode === 'LANDED'))); box.style.display = show ? 'block' : 'none'; if (!show) return;
-  box.classList.toggle('hot', closest < 24);
+  box.classList.toggle('hot', closest < 24); const T = performance.now(); if (T < drawAt) return; drawAt = T + 30;          // thirty pictures a second are plenty, and the label is only touched when it changes: the browser lays the page out again each time
   const c = N, r = N - 6; cx.clearRect(0, 0, N * 2, N * 2); cx.fillStyle = 'rgba(3,18,12,.66)'; cx.beginPath(); cx.arc(c, c, r, 0, 7); cx.fill(); cx.strokeStyle = 'rgba(90,220,150,.5)'; cx.lineWidth = 2;
   for (const k of [1, .66, .33]) { cx.beginPath(); cx.arc(c, c, r * k, 0, 7); cx.stroke(); } cx.beginPath(); cx.moveTo(c, c - r); cx.lineTo(c, c + r); cx.moveTo(c - r, c); cx.lineTo(c + r, c); cx.strokeStyle = 'rgba(90,220,150,.22)'; cx.stroke();
   const a = S.time * 2.4, g = cx.createConicGradient(a - 1.571, c, c); g.addColorStop(0, 'rgba(90,255,170,0)'); g.addColorStop(.82, 'rgba(90,255,170,0)'); g.addColorStop(1, 'rgba(90,255,170,.4)'); cx.fillStyle = g; cx.beginPath(); cx.arc(c, c, r, 0, 7); cx.fill();
   for (const [x, y, d, kind] of seen) { const k = Math.min(1, Math.sqrt(d / range)) * r / Math.max(d, .001), X = c + x * k, Y = c - y * k; cx.fillStyle = kind === 0 ? '#8fe8b0' : kind === 2 ? '#ffffff' : '#ff4a3a'; cx.shadowColor = cx.fillStyle; cx.shadowBlur = 10; cx.beginPath(); cx.arc(X, Y, kind === 0 ? 4 : 6.5, 0, 7); cx.fill(); cx.shadowBlur = 0; }
   cx.fillStyle = '#eaf5fc'; cx.beginPath(); cx.moveTo(c, c - 11); cx.lineTo(c + 7, c + 8); cx.lineTo(c - 7, c + 8); cx.closePath(); cx.fill();
-  const t = seen.filter(s => s[3] > 0).length; line.textContent = closest < 1e9 ? `${Math.round(closest)} m` : t ? `${t} CONTACT${t > 1 ? 'S' : ''}` : 'RADAR';
+  const t = seen.filter(s => s[3] > 0).length; const says = closest < 1e9 ? `${Math.round(closest)} m` : t ? `${t} CONTACT${t > 1 ? 'S' : ''}` : 'RADAR'; if (line.textContent !== says) line.textContent = says;
 }

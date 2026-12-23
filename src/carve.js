@@ -22,6 +22,11 @@ export class Carve {
   }
   // how deep in the hole a point is, km. Below zero: in the rock around it. x, y, z from the centre
   sd(x, y, z) { const l = Math.sqrt(x * x + y * y + z * z); if (l < 1e-12) return this.r * .7; const M = this.M, o = this.tri(x, y, z), k = M[o] * x + M[o + 1] * y + M[o + 2] * z; return l * (1 / k - 1); }
+  // the same as one byte, 128 on the wall and span steps to the metre. Only close to the wall does it matter where exactly the wall is: most of a big hole is plainly in or plainly out
+  byte(x, y, z, span) {
+    if (!this.r0) { const M = this.M; let m = 0; for (let o = 0; o < M.length; o += 3) { const q = M[o] * M[o] + M[o + 1] * M[o + 1] + M[o + 2] * M[o + 2]; if (q > m) m = q; } this.r0 = 1 / Math.sqrt(m); }          // no wall is nearer to the middle than this
+    const q = x * x + y * y + z * z, w = 128 / span / 1000, i = this.r0 - w, o = this.R + w; if (i > 0 && q < i * i) return 255; if (q > o * o) return 1; return Math.max(1, Math.min(255, Math.round(128 + this.sd(x, y, z) * 1000 * span)));
+  }
   has(px, py, pz) { const x = px - this.x, y = py - this.y, z = pz - this.z, q = x * x + y * y + z * z, r = this.r; if (q > this.R * this.R) return false; if (q < r * r * .5) return true; const M = this.M, o = this.tri(x, y, z); return M[o] * x + M[o + 1] * y + M[o + 2] * z < 1; }
   // from a point inside, the way to the wall along a unit vector. Leaves the triangle it hits in this.hit
   exit(px, py, pz, ex, ey, ez) {

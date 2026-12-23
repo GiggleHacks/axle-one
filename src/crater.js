@@ -8,7 +8,11 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), sm = (x, a, b) => { cons
 export const isCrash = vn => vn > CRASH;
 // how a meeting with the ground or a wall ends. vn: speed into it, vt: speed along it, m/s
 export const verdict = (vn, vt = 0) => vn > CRASH || (vn > 18 && Math.hypot(vn, vt) > FAST) ? 'crash' : vn > BUST || (vt > ROLL && vn > -1) ? 'bust' : vn > SOFT ? 'bounce' : 'land';
-export const wallVerdict = (vn, sp) => vn > 60 && sp > 190 ? 'crash' : vn > 38 ? 'bust' : 'knock';
+export const RAM = 50, RAMBUST = 80, RAMCRASH = 190, ROW = 3;          // m/s into a building: it blows apart, it takes the wheels off as well, it is the end of the ship. ROW: how many weak rams in a row the wheels do not survive
+export const wallVerdict = (vn, sp) => vn > 60 && sp > RAMCRASH ? 'crash' : isRam(vn) ? 'bust' : 'knock';          // walls that never give way, like those of the hand made places
+export const isRam = speed => speed >= RAM;
+export const ramEnds = (speed, nth = 1) => speed > RAMCRASH ? 'crash' : speed > RAMBUST || (isRam(speed) && nth >= ROW) ? 'bust' : 'through';
+export const ramSize = speed => clamp(8 + (speed - RAM) * .02, 8, 14);          // the hole it punches, metres. 14 is as much as the server believes of an ordinary hole
 export const sizeOf = vn => clamp(28 + (vn - CRASH) * .13, 28, 150);          // crater radius in metres
 // The ball that cuts it (a hole in dig.js is a bumpy ball). It is wide and mostly up in the air, so only a shallow dish comes out of the ground.
 // R: crater radius on the ground, metres. u: unit vector up from where the ship hit. n: which shape, below 100000.

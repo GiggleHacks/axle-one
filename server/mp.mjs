@@ -59,8 +59,8 @@ srv.on('upgrade', (q, sock, head) => {
   sock.on('error', () => { }); if (!ORIGINS.includes('*') && !ORIGINS.includes(q.headers.origin)) return no('403 Forbidden'); let n = 0; for (const p of P.values()) if (p.ip === ip) n++; if (P.size >= MAX || n >= PER_IP) return no('503 Service Unavailable');
   wss.handleUpgrade(q, sock, head, ws => join(ws, ip));
 });
-// ---------------------------------------------------------------- holes and broken buildings: kept for 30 days, so whoever comes later finds the same ones. [x, y, z km, size m, seed, 1 ground 2 buildings 3 both]
-const H = new Map(), HOLES = 600, KEEP = 30 * 864e5, isDig = d => Array.isArray(d) && d.length === 6 && d.every(num) && d[3] > .3 && d[3] <= 120e3 && Number.isInteger(d[4]) && d[4] > 0 && d[4] < 1e6 && (d[5] === 1 || d[5] === 2 || d[5] === 3);
+// ---------------------------------------------------------------- holes and broken buildings: kept for 30 days, so whoever comes later finds the same ones. [x, y, z km, size m, seed, 1 ground 2 buildings 3 both 6 a rammed building]
+const H = new Map(), HOLES = 600, KEEP = 30 * 864e5, isDig = d => Array.isArray(d) && d.length === 6 && d.every(num) && d[3] > .3 && d[3] <= 120e3 && Number.isInteger(d[4]) && d[4] > 0 && d[4] < 1e6 && (d[5] === 1 || d[5] === 2 || d[5] === 3 || d[5] === 6);
 // the oldest small hole goes first: a crash crater (seed 5e5 up) stays about four times as long as a hole from a gun
 const trim = (L, now) => { while (L.length && now - L[0][0] > KEEP) L.shift(); while (L.length > HOLES) { const c = L.filter(e => e[1][4] >= 5e5).length, i = c > HOLES * .8 ? L.findIndex(e => e[1][4] >= 5e5) : L.findIndex(e => e[1][4] < 5e5); L.splice(Math.max(0, i), 1); } };
 const FILE = process.env.STORE || process.env.STATE_DIRECTORY ? path.join(process.env.STORE || process.env.STATE_DIRECTORY, 'holes.json') : null; let dirty = false, busy = false;
