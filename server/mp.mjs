@@ -83,7 +83,7 @@ function join(ws, ip) {
     const now = Date.now(); if (now - p.nt > 1000) { p.nt = now; p.n = 0; } if (++p.n > RATE) { if (p.n > RATE * 6) ws.terminate(); return; } let m; try { m = JSON.parse(d); } catch { return; } if (!m || typeof m !== 'object') return;
     if (m.t === 'hi') {
       let name = clean(m.name); if (!name) name = 'Pilot ' + p.id; const taken = n => flying().some(o => o !== p && o.name.toLowerCase() === n.toLowerCase()); if (taken(name)) { let i = 2; const b = name.slice(0, 13); while (taken(`${b} ${i}`)) i++; name = `${b} ${i}`; }
-      if (p.on) { if (name !== p.name) { p.name = name; all({ t: 'name', id: p.id, name }); } return; }
+      if (p.on) return;                                       /* the name is picked on the start screen and stays for the whole visit */
       const used = new Set(flying().map(o => o.c)); p.name = name; p.c = COLORS.find(c => !used.has(c)) || COLORS[p.id % COLORS.length]; p.on = true; p.last = now; send(p, { t: 'you', ...info(p), list: flying().filter(o => o !== p).map(info), king, best }); send(p, hotMsg()); for (const o of flying()) if (o !== p && o.s) send(p, { t: 'ss', s: { [o.id]: o.s } }); all({ t: 'join', ...info(p) }, p); count(); return;
     }
     if (p.on && Object.hasOwn(DO, m.t)) DO[m.t](p, m, now);

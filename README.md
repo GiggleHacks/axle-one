@@ -1,4 +1,4 @@
-# AXLE ONE v1.8.0
+# AXLE ONE v1.9.0
 
 A space exploration game in the browser, written from scratch. You fly the polished steel ship from `generated_video.mp4` through the real solar system, with real positions for the current time, and on to the stars and the galaxy.
 
@@ -62,7 +62,9 @@ Harmless animals graze wherever you land. In the dark, things with red eyes cree
 
 `J` jumps out at any moment. In flight over a world you fall all the way down and the ship comes to you.
 
-What you build can be shot to pieces. Crash into open sea on Earth, or hold `C` while floating, and you are under water: a sea bed made from noise around the place you went in, with fish to shoot. `F` by the ship goes back up. Flying into the Sun burns the ship up unless `F` lands it in time.
+When you are killed, your ship blows up where it is and a new one puts you in space beside another world. Your name is picked on the start screen and stays for the visit. `Z` and the FIGHT button ask for a second press before moving you. `Tab` opens the player list, and picking a player flies you up to them. On foot the flashlight comes on by itself when the sun is low; switching it by hand lasts until the light changes.
+
+What you build can be shot to pieces. Set the ship down on open sea on Earth, or hold `C` while floating, and you are under water: a sea bed made from noise around the place you went in, with fish to shoot. `F` by the ship goes back up. Flying into the Sun burns the ship up unless `F` lands it in time.
 
 ## Tests
 
@@ -81,6 +83,7 @@ node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 OR
 | `src/main.js` | flight, autopilot, landing, driving, walking, spacewalks, camera |
 | `src/ocean.js`, `reef.js` | under water: sea bed, light, swimming, animals; the shapes of plants, fish and ruins |
 | `src/burn.js`, `warp.js` | burning up in the Sun; star streaks at speed |
+| `src/blood.js` | Brutal Doom's blood: sprays, drops, guts (pictures built by `tools/build_blood.py`) |
 | `src/gore.js`, `build.js`, `keys.js` | how animals die and things break apart; walls and other buildings; the key list on screen |
 | `src/ephem.js`, `sats.js` | where every planet, moon, spacecraft and satellite is right now |
 | `src/planet.js`, `glsl.js` | planets, atmospheres, streamed imagery and terrain |
@@ -132,4 +135,4 @@ Planets are calculated and never go stale. Satellite orbits drift after a week o
 
 NASA JPL Horizons, astronomy-engine, CelesTrak, Solar System Scope textures (CC BY 4.0), NASA/JPL/USGS maps, Sentinel-2 cloudless by EOX (contains modified Copernicus Sentinel data), AWS Terrain Tiles, MOLA, LOLA, HYG star database, Natural Earth, OpenStreetMap buildings by OpenFreeMap, national aerial photos (listed in the game's help), ElevenLabs for sound.
 
-Guns, their animations and sounds come from Brutal Doom v21 by Sergeant Mark IV and contributors. The Ripper comes from Brutal Duke Nukem 3D. Movement follows the published Quake source by id Software. Doom and Quake belong to id Software, Duke Nukem to Gearbox. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.
+Guns, their animations and sounds, and the blood, come from Brutal Doom v21 by Sergeant Mark IV and contributors. The Ripper comes from Brutal Duke Nukem 3D. Movement follows the published Quake source by id Software. Doom and Quake belong to id Software, Duke Nukem to Gearbox. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.

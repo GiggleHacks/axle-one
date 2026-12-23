@@ -1,10 +1,11 @@
 // horde.js v2.0 - a floating head. Seeing one is rare: every long while one drifts up, looks you over, and leaves again unless you start something. Uranus, where they live, sees them more often.
 import * as THREE from 'three';
+import { bleed, gibs as guts } from './blood.js';
 import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as A from './arena.js'; import { label } from './cmd.js'; import { bodies } from './ephem.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new QU(), m4 = new THREE.Matrix4(), col = new THREE.Color(), R = Math.random, rnd = a => (R() - .5) * 2 * a;
 export const ALIENS = true;                                                    // the head is a real person's face; the user confirmed on 2026-12-22 that they agreed. false leaves it out of dist/
 const QUIET = /[?&]noaliens/.test(location.search);                             // for the tests of guns and movement, which would otherwise be bitten
-const home = () => S.F.b?.key === 'uranus', lives = () => !QUIET && !/^(Star|$)/.test(S.F.b?.d?.kind || ''), HP = 14, SIZE = .68, GIBS = low ? 180 : 520, STAY = 80;
+const ICHOR = [.3, .75, .2], home = () => S.F.b?.key === 'uranus', lives = () => !QUIET && !/^(Star|$)/.test(S.F.b?.d?.kind || ''), HP = 14, SIZE = .68, GIBS = low ? 180 : 520, STAY = 80;
 const gap = first => home() ? (first ? 35 + R() * 45 : 120 + R() * 180) : first ? 300 + R() * 360 : 600 + R() * 600;     // seconds between visits
 export const SOUNDS = ((ALIENS ? 'h_boom h_splat h_hit h_bite ' : '') + 't_set t_spot t_idle t_fire bd_explode1 bd_explode2 bd_dryfire').split(' ');
 export const H = { heads: [], next: 0, kills: 0 };
@@ -73,7 +74,7 @@ function provoke(h) { if (h.angry) return; h.angry = 1; h.until = S.time + STAY;
 export function damage(o, n, by) {
   if (!o.head) { if (by === 'sentry') dsentry(o, n); return; } if (o.dead || !(n > 0)) return;
   o.hp -= n; o.flinch = .18; provoke(o);
-  const push = t1.copy(o.p).sub(by === 'you' ? S.man.pos : o.p).normalize(); o.kv.addScaledVector(push, Math.min(6, n * 1.6));
+  const push = t1.copy(o.p).sub(by === 'you' ? S.man.pos : o.p).normalize(); o.kv.addScaledVector(push, Math.min(6, n * 1.6)); bleed(o.p, ICHOR, push.clone(), .9);
   if (o.hp <= 0) burst(o, by);
   else if (by === 'you' && R() < .5) snd.play('h_hit', .45 * vol(o.p) + .05, 1 + rnd(.2));
 }
@@ -87,7 +88,7 @@ function burst(h, by) {
   S.shake = Math.max(S.shake, 1.5 / (1 + near / 8));
   const f = flashes[gi % flashes.length], r = rings[gi % rings.length]; f.t = r.t = 0; f.p.copy(h.p); r.p.copy(h.p); f.s = h.s * 3.8; r.s = h.s * 11;
   light.userData.p = h.p.clone(); light.intensity = 60;
-  M.gun.S.boom(h.p, u, h.s * 1.7);
+  M.gun.S.boom(h.p, u, h.s * 1.7); guts(h.p, ICHOR, null, Math.max(.9, h.s * 1.3));
   const skin = [0xd98a72, 0x2a1a14, 0x9a2338, 0x56f09a, 0xc13fd0];
   for (let k = 0, n = low ? 14 : 34; k < n; k++) { const g = gibs[gi = (gi + 1) % GIBS]; g.t = 2.2 + R() * 2; g.p.copy(h.p).add(t1.set(rnd(.4), rnd(.5), rnd(.4)).multiplyScalar(h.s / 1000)); g.v.set(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(4 + R() * 11).addScaledVector(u, 3 + R() * 6).addScaledVector(h.kv, .5); g.r.set(rnd(9), rnd(9), rnd(9)); g.a = 0; g.s = (k < 5 ? .26 : .08 + R() * .12) * h.s * 1.6; gib.setColorAt(gi, col.set(skin[k < 5 ? k % 2 : Math.floor(R() * skin.length)])); }
   gib.instanceColor.needsUpdate = true;

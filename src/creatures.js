@@ -1,7 +1,7 @@
 // creatures.js v1.0 - what lives out there. Harmless animals that graze, small things that creep up in the dark with red eyes, and now and then something in the sky.
 // They are local to each player: nobody else online sees yours.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import { call } from './calls.js'; import * as snd from './audio.js'; import * as GO from './gore.js';
+import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import { call } from './calls.js'; import * as snd from './audio.js'; import * as GO from './gore.js'; import { bleed } from './blood.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, R = Math.random, rnd = a => (R() - .5) * 2 * a, pick = L => L[Math.floor(R() * L.length)];
 const t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new THREE.Quaternion(), idq = new THREE.Quaternion();
 const QUIET = /[?&]noaliens/.test(location.search), PARADE = /[?&]creatures\b/.test(location.search);
@@ -82,7 +82,7 @@ const bits = (p, col, n, sp) => { const u = t1.copy(p).normalize().clone(); for 
 
 export const power = (w, n) => ({ 0: n, 2: 10 * n, 3: 4, 5: 4, 8: 7, 9: 1, 10: n, 12: 40 * n, 13: 5 * n, 14: 6, 23: .7, 99: 100 })[w] ?? n;
 export function damage(c, w, n = 1) {
-  if (c.dead) return; const d = power(w, n); if (!(d > 0)) return; c.hp -= d; c.hurtT = .22; const col = c.K.blood || c.K.col, big = w === 2 || w === 12 || w === 13 || w === 8 || w === 99, dir = flat(t3.copy(c.p).sub(ear()), t4.copy(c.p).normalize().clone()).clone(); bits(c.p, col, big ? 12 : 6, .0045);
+  if (c.dead) return; const d = power(w, n); if (!(d > 0)) return; c.hp -= d; c.hurtT = .22; const col = c.K.blood || c.K.col, big = w === 2 || w === 12 || w === 13 || w === 8 || w === 99, dir = flat(t3.copy(c.p).sub(ear()), t4.copy(c.p).normalize().clone()).clone(); if (c.ufo) bits(c.p, col, big ? 12 : 6, .0045); else { bits(c.p, col, big ? 5 : 2, .0045); if (!S.sea) bleed(c.p, col, dir, big ? 1.5 : 1); }
   if (!c.ufo) (c.kv ||= new V()).addScaledVector(dir, Math.min(7, 1 + d * .7) / (.4 + c.r));      // a hit shoves it
   if (c.hp > 0) { if (c.tame) { c.state = 'flee'; c.st = 6; if (S.time - (c.cryT || 0) > .35) { c.cryT = S.time; hear(c.K.say, c.p, 1, 30, 1.5); } } else if (c.kind === 'watcher' || c.kind === 'grey') vanish(c); else if (c.kind === 'stalker') { c.angry = 1; c.state = 'idle'; } else if (c.kind === 'burrower') c.state = 'dive'; return; }
   C.kills++;

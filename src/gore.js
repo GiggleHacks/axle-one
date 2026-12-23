@@ -1,15 +1,21 @@
 // gore.js v1.0 - how things die: they fall over kicking, swell up and pop, or fly through the air, and a big hit takes them apart into the pieces they were built from.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, toF, low } from './main.js'; import * as snd from './audio.js';
+import * as M from './main.js'; import { S, toF, low } from './main.js'; import * as snd from './audio.js'; import { BL, BLS } from './blooddata.js'; import { bleed, gibs } from './blood.js';
 const V = THREE.Vector3, R = Math.random, rnd = a => (R() - .5) * 2 * a, t1 = new V(), t2 = new V(), t3 = new V(), qa = new THREE.Quaternion(), idq = new THREE.Quaternion(), MAX = low ? 50 : 170;
 export const D = { dying: [], parts: [], pools: [], ways: {} }; let grp, tex, say = () => { };
 export const init = (g, f) => { grp = g; say = f; };
 const grav = () => Math.max(3.5, Math.min(14, S.F.b.g || 1)), upOf = p => t1.copy(p).normalize().clone(), dist = p => p.distanceTo(S.mode === 'WALK' || S.mode === 'EVA' ? S.man.pos : S.pos) * 1000;
 const spray = (p, col, n, sp, big = 1) => { const u = upOf(p); for (let i = 0; i < n; i++) M.emit(p, t2.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(sp * (.4 + R())).addScaledVector(u, sp * (.3 + R())), (.12 + R() * .4) * big, .5 + R() * .9, col.map(x => Math.min(1, x * (.7 + R() * .6)))); };
+// the splats are Brutal Doom's. Until the sheet has loaded, a drawn one stands in
+const DOTS = ['BSPLNEW', 'BSPLNEW2', 'BSPLNEW3', 'BSPLBIG1', 'BSPLBIG2'], tiles = {}; let sheet = null;
+function decal(big) {
+  if (!sheet) sheet = new THREE.TextureLoader().load('tex/blood.png?v=1.9.0', t => { t.colorSpace = THREE.SRGBColorSpace; }); if (!sheet.image) return null;
+  const k = big ? (R() < .7 ? 'BIGBLOODPOOL' : 'BLOODPOOL') : DOTS[(R() * DOTS.length) | 0]; if (!tiles[k]) { const [x, y, w, h] = BL[k], t = sheet.clone(); t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(w / BLS[0], h / BLS[1]); t.offset.set(x / BLS[0], 1 - (y + h) / BLS[1]); t.needsUpdate = true; t.userData = { a: [w / Math.max(w, h), h / Math.max(w, h)] }; tiles[k] = t; } return tiles[k];
+}
 function splat() { if (tex) return tex; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#fff'; const b = (a, r, s) => { x.beginPath(); x.arc(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, s, 0, 7); x.fill(); }; b(0, 0, 25); for (let i = 0; i < 34; i++) { const a = i * 2.4, r = 14 + (i * 37 % 100) / 100 * 42; b(a, r, 13 * (1 - r / 64) + 1.5); } return tex = new THREE.CanvasTexture(c); }
 export function pool(p, col, r) {                               // the stain it leaves
-  if (D.pools.length > (low ? 8 : 24)) kill(D.pools.shift()); const g = M.groundAt(p), q = p.clone().setLength(g + .00004), u = upOf(q), m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: splat(), color: new THREE.Color(...col).multiplyScalar(.45 * (.25 + .75 * (M.world.lit ?? 1))), transparent: true, opacity: .85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); m.renderOrder = 1;
-  const f = new V(rnd(1), rnd(1), rnd(1)); f.addScaledVector(u, -f.dot(u)).normalize(); const n = M.slope(q, f, .6); D.pools.push({ m, p: q, f, n, r, t: 0 }); grp.add(m);
+  if (D.pools.length > (low ? 18 : 60)) kill(D.pools.shift()); const g = M.groundAt(p), q = p.clone().setLength(g + .00004), u = upOf(q), map = decal(r > .5) || splat(), m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map, color: new THREE.Color(...col).multiplyScalar(.34 * (.25 + .75 * (M.world.lit ?? 1))), transparent: true, opacity: .95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); m.renderOrder = 1;
+  const f = new V(rnd(1), rnd(1), rnd(1)); f.addScaledVector(u, -f.dot(u)).normalize(); const n = M.slope(q, f, .6); D.pools.push({ m, p: q, f, n, r, t: 0, a: map.userData?.a || [1, 1] }); grp.add(m);
 }
 const kill = o => { o.m.removeFromParent(); if (o.own) o.m.material.dispose(); };
 // ---------------------------------------------------------------- apart. Every mesh of the animal becomes a thing of its own
@@ -21,14 +27,14 @@ export function apart(m0, mid, power, dir, col, max = 26, loud = 1) {
   }
 }
 export function burst(c, power = 1, dir) {
-  const col = c.K.blood || c.K.col, u = upOf(c.p); apart(c.m, c.p, power, dir, col);
+  const col = c.K.blood || c.K.col, u = upOf(c.p); apart(c.m, c.p, power, dir, col); if (!c.ufo) gibs(c.p, col, dir, Math.max(.6, Math.min(1.4, c.r + .3)));
   spray(c.p, col, low ? 16 : 46, .0065, 1.25); spray(c.p, col.map(x => x * .5), low ? 6 : 18, .003, 2.4); M.gun.S.puff(c.p, u); if (power > .8) M.gun.S.boom(c.p, u, .55 * Math.min(1.6, power) * Math.max(.6, c.r)); for (let i = 0; i < 3; i++) pool(c.p.clone().add(t2.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(i ? .0014 : 0)), col, (i ? .35 : .95) * (.5 + c.r));
   const d = dist(c.p), v = 1 / (1 + d / 22); snd.play('h_splat', Math.min(1, 1.1 * v), .55 + R() * .25); snd.play('h_splat', .6 * v, 1.3 + R() * .5); if (power > .8) snd.play(R() < .5 ? 'bd_explode1' : 'bd_explode2', .4 * v, 1.5); S.shake = Math.max(S.shake, Math.min(1.5, power * 1.3) / (1 + d / 10));
 }
 // ---------------------------------------------------------------- the last seconds. force: how much more than needed it was hit with
 export function die(c, force, dir) {
   const small = c.K.mid < .45, way = force > 1.6 || c.K.pop ? 'burst' : c.K.way || (R() < .4 ? 'topple' : R() < .55 ? 'fly' : 'swell'); D.ways[way] = (D.ways[way] || 0) + 1; if (way === 'burst') { burst(c, Math.min(1.8, .85 + force * .2), dir); c.m.removeFromParent(); return way; }
-  const u = upOf(c.p); say(c.K.say, c.p, 1.1, 34, way === 'swell' ? 1.7 : 1.35); spray(c.p, c.K.blood || c.K.col, low ? 8 : 20, .0045); snd.play('h_splat', .5 / (1 + dist(c.p) / 22), .9 + R() * .4);
+  const u = upOf(c.p); say(c.K.say, c.p, 1.1, 34, way === 'swell' ? 1.7 : 1.35); bleed(c.p, c.K.blood || c.K.col, dir, 1.6); spray(c.p, c.K.blood || c.K.col, low ? 8 : 20, .0045); snd.play('h_splat', .5 / (1 + dist(c.p) / 22), .9 + R() * .4);
   D.dying.push({ c, way, t: 0, side: R() < .5 ? 1 : -1, a: 0, spin: 0, lift: c.alt || 0, v: way === 'fly' ? (dir ? dir.clone().multiplyScalar(4 + R() * 3) : new V()).addScaledVector(u, 5.5 + R() * 3) : new V(), hit: 0, small }); return way;
 }
 function gone(o) { o.c.m.removeFromParent(); o.end = 1; }
@@ -53,6 +59,6 @@ export function update(dt) {
     if (!o.rest) { const u = upOf(o.p); o.v.addScaledVector(u, -g * dt).multiplyScalar(wet); o.p.addScaledVector(o.v, dt / 1000); o.m.quaternion.premultiply(qa.setFromAxisAngle(o.ax, o.w * dt)); const G = M.groundAt(o.p) + o.r * .0006; if (o.p.length() < G) { o.p.setLength(G); const vn = o.v.dot(u); if (vn > -1.2) o.rest = 1; else { o.v.addScaledVector(u, -vn * 1.38).multiplyScalar(.62); o.w *= .5; if (!o.hit) { o.hit = 1; if (o.col && R() < .3) pool(o.p, o.col, .16 + R() * .25); } } } if (o.col && (o.drip -= dt) < 0 && o.t < 1.4) { o.drip = .05; M.emit(o.p, t2.set(rnd(.001), rnd(.001), rnd(.001)), .16 + R() * .12, .55, o.col); } }
     M.gun.toCam(o.p, o.m.position); const k = Math.min(1, left / .7); o.m.scale.copy(o.s).multiplyScalar(k); return true;
   });
-  D.pools = D.pools.filter(o => { o.t += dt; if (o.t > 26) { kill(o); return false; } M.gun.toCam(o.p, o.m.position); M.lookQ(o.f, o.n, o.m.quaternion); o.m.quaternion.premultiply(S.F.rot ? S.F.b.q : idq); o.m.rotateX(-Math.PI / 2); o.m.scale.setScalar(o.r * Math.min(1, .35 + o.t * 2.6)); o.m.material.opacity = .85 * Math.min(1, (26 - o.t) / 4); return true; });
+  D.pools = D.pools.filter(o => { o.t += dt; if (o.t > 26) { kill(o); return false; } M.gun.toCam(o.p, o.m.position); M.lookQ(o.f, o.n, o.m.quaternion); o.m.quaternion.premultiply(S.F.rot ? S.F.b.q : idq); o.m.rotateX(-Math.PI / 2); { const s = o.r * 1.6 * Math.min(1, .35 + o.t * 2.6); o.m.scale.set(s * o.a[0], s * o.a[1], s); } o.m.material.opacity = .95 * Math.min(1, (26 - o.t) / 4); return true; });
 }
 export function clear() { for (const o of D.dying) o.c.m.removeFromParent(); for (const o of [...D.parts, ...D.pools]) o.m.removeFromParent(); D.dying = []; D.parts = []; D.pools = []; }

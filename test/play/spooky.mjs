@@ -1,6 +1,7 @@
 // spooky.mjs v1.0 - creatures, radar, building, jumping out and shooting from the wheel, with pictures in OUT
 import { rig, land, ok } from './rig.mjs'; const g = await rig(1, { query: '&creatures' }), p = g.pg, W = ms => p.waitForTimeout(ms), E = (f, a) => p.evaluate(f, a);
 await p.click('#go'); await W(800); ok('on foot', await land(p, ['moon', 20, 30]) === 'WALK'); await E(() => { AX.I.locked = true; AX.S.man.pitch = -.08; AX.S.god = 1; }); await W(2500);
+await E(() => { AX.CR.clear(); AX.CR.parade(); }); await W(600);   /* line them up afresh: the visitor leaves after 7 s of staring, and landing can take that long */
 const n = await E(() => AX.CR.C.list.map(c => c.kind)); ok('every kind turned up', n.length >= 13, n); await p.snap('s1_parade');
 await E(() => { AX.S.man.pitch = .25; }); await W(600); await p.snap('s2_parade_up');
 await E(() => { AX.CR.clear(); }); await W(500);

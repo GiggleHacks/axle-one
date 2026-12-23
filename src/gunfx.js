@@ -6,22 +6,22 @@ const seq = (s, f) => [...f].map(c => s + c), rnd = a => (R() - .5) * 2 * a;
 const F = { smk: seq('SMK3', 'BCDEFGHIJKKLLMM'), smo: seq('SMOK', 'ABCDEFGHIJKLMNOPQ'), exp: seq('EXPL', 'AABCDEFGHHH'), fir: seq('FIR5', 'ABCDEFGHIJKLMNOP'), spk: seq('SPKS', 'ABCDEFGHI'), shw: seq('SHWK', 'ACEGIKMOQ'), p7: seq('FX57', 'ABCDEFGHIJ'), p8: seq('FX58', 'ABCDEFGHIJ'), shell: seq('C4S2', 'ABCDEFGH'), brass: seq('C4S3', 'FGHABCDE'), bfg: seq('BFGB', 'ABCDEFG') };
 const dir = (o = t3) => o.set(R() - .5, R() - .5, R() - .5).normalize();
 export class Sprites {
-  constructor(scene, low) {
-    this.low = low; this.N = low ? 420 : 1000; this.L = []; this.now = []; const g = this.g = new THREE.InstancedBufferGeometry(), N = this.N; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
-    this.a = {}; for (const k of ['iP', 'iS', 'iU']) { const a = this.a[k] = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); } g.instanceCount = 0;
-    const map = new THREE.TextureLoader().load('tex/gunfx.png?v=1.5.0'); map.colorSpace = THREE.SRGBColorSpace; map.magFilter = THREE.NearestFilter; map.minFilter = THREE.LinearFilter; map.generateMipmaps = false; map.flipY = false;
+  constructor(scene, low, tex = 'tex/gunfx.png?v=1.5.0', tab = null, size = null) {   // tab, size: another picture sheet; o.c tints it
+    this.low = low; this.tab = tab || FX; this.size = size || FXS; this.N = low ? 420 : 1000; this.L = []; this.now = []; const g = this.g = new THREE.InstancedBufferGeometry(), N = this.N; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    this.a = {}; for (const k of ['iP', 'iS', 'iU', 'iC']) { const a = this.a[k] = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); } g.instanceCount = 0;
+    const map = new THREE.TextureLoader().load(tex); map.colorSpace = THREE.SRGBColorSpace; map.magFilter = THREE.NearestFilter; map.minFilter = THREE.LinearFilter; map.generateMipmaps = false; map.flipY = false;
     this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { map: { value: map }, l: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
-attribute vec4 iP, iS, iU; varying vec2 u; varying vec2 k; void main(){ vec2 c = position.xy*iS.xy, r = vec2(cos(iP.w),sin(iP.w)); u = iU.xy+iU.zw*vec2(position.x*.5+.5,.5-position.y*.5); k = iS.zw; vec4 m = modelViewMatrix*vec4(iP.xyz,1.); m.xy += vec2(c.x*r.x-c.y*r.y,c.x*r.y+c.y*r.x); gl_Position = projectionMatrix*m;
+attribute vec4 iP, iS, iU, iC; varying vec2 u; varying vec2 k; varying vec3 cc; void main(){ cc = iC.rgb; vec2 c = position.xy*iS.xy, r = vec2(cos(iP.w),sin(iP.w)); u = iU.xy+iU.zw*vec2(position.x*.5+.5,.5-position.y*.5); k = iS.zw; vec4 m = modelViewMatrix*vec4(iP.xyz,1.); m.xy += vec2(c.x*r.x-c.y*r.y,c.x*r.y+c.y*r.x); gl_Position = projectionMatrix*m;
 #include <logdepthbuf_vertex>
 #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
 vFragDepth = 1.+gl_Position.w-min(gl_Position.w*.5,2.5*max(abs(iS.x),abs(iS.y)));
 #endif
 }`, fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
-uniform sampler2D map; uniform float l; varying vec2 u; varying vec2 k; void main(){
+uniform sampler2D map; uniform float l; varying vec2 u; varying vec2 k; varying vec3 cc; void main(){
 #include <logdepthbuf_fragment>
-vec4 t = texture2D(map,u); float a = t.a*k.x; if(a<.004) discard; gl_FragColor = k.y>1.5 ? vec4(t.rgb*a*1.5,0.) : k.y>.5 ? vec4(t.rgb*a*1.5,a) : vec4(t.rgb*a*l,a); }` })); this.m.frustumCulled = false; this.m.renderOrder = 11; scene.add(this.m);
+vec4 t = texture2D(map,u); t.rgb *= cc; float a = t.a*k.x; if(a<.004) discard; gl_FragColor = k.y>1.5 ? vec4(t.rgb*a*1.5,0.) : k.y>.5 ? vec4(t.rgb*a*1.5,a) : vec4(t.rgb*a*l,a); }` })); this.m.frustumCulled = false; this.m.renderOrder = 11; scene.add(this.m);
   }
   // f frames, t tics a frame, p place (km, body axes), v speed (m/s, body axes), s Doom scale, a alpha, k alpha lost per tic, m 0 lit by the world / 1 glowing / 2 added light, w wait in tics, g gravity, life in tics
   add(o) { const f = o.f; if (this.L.length > this.N * .92) this.L.shift(); this.L.push({ t: 1, s: 1, a: 1, k: 0, m: 0, w: 0, g: 0, r: 0, sx: 1, age: 0, ...o, p: o.p.clone(), v: o.v ? o.v.clone() : null, end: o.life || f.length * (o.t || 1) }); }
@@ -49,12 +49,12 @@ vec4 t = texture2D(map,u); float a = t.a*k.x; if(a<.004) discard; gl_FragColor =
   spark(p, v, n, sp) { for (let i = 0; i < n; i++) this.add({ f: ['SPKOB'], life: 26, p, v: t3.copy(v).add(t2.set(rnd(sp), rnd(sp), rnd(sp))), s: .1, a: .9, k: .036, m: 2, g: .6, w: 1 }); }
   // toCam(p km) -> metres from the camera in world axes
   update(dt, cx) {
-    const { P, S: Z, UV } = { P: this.a.iP.array, S: this.a.iS.array, UV: this.a.iU.array }, k = dt / TIC; let n = 0; if (this.F !== cx.F) { this.F = cx.F; this.L.length = 0; } this.m.material.uniforms.l.value = cx.light;
-    const put = (f, x, y, z, s, a, m, r, sx, sy) => { const u = FX[f]; if (!u || n >= this.N || a <= 0) return; const i = n++ * 4, w = u[2] * u[4] * s * U / 2, h = u[3] * u[4] * s * U / 2; P[i] = x; P[i + 1] = y; P[i + 2] = z; P[i + 3] = r; Z[i] = w * sx; Z[i + 1] = h * sy; Z[i + 2] = a; Z[i + 3] = m; UV[i] = u[0] / FXS[0]; UV[i + 1] = u[1] / FXS[1]; UV[i + 2] = u[2] / FXS[0]; UV[i + 3] = u[3] / FXS[1]; };
+    const P = this.a.iP.array, Z = this.a.iS.array, UV = this.a.iU.array, C = this.a.iC.array, T = this.tab, W = this.size, k = dt / TIC; let n = 0; if (this.F !== cx.F) { this.F = cx.F; this.L.length = 0; } this.m.material.uniforms.l.value = cx.light;
+    const put = (f, x, y, z, s, a, m, r, sx, sy, c) => { const u = T[f]; if (!u || n >= this.N || a <= 0) return; const i = n++ * 4, w = u[2] * u[4] * s * U / 2, h = u[3] * u[4] * s * U / 2; P[i] = x; P[i + 1] = y; P[i + 2] = z; P[i + 3] = r; Z[i] = w * sx; Z[i + 1] = h * sy; Z[i + 2] = a; Z[i + 3] = m; UV[i] = u[0] / W[0]; UV[i + 1] = u[1] / W[1]; UV[i + 2] = u[2] / W[0]; UV[i + 3] = u[3] / W[1]; C[i] = c ? c[0] : 1; C[i + 1] = c ? c[1] : 1; C[i + 2] = c ? c[2] : 1; };
     this.L = this.L.filter(o => {
       if (o.w > 0) { o.w -= k; return true; } o.age += k; if (o.age >= o.end) return false; o.a -= o.k * k; if (o.a <= 0) return false; let f = o.f[Math.floor(o.age / o.t) % o.f.length];
-      if (o.v && !o.rest) { o.p.addScaledVector(o.v, dt / 1000); if (o.g) { const up = t1.copy(o.p).normalize(), v = o.v; v.addScaledVector(up, -Math.min(25, cx.g) * o.g * dt); if (o.solid && v.dot(up) < 0) { const r = cx.ground(o.p); if (o.p.length() < r + .00004) { o.p.setLength(r + .00004); const vn = v.dot(up); if (o.hit || vn > -.7) o.rest = 1; else { v.addScaledVector(up, -vn * 1.35).multiplyScalar(.45); o.hit = 1; if (o.solid === 2) { const d = o.p.distanceTo(cx.ear) * 1000; snd.play(`bd_dscasin${1 + Math.floor(R() * 3)}`, .22 / (1 + d / 6)); } } } } } } else if (o.rest) f = o.f[0];
-      cx.toCam(o.p, t1); put(f, t1.x, t1.y, t1.z, o.s, o.a, o.m, o.r, o.sx, o.sy || 1); return true;
+      if (o.v && !o.rest) { o.p.addScaledVector(o.v, dt / 1000); if (o.g) { const up = t1.copy(o.p).normalize(), v = o.v; v.addScaledVector(up, -Math.min(25, cx.g) * o.g * dt); if (o.solid && v.dot(up) < 0) { const r = cx.ground(o.p); if (o.p.length() < r + .00004) { if (o.land) { o.land(o.p); return false; } o.p.setLength(r + .00004); const vn = v.dot(up); if (o.hit || vn > -.7) o.rest = 1; else { v.addScaledVector(up, -vn * 1.35).multiplyScalar(.45); o.hit = 1; if (o.solid === 2) { const d = o.p.distanceTo(cx.ear) * 1000; snd.play(`bd_dscasin${1 + Math.floor(R() * 3)}`, .22 / (1 + d / 6)); } } } } } } else if (o.rest) f = o.f[0];
+      cx.toCam(o.p, t1); put(f, t1.x, t1.y, t1.z, o.s, o.a, o.m, o.r, o.sx, o.sy || 1, o.c); return true;
     }); for (const a of this.now) put(...a); this.now.length = 0; this.g.instanceCount = n; this.m.visible = n > 0; if (n) for (const a in this.a) { this.a[a].clearUpdateRanges(); this.a[a].addUpdateRange(0, n * 4); this.a[a].needsUpdate = true; }
   }
 }

@@ -7,6 +7,6 @@ await p.click('#go'); await W(600); const a = await where(); await W(12000); con
 ok('connected to the server', b.online, b);
 ok('still flying over Earth 12 s after joining', b.body === 'earth' && b.mode === 'FLY' && Math.abs(b.alt - a.alt) < 50, [a, b]);
 await p.snap('join');
-await E(() => AX.action('fight')); await W(2500); const c = await where();
+await E(() => AX.action('fight')); await W(2500); const c0 = await where(); ok('one press only asks', c0.body === 'earth' && c0.alt > 500, c0); await E(() => AX.action('fight')); await W(2500); const c = await where();
 ok('the FIGHT button still takes you there when you ask', c.body !== 'earth' || c.alt < 50, c);
 await g.end();

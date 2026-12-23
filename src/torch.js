@@ -24,9 +24,10 @@ function show(t, p, d, lens, beam) {                         // lens: how much o
 const drop = t => { grp.remove(t.beam, t.glow); t.beam.material.dispose(); t.glow.material.dispose(); };
 function cone(i, p, d, k) { TORCH.uTorchP.value[i].set(p.x, p.y, p.z, k); TORCH.uTorchD.value[i].copy(d); }
 export function init(h, w) { hud = h; world = w; grp = new THREE.Group(); w.scene.add(grp); w.hide.push(grp); spot = new THREE.SpotLight(0xfff0d8, 0, 90, .42, .6, 1.3); w.scene.add(spot, spot.target); mine = make(); mine.beam.visible = mine.glow.visible = false; }
-export function toggle() { if (S.mode !== 'WALK') return; S.torch = !S.torchOn; snd.play('click', 1); }
+let was = null; export function toggle() { if (S.mode !== 'WALK') return; S.torch = !S.torchOn; snd.play('click', 1); }
 export function update() {
-  if (!grp) return; const walk = S.mode === 'WALK' && !S.dead; let dark = false; if (walk) { up.copy(S.man.pos).normalize(); if (S.F.rot) toW(up, up); dark = up.dot(world.sunDir) < .02; }
+  if (!grp) return; const walk = S.mode === 'WALK' && !S.dead; let dark = false; if (walk) { up.copy(S.man.pos).normalize(); if (S.F.rot) toW(up, up); dark = up.dot(world.sunDir) < .12; }
+  if (!walk) { S.torch = null; was = null; } else { if (was != null && was !== dark) S.torch = null; was = dark; }          // the switch is yours until you leave your feet or the light changes, then it looks after itself again
   S.torchOn = walk && (S.torch ?? dark); if (S.torchOn && dark && S.torch == null) hud.hint('torch', 'Flashlight on', touch ? 'It is dark here. LIGHT turns it off.' : `It is dark here. ${label('torch')} turns it off.`);
   if (S.torchOn) {
     const m = S.man, first = S.view === 1; fw.copy(m.h); if (S.F.rot) toW(fw, fw); fw.addScaledVector(up, -fw.dot(up)).normalize(); side.crossVectors(fw, up).normalize(); dir.copy(fw).multiplyScalar(Math.cos(m.pitch)).addScaledVector(up, Math.sin(m.pitch));
