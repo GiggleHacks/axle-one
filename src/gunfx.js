@@ -1,6 +1,6 @@
 // gunfx.js v1.1 - Brutal Doom's effect pictures in the world: rockets, plasma, the BFG, smoke, explosions, shell casings, bullet hits, plus the solid guns people hold.
 import * as THREE from 'three';
-import { FX, FXS, SIDE as S1 } from './gundata.js'; import { SIDE2 } from './gundata2.js'; import * as snd from './audio.js';
+import { FX, FXS, SIDE as S1 } from './gundata.js'; import { SIDE2 } from './gundata2.js'; import { SIDE3 } from './gundata3.js'; import * as snd from './audio.js';
 const V = THREE.Vector3, U = 1 / 32, TIC = 1 / 35, t1 = new V(), t2 = new V(), t3 = new V(), R = Math.random;   // U: one Doom unit in metres
 const seq = (s, f) => [...f].map(c => s + c), rnd = a => (R() - .5) * 2 * a;
 const F = { smk: seq('SMK3', 'BCDEFGHIJKKLLMM'), smo: seq('SMOK', 'ABCDEFGHIJKLMNOPQ'), exp: seq('EXPL', 'AABCDEFGHHH'), fir: seq('FIR5', 'ABCDEFGHIJKLMNOP'), spk: seq('SPKS', 'ABCDEFGHI'), shw: seq('SHWK', 'ACEGIKMOQ'), p7: seq('FX57', 'ABCDEFGHIJ'), p8: seq('FX58', 'ABCDEFGHIJ'), shell: seq('C4S2', 'ABCDEFGH'), brass: seq('C4S3', 'FGHABCDE'), bfg: seq('BFGB', 'ABCDEFG') };
@@ -60,11 +60,19 @@ vec4 t = texture2D(map,u); t.rgb *= cc; float a = t.a*k.x; if(a<.004) discard; g
     }); for (const a of this.now) put(...a); this.now.length = 0; this.g.instanceCount = n; this.m.visible = n > 0; if (n) for (const a in this.a) { this.a[a].clearUpdateRanges(); this.a[a].addUpdateRange(0, n * 4); this.a[a].needsUpdate = true; }
   }
 }
+// ---------------------------------------------------------------- a bolt of lightning between two places, in metres from the camera: a wide glow and a bright core, both turned to face you
+const AN = 26; export class Arc {
+  constructor(scene) { const p = this.p = new THREE.BufferAttribute(new Float32Array(AN * 6 * 3), 3).setUsage(THREE.DynamicDrawUsage), c = [], x = []; for (let r = 0; r < 2; r++) for (let i = 0; i < AN; i++) for (let j = 0; j < 3; j++) c.push(...(j === 1 ? r ? [3, 5, 7] : [.12, .5, 1.5] : [0, 0, 0])); for (let r = 0; r < 2; r++) for (let i = 0; i < AN - 1; i++) for (let j = 0; j < 2; j++) { const a = (r * AN + i) * 3 + j; x.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); } const g = new THREE.BufferGeometry(); g.setAttribute('position', p); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(x); this.m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); this.m.frustumCulled = false; this.m.renderOrder = 10; scene.add(this.m); this.j = new Float32Array(AN * 2); this.t = 0; }
+  set(a, b, dt) {
+    this.m.visible = true; if ((this.t -= dt) <= 0) { this.t = .045; let u = 0, v = 0; for (let i = 0; i < AN; i++) { u = u * .55 + rnd(1); v = v * .55 + rnd(1); this.j[i * 2] = u; this.j[i * 2 + 1] = v; } } const d = new V().copy(b).sub(a), L = d.length() || 1, P = this.p.array, X = new V(), Y = new V(), c = new V(), s = new V(); d.divideScalar(L); X.set(0, 1, 0).cross(d); if (X.lengthSq() < .01) X.set(1, 0, 0).cross(d); X.normalize(); Y.crossVectors(d, X); const A = Math.min(.16, .02 + L * .012);
+    for (let i = 0; i < AN; i++) { const k = i / (AN - 1), e = A * Math.min(1, k * 5, (1 - k) * 8 + .15); c.copy(a).addScaledVector(d, k * L).addScaledVector(X, this.j[i * 2] * e).addScaledVector(Y, this.j[i * 2 + 1] * e); s.crossVectors(d, c); if (s.lengthSq() < 1e-8) s.copy(X); s.normalize(); for (let r = 0; r < 2; r++) { const w = (r ? .022 : .13) * (.35 + .65 * Math.min(1, k * 6)); for (let j = 0; j < 3; j++) { const o = ((r * AN + i) * 3 + j) * 3, z = (j - 1) * w; P[o] = c.x + s.x * z; P[o + 1] = c.y + s.y * z; P[o + 2] = c.z + s.z * z; } } } this.p.needsUpdate = true;
+  }
+}
 // ---------------------------------------------------------------- the side view of each gun, given thickness pixel by pixel. Origin in the grip, barrel along -z
-const SIDE = [S1[0], S1[1], S1[2], S1[3], SIDE2[0], S1[5], SIDE2[1], SIDE2[2], SIDE2[4]];        // one per gun, in gun.js order
-export const HOLD = [[17, 9, 46, 9, 64, 5, .0145], [8, 12, 40, 21, 88, 14, .0125], [26, 15, 39, 13, 61, 8, .0155], [6, 12, 27, 11, 54, 7, .0145], [16, 10, 32, 8, 53, 4, .0155], [29, 21, 46, 23, 63, 16, .0165], [20, 8, 36, 4, 53, 2, .0165], [8, 10, 20, 12, 46, 14, .017], [14, 16, 26, 10, 41, 6, .0155]].map(([gx, gy, fx, fy, mx, my, s]) => ({ gx, gy, s, fore: new V(0, (gy - fy) * s, -(fx - gx) * s), muzzle: new V(0, (gy - my) * s, -(mx - gx) * s - .02) }));
+const SIDE = [S1[0], SIDE3[0], S1[2], S1[3], SIDE2[0], S1[5], SIDE2[1], SIDE2[2], SIDE2[4], SIDE3[1], SIDE3[2]];        // one per gun, in gun.js order
+export const HOLD = [[17, 9, 46, 9, 64, 5, .0145], [16, 13, 44, 10, 79, 8, .0155], [26, 15, 39, 13, 61, 8, .0155], [6, 12, 27, 11, 54, 7, .0145], [16, 10, 32, 8, 53, 4, .0155], [29, 21, 46, 23, 63, 16, .0165], [20, 8, 36, 4, 53, 2, .0165], [8, 10, 20, 12, 46, 14, .017], [14, 16, 26, 10, 41, 6, .0155], [16, 18, 31, 24, 69, 8, .0155], [10, 22, 16, 28, 50, 19, .012]].map(([gx, gy, fx, fy, mx, my, s]) => ({ gx, gy, s, fore: new V(0, (gy - fy) * s, -(fx - gx) * s), muzzle: new V(0, (gy - my) * s, -(mx - gx) * s - .02) }));
 // how the player moves when it goes off, in the same order: the names of his frames in Quake
-export const FIRE = ['shotatt', 'nailatt', 'rockatt', 'nailatt', 'nailatt', 'rockatt', 'shotatt', 'nailatt', 'light'];
+export const FIRE = ['shotatt', 'shotatt', 'rockatt', 'nailatt', 'nailatt', 'rockatt', 'shotatt', 'nailatt', 'light', 'light', 'nailatt'];
 export const MADE = SIDE.length;                           // a new gun needs a row in SIDE, HOLD and FIRE. test/look.test.mjs fails until it has all three
 let geos = null, mat = null; const lin = c => { c /= 255; return Math.max(.012, c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); };
 function build(i) {

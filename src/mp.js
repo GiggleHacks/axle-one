@@ -51,7 +51,7 @@ function sendState(now) {
 export function update(dt) {
   hl = fl = null; const real = performance.now(), now = Math.abs(real - S.clock) < 250 ? S.clock : real; if (mp.on && (tk -= dt) < 0 && S.mode !== 'TITLE') { let k = 1; for (const o of mp.others.values()) if (!o.away) k = Math.min(k, o.body !== S.F.b ? .3 : o.d < 80 ? .05 : .15); tk = Math.max(0, tk + k); if (!(ws?.bufferedAmount > 4096)) { apart(); sendState(now); } }          // the frame's own clock, not the moment this line runs: that would shake
   const L = []; for (const o of mp.others.values()) { o.away = real - o.seen > 6000; if (!o.s) continue; const b = body(o.s[1]); if (!b) { o.d = 1e40; hide(o); continue; } place(o, b, now); if (b.root !== S.F.b.root || o.dead > real) { hide(o); continue; } L.push(o); }
-  L.sort((x, y) => x.d - y.d); let np = 0, ni = 0; for (const o of L) draw(o, dt, o.d < 9 && ni++ < (M.low ? 6 : 20), o.md < .22 && np++ < (M.low ? 3 : 10));
+  L.sort((x, y) => x.d - y.d); let np = 0, ni = 0; for (const o of L) draw(o, dt, o.d < 9 && ni++ < (M.low ? 6 : 20), o.md < .22 * Math.min(7, Math.max(1, M.gun.zs)) && np++ < (M.low ? 3 : 10));
 }
 function place(o, b, now) {
   const T = o.T; T.at(now); const s = o.s = T.s; o.body = b; o.mode = s[3]; o.pos.fromArray(T.p); o.q.fromArray(T.q); o.man.fromArray(T.m); o.mq.fromArray(T.mq); o.h = T.h; const P = s[2] && world.planets.get(b);
@@ -72,7 +72,7 @@ function ships() { const L = []; for (const o of mp.others.values()) if (o.s && 
 const out3 = o => o.dead > performance.now() || o.wreck > performance.now(), xr = q => { const v = new V(1, 0, 0).applyQuaternion(q); return S.F.rot ? v.applyQuaternion(S.F.b.qInv) : v; }; let hl = null;
 function hulls() { if (hl) return hl; const L = hl = []; if (!S.dead && !S.noShip) L.push({ id: mp.me?.id || 0, me: 1, p: S.pos, r: new V(1, 0, 0).applyQuaternion(S.vis) }); for (const o of mp.others.values()) if (o.s && o.d < 1.2 && !out3(o) && o.wq) L.push({ id: o.id, name: o.name, p: inF(o.rel), r: xr(o.wq) }); return L; }                      // every ship close by, for the guns
 let fl = null; function foot(not) { fl ||= feet(); return not ? fl.filter(f => f.id !== not) : fl; }
-function feet() { const L = []; for (const o of mp.others.values()) if (o.s && o.mode === 2 && !(o.dead > performance.now()) && o.mrel.length() < .5 && o.d < 1e30) L.push({ id: o.id, p: inF(o.mrel) }); return L; }
+function feet() { const L = []; for (const o of mp.others.values()) if (o.s && o.mode === 2 && !(o.dead > performance.now()) && o.mrel.length() < (M.gun.w === 1 ? 1.5 : .5) && o.d < 1e30) L.push({ id: o.id, p: inF(o.mrel) }); return L; }
 export { grp as group };
 export const pilots = () => [...mp.others.values()].filter(o => o.s && o.body).map(o => ({ id: o.id, name: o.name, c: o.c, tags: o.tags, pts: o.pts || 0, body: o.body, rel: o.out ? o.manS : o.relS, q: o.wq, gal: o.gal, d: o.d, where: where(o) + (o.away ? ', away' : '') }));
 function talk(hud, x, y, m) { const L = []; let l = ''; for (const w of m.split(' ')) { if ((l + ' ' + w).length > 34 && l) { L.push(l); l = w; } else l = l ? l + ' ' + w : w; } L.push(l); L.slice(0, 4).reverse().forEach((s, i) => hud.text(x, y - i * 16, s, { c: 1, f: '#ffffff', w: 500, s: 13, a: 1, force: 1 })); }
