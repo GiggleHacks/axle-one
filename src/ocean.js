@@ -19,7 +19,7 @@ const toL = (p, o) => { const d = t3.copy(p).sub(A.o), x = d.dot(A.e), y = d.dot
 const fromL = (l, o) => { const { x, y, z } = l; return o.copy(A.o).addScaledVector(A.e, x / 1000).addScaledVector(A.u, y / 1000).addScaledVector(A.z, z / 1000); }, dirF = (l, o) => { const { x, y, z } = l; return o.set(0, 0, 0).addScaledVector(A.e, x).addScaledVector(A.u, y).addScaledVector(A.z, z); };
 const lq = new V(); export const floorAt = p => { toL(p, lq); return A.R + (bed(lq.x, lq.z) + (lq.x * lq.x + lq.z * lq.z) / (2000 * A.R)) / 1000; };
 export function wet() {                                       // is there open sea right below?
-  const n = S.nav; if (n?.key !== 'earth' || S.F.b !== n || !S.F.rot) return false; const P = world.planets.get(n), p = S.mode === 'WALK' ? S.man.pos : S.pos; if (!P || P.ground(p) - n.R > .0005) return false; return M.near.sea || !(geoData.ready() && geoData.country(S.lat, S.lon));
+  const n = S.nav; if (n?.key !== 'earth' || S.F.b !== n || !S.F.rot) return false; const P = world.planets.get(n), p = S.mode === 'WALK' ? S.man.pos : S.pos; if (!P || P.terrain(p) - n.R > .0005 || S.under > 1) return false; return M.near.sea || !(geoData.ready() && geoData.country(S.lat, S.lon));
 }
 
 // ---------------------------------------------------------------- light in the water

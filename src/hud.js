@@ -2,7 +2,7 @@
 import { label } from './cmd.js'; import { bodies, list } from './ephem.js'; import * as F from './fmt.js'; import * as geo from './geo.js'; import { BODIES, STARS, EXO, CRAFT, SATS, AU, LY } from './data.js'; import * as log from './log.js'; import { Map3D } from './map3d.js';
 const keyed = t => t?.replace(/\{(\w+)\}/g, (_, c) => esc(label(c)));      // {use} becomes the key that does it
 export const $ = s => document.querySelector(s); const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h !== undefined) e.innerHTML = h; return e; };
-const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); const set = (e, h) => { if (e._h !== h) { e._h = h; e.innerHTML = h; } }; const show = (e, on) => { if (e._s !== on) { e._s = on; e.classList.toggle('off', !on); } };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); const set = (e, h) => { if (e._h !== h) { e._h = h; e.innerHTML = h; } }; const show = (e, on) => { if (e._s !== on) { e._s = on; e.classList.toggle('off', !on); } };
 const cv = $('#ov'), cx = cv.getContext('2d'); let W = 0, H = 0, R = 1; export function size(w, h, r) { W = w; H = h; R = Math.min(2, r); cv.width = w * R; cv.height = h * R; }
 const FONT = '"JetBrains Mono",ui-monospace,Consolas,monospace';
 export const SITES = [                                    // famous spots, all real coordinates

@@ -10,12 +10,12 @@ vec3 sunTau(vec3 p){ float r = length(p), h = max(r-1.,0.), c = dot(p,uSun)/r;
   float a = exp(-h/uAtm.y)*uAtm.y*chap(r/uAtm.y,c), b = exp(-h/uAtm.z)*uAtm.z*chap(r/uAtm.z,c);
   float o = uOzCol.y*clamp((uOzCol.x+uOzCol.y-h)/(2.*uOzCol.y),0.,1.)*min(chap(r/uAtm.y,c),40.);
   return uBR*a + uBM*1.1*b + uBO*o; }
-// returns in-scattered light, T = transmittance to the end point
+// The nearer the end point, the fewer steps it takes. Returns in-scattered light, T = transmittance to the end point
 vec3 scatter(vec3 ro, vec3 rd, float tMax, float jit, out vec3 T){
   T = vec3(1.); float b = dot(ro,rd), c = dot(ro,ro) - uAtm.x*uAtm.x, d = b*b - c; if(d <= 0.) return vec3(0.);
   d = sqrt(d); float t0 = max(0., -b-d), t1 = min(tMax, -b+d); if(t1 <= t0) return vec3(0.);
-  float ds = (t1-t0)/float(STEPS); vec3 tau = vec3(0.), R = vec3(0.), M = vec3(0.), O = vec3(0.);
-  for(int i=0;i<STEPS;i++){ vec3 p = ro + rd*(t0 + ds*(float(i)+jit)); float h = max(length(p)-1.,0.);
+  int n = int(clamp(3.+(t1-t0)/uAtm.z*1.2, 3., float(STEPS))); float ds = (t1-t0)/float(n); vec3 tau = vec3(0.), R = vec3(0.), M = vec3(0.), O = vec3(0.);
+  for(int i=0;i<STEPS;i++){ if(i >= n) break; vec3 p = ro + rd*(t0 + ds*(float(i)+jit)); float h = max(length(p)-1.,0.);
     float dr = exp(-h/uAtm.y)*ds, dm = exp(-h/uAtm.z)*ds, dz = ozd(h)*ds; vec3 st = uBR*dr + uBM*1.1*dm + uBO*dz; tau += st;
     vec3 at = exp(-(tau - st*.5) - sunTau(p)); R += dr*at; M += dm*at; O += dz*(at.g*.9+.05); }
   T = exp(-tau); float mu = dot(rd,uSun), g = uAtm.w, g2 = g*g;
@@ -61,10 +61,14 @@ void main(){
 export const SURF_F = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
-uniform mat4 uHole; uniform vec2 uHoleS; uniform sampler2D uMap, uNight, uTile, uDetT; uniform vec4 uTileT; uniform float uTileOn, uDetA, uTime, uAmb, uSea, uGas, uFade, uBump, uInv, uExp; uniform vec3 uTint, uNorth, uTileTint; uniform vec4 uRing, uLamp, uTileBT, uTorchP[4]; uniform vec3 uTorchD[4]; uniform float uMatch, uMatchL; uniform sampler2D uTileB; uniform vec2 uNite; uniform sampler2D uRingT;
+uniform mat4 uSite; uniform vec2 uSiteS;          // the rectangle where a hand made place brings its own ground
+#if !defined(BASE) && !defined(CITY)
+uniform sampler2D uHole; uniform float uHoleOn;
+#endif
+uniform sampler2D uMap, uNight, uTile, uDetT; uniform vec4 uTileT; uniform float uTileOn, uDetA, uTime, uAmb, uSea, uGas, uFade, uBump, uInv, uExp; uniform vec3 uTint, uNorth, uTileTint; uniform vec4 uRing, uLamp, uTileBT, uTorchP[4]; uniform vec3 uTorchD[4]; uniform float uMatch, uMatchL; uniform sampler2D uTileB; uniform vec2 uNite; uniform sampler2D uRingT;
 varying vec3 vRel, vN, vUp; varying vec2 vG, vUv, vDet; varying float vH;
 #ifdef CITY
-varying vec2 vP; flat varying vec4 vW; flat varying vec3 vC; uniform float uBrick; float h1(float x){ return fract(sin(x*127.1)*43758.5); } float h2(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5); }
+varying vec2 vP; flat varying vec4 vW; flat varying vec3 vC; uniform float uBrick, uDust; float h1(float x){ return fract(sin(x*127.1)*43758.5); } float h2(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5); }
 #endif
 ${ATM_U}${ATM}
 vec3 det(vec2 p){ return texture2D(uDetT,p).rgb; }
@@ -73,11 +77,15 @@ ${VN}
 #endif
 void main(){
   #include <logdepthbuf_fragment>
-  if(uHoleS.x > 0.){ vec3 q = (uHole*vec4(vRel*6371000.,1.)).xyz; if(abs(q.x) < uHoleS.x && abs(q.y) < uHoleS.y && abs(q.z) < 900.) discard; }      // a hand made place brings its own ground
+  if(uSiteS.x > 0.){ vec3 q = (uSite*vec4(vRel*6371000.,1.)).xyz; if(abs(q.x) < uSiteS.x && abs(q.y) < uSiteS.y && abs(q.z) < 900.) discard; }      // a hand made place brings its own ground
   float dist = length(vRel); vec3 rd = vRel/dist, pw = uCam + vRel, up = normalize(pw), N = normalize(vN);
   vec2 g = vG; 
   #ifdef GAS
   { float l = (vG.y-.5)*3.14159; vec2 w = vec2(sin(vG.y*90.+uTime*.004)+sin(vG.y*37.-uTime*.003), 0.)*.0006; vec3 q = det(vG*vec2(24.,12.)+vec2(uTime*.0008,0.)); g += w + (q.xy-.5)*.0016; }
+  #endif
+  float burn = 0.;
+  #if !defined(BASE) && !defined(CITY)
+  if(uHoleOn > 0.){ float s = (texture2D(uHole, (vUv*(uHoleOn-1.)+.5)/uHoleOn).r*255.-128.)/24.; if(s > .05) discard; burn = smoothstep(-3.6,-.2,s+(det(vDet/3.7).b-.5)*2.4); }          // a hole somebody blew: no ground here, and scorched earth around it
   #endif
   vec3 col = texture2D(uMap, g).rgb*uTint; float wet = 0.;
   #ifdef GAS
@@ -97,7 +105,13 @@ void main(){
     #endif
     col = mix(col, t, uTileOn); if(uMatch <= 0.) wc = col; }
   #ifdef CITY
-  wc = vec3(1.,0.,0.); if(vW.w > .5){                                                          // a wall: plaster, brick, concrete or glass, with rows of windows
+  wc = vec3(1.,0.,0.); float inn = 0., sky1 = 0.; if(vW.w > 1.5){                                       // the inside of a building somebody shot open. 2 wall, 3 broken concrete, 4 floor, 5 ceiling
+    float s = vW.z, H = vC.z, tall = smoothstep(28.,70.,H), k1 = h1(s+.3), k2 = h1(s+.7), n1 = det(vP/3.1).b, n2 = det(vP.yx/.83).b, dm = dist/uInv;
+    if(vW.w < 2.5){ col = mix(vec3(.44,.41,.36), vec3(.34,.38,.40), k1)*(.82+.3*n1); float fh = mix(3.1,3.7,tall), glass = step(.45,k1)*tall, cw = mix(2.4+k2*1.6, 1.5, glass); vec2 p = vec2(vP.x/cw, vP.y/fh), f = fract(p); float mg = mix(.24,.07,glass), mv = mix(.26,.10,glass); vec2 e = fwidth(p)*.7+.015; float win = smoothstep(mg-e.x,mg+e.x,f.x)*smoothstep(1.-mg+e.x,1.-mg-e.x,f.x)*smoothstep(mv-e.y,mv+e.y,f.y)*smoothstep(1.-mv*.7+e.y,1.-mv*.7-e.y,f.y)*step(.6,vP.y)*step(vP.y,H-.7); sky1 = win*(1.-.7*step(.965,fract(p.x*2.))); col *= mix(.55,1.,smoothstep(.0,.14,f.y)); inn = 1.; }
+    else if(vW.w < 3.5){ col = vec3(.30,.285,.265)*(.45+.75*n1+.35*n2)*mix(.75,1.2,s); inn = .25; }
+    else if(vW.w < 4.5){ vec2 f = fract(vP/1.2); float g1 = step(.02,f.x)*step(.02,f.y); col = mix(mix(vec3(.20,.13,.075), vec3(.17,.18,.20), step(.5,k2)), vec3(.27,.25,.22), step(.75,k1))*(.7+.55*n1)*mix(.6,1.,g1); inn = 1.; }
+    else { vec2 f = abs(fract(vP/vec2(3.6,2.4))-.5); float lamp = step(f.x,.17)*step(f.y,.07); col = vec3(.42,.41,.38)*(.8+.3*n1); inn = 1.; glow = lamp*step(.5,h2(floor(vP/vec2(3.6,2.4))+s*17.)); }
+  } else if(vW.w > .5){                                                          // a wall: plaster, brick, concrete or glass, with rows of windows
     float s = vW.z, H = vC.z, tall = smoothstep(28.,70.,H), k1 = h1(s+.3), k2 = h1(s+.7); vec3 tn = textureLod(uTile, vC.xy, 3.).rgb*uTileTint; float lum = dot(tn,vec3(.3,.6,.1));
     vec3 w = mix(vec3(.40,.37,.32), vec3(.30,.30,.30), k1); w = mix(w, vec3(.33,.17,.115), step(1.-uBrick,k2)*(1.-tall)); w = mix(w, vec3(.50,.47,.42), step(k2,.25)); w = mix(w, w*(tn/max(lum,.03)), .45)*mix(.8,1.15,k1); float glass = step(.45,k1)*tall;
     float fh = mix(3.1,3.7,tall), cw = mix(2.4+k2*1.6, 1.5, glass); vec2 p = vec2(vP.x/cw, vP.y/fh), f = fract(p), id = floor(p), aw = fwidth(p); float mg = mix(.24,.07,glass), mv = mix(.26,.10,glass); vec2 e = aw*.7+.015; float win = smoothstep(mg-e.x,mg+e.x,f.x)*smoothstep(1.-mg+e.x,1.-mg-e.x,f.x)*smoothstep(mv-e.y,mv+e.y,f.y)*smoothstep(1.-mv*.7+e.y,1.-mv*.7-e.y,f.y); float avg = (1.-2.*mg)*(1.-1.7*mv); float far = smoothstep(.3,.8,max(aw.x,aw.y)); win = mix(win, avg, far); win *= step(.6,vP.y)*step(vP.y,H-.7);
@@ -130,6 +144,7 @@ void main(){
     else { float s = (a.b-.5)*.5+(b.b-.5)*.6+(c.b-.5)*.6+(d.b-.5)*.5; float da = uDetA*(uMatch > 0. ? mix(1.25,.35,smoothstep(12.,220.,dm)) : 1.); col *= 1.+s*da; vec2 q = ((b.rg-.5)*.8+(c.rg-.5)*1.1+(d.rg-.5)*.9)*da*uBump; N = normalize(N + e*q.x + n*q.y); }
     #endif
   }
+  if(burn > 0.){ vec3 e = normalize(cross(uNorth, up)), n = cross(up, e); vec2 q = det(vDet/1.9).rg-.5; N = normalize(N + (e*q.x+n*q.y)*burn*1.3); col = mix(col, col*(.22+.5*det(vDet/1.3).b)+vec3(.012,.009,.007), burn*.9); wet *= 1.-burn; }
   float sl = dot(N,uSun), day = smoothstep(-.1,.12,dot(up,uSun)); vec3 sT = exp(-sunTau(pw*max(1.,1.00005/length(pw))));
   float lit = max(sl,0.); 
   #ifdef GAS
@@ -138,16 +153,22 @@ void main(){
   #ifdef RING
   { float k = dot(uSun,uNorth); vec3 q = pw - uSun*dot(pw,uNorth)/k; float rr = length(q), on = step(0., -dot(pw,uNorth)/k); float a = texture2D(uRingT, vec2((rr-uRing.x)/(uRing.y-uRing.x),.5)).a*step(uRing.x,rr)*step(rr,uRing.y); lit *= 1.-a*on*.82; }
   #endif
+  #ifdef CITY
+  lit *= 1.-inn;
+  #endif
   vec3 L = sT*lit*3.0 + uAmb*(.25+day);
   #ifdef ATMO
   L += uBR/max(max(uBR.r,uBR.g),max(uBR.b,1e-4))*day*.18*min(1.,uAtm.y*uBR.b);
   #endif
   #ifdef CITY
-  L += vec3(.75,.88,1.05)*day*.17*vW.w;
+  L += vec3(.75,.88,1.05)*day*.17*min(vW.w,1.); L = mix(L, L*.62+vec3(.05,.047,.042), inn);
   #endif
   if(uLamp.w > 0.){ vec3 lv = uLamp.xyz - vRel/uInv; float ld = length(lv); L += vec3(1.,.95,.86)*uLamp.w*max(dot(N,lv/ld)*.8+.2,0.)*pow(max(0.,1.-ld/70.),2.)/(1.+ld*ld*.006); }
   for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 lv = uTorchP[i].xyz - vRel/uInv; float ld = length(lv); if(ld > 110.) continue; vec3 l = lv/ld; L += vec3(1.,.94,.82)*uTorchP[i].w*smoothstep(.885,.975,dot(-l,uTorchD[i]))*max(dot(N,l)*.65+.35,0.)*(1.-smoothstep(55.,110.,ld))/(1.+ld*ld*.0017); }   // flashlights
   vec3 o = col*L*mix(uExp, 1.0, land);
+  #ifdef CITY
+  o += vec3(.62,.74,.9)*sky1*(day*.62+.012); if(vW.w > 4.5) o += vec3(1.,.9,.72)*glow*.5;
+  #endif
   if(wet > 0.){ vec3 h = normalize(uSun - rd); float s = pow(max(dot(N,h),0.), uDetA>0.?380.:90.)*day; float fr = pow(1.-max(dot(-rd,N),0.),5.); o += wet*sT*(s*(uDetA>0.?7.:.9) + fr*.12*day); }
   #ifdef NIGHT
   { float dk = 1.-smoothstep(-.12,.06,dot(up,uSun)); vec3 nl = texture2D(uNight,vG).rgb; nl = max(nl-vec3(.035),0.); o += nl*nl*vec3(9.,6.6,4.2)*dk*uNite.x;   // the glow of cities, seen from space only
@@ -157,7 +178,7 @@ void main(){
       o += vec3(1.,.72,.38)*lamp*1.5*uNite.y*dk*(1.-smoothstep(9e3,2.4e4,dm))*(1.-wet);
       #endif
       #ifdef CITY
-      o += mix(vec3(1.,.66,.33),vec3(.85,.92,1.),step(.8,h1(vW.z+.11)))*glow*.55*uNite.y*dk;
+      if(vW.w < 1.5) o += mix(vec3(1.,.66,.33),vec3(.85,.92,1.),step(.8,h1(vW.z+.11)))*glow*.55*uNite.y*dk;
       #endif
     } }
   #endif

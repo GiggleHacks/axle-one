@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import * as G from './glsl.js';
 import { baseRadius, latOf, lonOf, dirOf, bodies } from './ephem.js';
 import { relief, hills } from './noise.js';
-import { aerial, empty } from './aerial.js'; import { City } from './city.js'; import { level } from './sites.js';
+import { still } from './frame.js'; import { aerial, empty } from './aerial.js'; import { City } from './city.js'; import { level } from './sites.js';
 
 const D = Math.PI / 180, V = THREE.Vector3;
 export const Q = { steps: 14, sky: 18, maxTiles: 420, sse: 2.1, perFrame: 3, texMax: 8192, dir: 'tex/', imgPar: 8 };   // quality knobs, main.js lowers them on weak devices
@@ -63,7 +63,7 @@ function demAt(a, lat, lon) {                            // bicubic-ish (smoothe
   const r = k => c(g(i - 1, j + k), g(i, j + k), g(i + 1, j + k), g(i + 2, j + k), u); return c(r(-1), r(0), r(1), r(2), v);
 }
 // Earth elevation: AWS Terrain Tiles (terrarium), decoded once per tile
-const dem = new Map(); let demBusy = 0; const demQ = []; const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(256, 256) : Object.assign(document.createElement('canvas'), { width: 256, height: 256 }), cx = cv.getContext('2d', { willReadFrequently: true });
+const dem = new Map(); let demBusy = 0, demTurn = Promise.resolve(); const demQ = []; const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(256, 256) : Object.assign(document.createElement('canvas'), { width: 256, height: 256 }), cx = cv.getContext('2d', { willReadFrequently: true });
 function demTile(z, x, y) {
   const k = `${z}/${x}/${y}`; let t = dem.get(k); if (t) { t.used = performance.now(); return t; }
   t = { d: null, used: performance.now(), tries: 0 }; dem.set(k, t); demQ.push([t, k]); pumpDem(); return t;
@@ -72,7 +72,7 @@ const z13 = (k, o) => { const [z, x, y] = k.split('/').map(Number); return level
 function pumpDem() {
   while (demBusy < 8 && demQ.length) {
     const [t, k] = demQ.pop(); demBusy++;
-    fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${k}.png`).then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(b => {
+    fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${k}.png`).then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(b => { const p = demTurn; demTurn = p.then(() => new Promise(r => setTimeout(r, 5))); return p.then(() => b); }).then(b => {          // one at a time, so they do not all land in the same frame
       cx.drawImage(b, 0, 0); b.close(); const p = cx.getImageData(0, 0, 256, 256).data, o = new Int16Array(65536); for (let i = 0; i < 65536; i++) o[i] = Math.max(-500, p[i * 4] * 256 + p[i * 4 + 1] + p[i * 4 + 2] / 256 - 32768); t.d = z13(k, o);
     }).catch(() => { if (t.tries++ < 2) setTimeout(() => { demQ.push([t, k]); pumpDem(); }, 1500); else t.d = new Int16Array(65536); }).finally(() => { demBusy--; pumpDem(); });
   }
@@ -102,7 +102,7 @@ export class Planet {
     this.u = {
       uSun: { value: new V(1, 0, 0) }, uCam: { value: new V() }, uInv: { value: 1 }, uMap: { value: d.tex ? tex(this.kind === 'sun' ? 'sun' : d.tex) : white() }, uNight: { value: k === 'earth' ? tex('earth_night') : white() }, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 0 }, uTileTint: { value: col(IMG[k]?.tint || [1, 1, 1]) },
       uDetT: { value: detTex }, uDetA: { value: 0 }, uBump: { value: k === 'earth' ? .35 : 1 }, uTime: { value: 0 }, uAmb: { value: .012 }, uSea: { value: k === 'earth' ? 1 : 0 }, uGas: { value: 0 }, uFade: { value: 1 }, uTint: { value: col((d.color || d.look || [1, 1, 1]).map(x => d.color ? x ** 2.2 * .3 : x)) }, uNorth: { value: new V(0, 1, 0) },
-      uRing: { value: new THREE.Vector4(1, 2, 0, 0) }, uRingT: { value: null }, uThin: { value: 0 }, uCol: { value: col(rich(b.T)) }, uSunSoft: { value: 0 }, uHole: { value: new THREE.Matrix4() }, uHoleS: { value: new THREE.Vector2() }, uLamp: { value: new THREE.Vector4() }, ...TORCH, uNite: { value: new THREE.Vector2(1, 0) }, uExp: { value: k === 'earth' ? .92 : 1 },
+      uRing: { value: new THREE.Vector4(1, 2, 0, 0) }, uRingT: { value: null }, uThin: { value: 0 }, uCol: { value: col(rich(b.T)) }, uSunSoft: { value: 0 }, uSite: { value: new THREE.Matrix4() }, uSiteS: { value: new THREE.Vector2() }, uLamp: { value: new THREE.Vector4() }, ...TORCH, uNite: { value: new THREE.Vector2(1, 0) }, uExp: { value: k === 'earth' ? .92 : 1 },
       uBR: { value: a ? inv(a.r) : new V() }, uBM: { value: a ? inv(a.m) : new V() }, uBO: { value: a?.o ? inv(a.o) : new V() }, uAtm: { value: new THREE.Vector4(a ? 1 + a.top / R : 1, a ? a.H / R : 1, a ? a.HM / R : 1, a ? a.g : 0) }, uSunI: { value: a ? a.I : 0 }, uOz: { value: 0 }, uHz: { value: col(a?.hz || [1, 1, 1]) }, uOzCol: { value: new V(25 / R, 15 / R, 0) },
     };
     if (d.ring) { this.u.uRing.value.set(d.ring[0] / R, d.ring[1] / R, 0, 0); this.u.uRingT.value = tex('saturn_ring', true, 'png'); }
@@ -114,7 +114,7 @@ export class Planet {
     if (k === 'earth') { this.cu = { ...this.u, uMap: { value: tex('earth_clouds', false) }, uFade: { value: 1 }, uDetA: { value: 0 } }; this.clouds = new THREE.Mesh(baseGeo(), new THREE.ShaderMaterial({ defines: { ...def, BASE: 1, COCT: Q.steps < 10 ? 3 : 5 }, uniforms: this.cu, vertexShader: G.SURF_V, fragmentShader: G.CLOUD_F, transparent: true, depthWrite: false, side: THREE.DoubleSide })); this.clouds.scale.setScalar(R + 9); this.clouds.renderOrder = 4; this.clouds.frustumCulled = false; this.group.add(this.clouds); }
     if (d.ring || d.ringThin) { const g = new THREE.RingGeometry(this.u.uRing.value.x, this.u.uRing.value.y, 180, 1); g.rotateX(-Math.PI / 2); this.ring = new THREE.Mesh(g, new THREE.ShaderMaterial({ defines: { BASE: 1 }, uniforms: this.u, vertexShader: G.SURF_V, fragmentShader: G.RING_F, transparent: true, side: THREE.DoubleSide, depthWrite: false })); this.ring.scale.setScalar(R); this.ring.renderOrder = 6.5; this.ring.frustumCulled = false; this.group.add(this.ring); }
     this.tiles = new THREE.Group(); this.group.add(this.tiles); this.roots = null; this.img = IMG[k]; this.count = 0; this.queue = []; this.active = false;
-    const w = Math.PI * R; this.maxZ = Math.max(4, Math.min(18, Math.floor(Math.log2(w / .16)))); if (this.kind !== 'rock') this.maxZ = Math.min(18, this.maxZ);
+    const w = Math.PI * R; this.maxZ = Math.max(4, Math.min(18, Math.floor(Math.log2(w / .16)))); if (this.kind !== 'rock') this.maxZ = Math.min(18, this.maxZ); if (k !== 'earth' && this.kind !== 'sun' && Q.steps >= 10) this.maxZ++;          // sharper ground, so craters and holes have clean edges
   }
   // terrain height above the reference surface in km
   height(dir, lat, lon, cell, node) {
@@ -123,7 +123,9 @@ export class Planet {
     if (demData[k]) h = demAt(demData[k], lat, lon) / 1000; if (this.b.d.sea) { h = relief(k, dir.x * r, dir.y * r, dir.z * r, cell) * 2; return Math.max(0, h + up); }
     return h + up + relief(k, dir.x * r, dir.y * r, dir.z * r, cell);
   }
-  build(n) {                                            // returns false while elevation is still loading
+  // one piece of ground. Returns false while it is not finished: elevation still loading, or out of time (end: when to stop for this frame)
+  build(n, end = 1e15) { n.job ??= this.making(n); let r; do r = n.job.next(); while (!r.done && performance.now() < end); if (r.done) n.job = null; return !!r.done && r.value; }
+  *making(n) {
     const b = this.b, R = b.R, merc = this.img?.merc, earth = b.key === 'earth', cap = n.cap; let dt = null, dz = 0, ox = 0, oy = 0, ds = 1;
     if (earth && !cap) { dz = Math.max(0, Math.min(13, n.z - 3)); const s = 2 ** (n.z - dz); dt = demTile(dz, Math.floor(n.x / s), Math.floor(n.y / s)); if (!dt.d) return false; ds = 256 / s; ox = (n.x % s) * ds; oy = (n.y % s) * ds; }
     const g = new THREE.BufferGeometry(), nv = W * W, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), aG = new Float32Array(nv * 2), aD = new Float32Array(nv * 2), aH = new Float32Array(nv);
@@ -132,7 +134,7 @@ export class Planet {
     const c = dirOf(n.lat, n.lon, new V()); n.hc = cap ? (cap < 0 ? 2.8 : 0) : dt ? dem(.5, .5) : this.height(c, n.lat, n.lon, cell, n); c.multiplyScalar(baseRadius(b, c) + n.hc); n.c = c; let lo = 1e9, hi = -1e9;
     const DM = 8.192, ax = Math.floor(n.lon * D * R / DM) * DM, ay = Math.floor(n.lat * D * R / DM) * DM;
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-      const q = j * W + i, fx = (i - 1) / N, fy = (j - 1) / N; let lat, lon;
+      const q = j * W + i, fx = (i - 1) / N, fy = (j - 1) / N; let lat, lon; if (!i && j % 5 === 4) yield;
       if (cap) { lat = cap > 0 ? 90 - fy * 5.2 : -90 + (1 - fy) * 5.2; lon = -180 + (n.x + fx) * 45; lat = Math.max(-89.999, Math.min(89.999, lat)); }
       else if (merc) { lon = (n.x + fx) / s * 360 - 180; lat = mercLat((n.y + fy) / s); } else { lon = (n.x + fx) / s * 180 - 180; lat = Math.max(-89.9999, Math.min(89.9999, 90 - (n.y + fy) / s * 180)); }
       dirOf(lat, lon, dir); let h;
@@ -144,15 +146,15 @@ export class Planet {
     }
     const up = new V(), e1 = new V(), e2 = new V(), nn = new V(); let rad = 0;
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-      const q = j * W + i, ci = Math.max(1, Math.min(W - 2, i)), cj = Math.max(1, Math.min(W - 2, j)), m = cj * W + ci; const a = m * 3;
+      const q = j * W + i, ci = Math.max(1, Math.min(W - 2, i)), cj = Math.max(1, Math.min(W - 2, j)), m = cj * W + ci; const a = m * 3; if (!i && j % 12 === 11) yield;
       e1.set(P[a + 3] - P[a - 3], P[a + 4] - P[a - 2], P[a + 5] - P[a - 1]); e2.set(P[a - W * 3] - P[a + W * 3], P[a - W * 3 + 1] - P[a + W * 3 + 1], P[a - W * 3 + 2] - P[a + W * 3 + 2]); nn.crossVectors(e1, e2).normalize();
       up.set(P[a] + c.x, P[a + 1] + c.y, P[a + 2] + c.z).normalize(); if (!(nn.dot(up) > .05)) nn.copy(up); if (cap) nn.copy(up); nor[q * 3] = nn.x; nor[q * 3 + 1] = nn.y; nor[q * 3 + 2] = nn.z;
       const k = m !== q ? skirt : 0; pos[q * 3] = P[a] - up.x * k; pos[q * 3 + 1] = P[a + 1] - up.y * k; pos[q * 3 + 2] = P[a + 2] - up.z * k; rad = Math.max(rad, Math.hypot(P[a], P[a + 1], P[a + 2]));
       if (m !== q) { aG[q * 2] = aG[m * 2]; aG[q * 2 + 1] = aG[m * 2 + 1]; aD[q * 2] = aD[m * 2]; aD[q * 2 + 1] = aD[m * 2 + 1]; }
     }
     n.rad = rad; n.hi = hi; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aG', new THREE.BufferAttribute(aG, 2)); g.setAttribute('aDet', new THREE.BufferAttribute(aD, 2)); g.setAttribute('aH', new THREE.BufferAttribute(aH, 1)); g.setIndex(indices()); g.boundingSphere = new THREE.Sphere(new V(), rad);
-    const u = { ...this.u, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 0 } };
-    n.mesh = new THREE.Mesh(g, this.mat(false, u)); n.mesh.position.copy(c); n.mesh.visible = false; n.mesh.renderOrder = 1; this.tiles.add(n.mesh); this.count++;
+    const u = { ...this.u, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 0 }, uHole: { value: white() }, uHoleOn: { value: 0 } };
+    n.mesh = new THREE.Mesh(g, this.mat(false, u)); n.mesh.position.copy(c); still(n.mesh); n.mesh.visible = false; n.mesh.renderOrder = 1; this.tiles.add(n.mesh); this.count++;
     if (this.img && !cap && n.z >= this.img.min && n.z <= this.img.max) reqImg(n, this.img.url(n.z, n.x, n.y));
     if (earth && !cap && n.z > this.img.max) { n.src = n.z > this.img.max + 1 && n.p?.src !== undefined ? n.p.src : aerial(n.lat, n.lon); if (n.src && n.z <= n.src.max) reqImg(n, n.src.u(n.z, n.x, n.y), 1); }
     return true;
@@ -179,7 +181,7 @@ export class Planet {
       draw.push(n); return true;
     };
     for (const r of this.roots) if (!walk(r)) ok = false;
-    this.queue.sort((a, b) => a[0] - b[0]); const t0 = performance.now(); let built = 0; for (const [, n] of this.queue) { if (built >= Q.perFrame || (built && performance.now() - t0 > 7)) break; if (this.build(n)) built++; }
+    this.queue.sort((a, b) => a[0] - b[0]); const t0 = performance.now(), end = t0 + (ok ? Math.max(2, Math.min(4, (now - (this.lt || 0)) * .22)) : 7); this.lt = now; let built = 0; for (const [, n] of this.queue) { if (built >= Q.perFrame || performance.now() > end) break; if (this.build(n, end)) built++; }
     if (ok) { for (const m of this.tiles.children) m.visible = false; for (const n of draw) { n.mesh.visible = true; this.skin(n); } this.drawn = draw; } this.ready = ok;
     if (this.count > Q.maxTiles && now - (this.gc || 0) > 800) { this.gc = now; const prune = n => { if (!n.kids) return; for (const k of n.kids) prune(k); if (n.kids.every(k => !k.kids && now - k.seen > 4000)) { n.kids.forEach(k => this.kill(k)); n.kids = null; } }; this.roots.forEach(prune); }
     return ok;
@@ -189,11 +191,13 @@ export class Planet {
     if (!a) { u.uTileOn.value = 0; return; } if (u.uTile.value !== a.img) { u.uTile.value = a.img; u.uTileT.value.set(sx, sy, k, k);
       let c = a, bx = sx, by = sy, m = k; if (a.z > this.img.max) { while (c && (!c.img || c.z > this.img.max)) { bx = (bx + (c.x & 1)) / 2; by = (by + (c.y & 1)) / 2; m /= 2; c = c.p; } } else c = null; u.uMatch.value = c ? 1 : 0; if (c) { u.uTileB.value = c.img; u.uTileBT.value.set(bx, by, m, m); u.uMatchL.value = Math.max(0, 6 - (a.z - c.z)); } } a.t0 ??= performance.now(); u.uTileOn.value = Math.max(u.uTileOn.value, Math.min(1, (performance.now() - a.t0) / 500));      // a photo fades in once. A new, smaller tile starts with the photo its parent was already showing
   }
-  kill(n) { n.dead = true; if (n.mesh) { this.tiles.remove(n.mesh); n.mesh.geometry.dispose(); n.mesh.material.dispose(); n.mesh = null; this.count--; } if (n.img) { n.img.dispose(); n.img.image?.close?.(); n.img = null; } }
+  kill(n) { n.dead = true; if (n.mesh) { this.tiles.remove(n.mesh); n.mesh.geometry.dispose(); n.mesh.material.dispose(); n.mesh = null; this.count--; } if (n.hole) { n.hole.dispose(); n.hole = null; } if (n.img) { n.img.dispose(); n.img.image?.close?.(); n.img = null; } }
   drop() { if (!this.roots) return; const f = n => { if (n.kids) n.kids.forEach(f); this.kill(n); }; this.roots.forEach(f); this.roots = null; this.drawn = null; this.ready = false; }
   // radius (km) of the visible ground under a body-fixed direction
-  // (a full position, not just a direction, also lands on roofs)
-  ground(dir, from) { const l = dir.length(), s = l > this.b.R * .5 && this.city?.sites.at(dir); if (s) return s.floor(dir, l, from); const g = this.terrain(dir); if (!this.city?.count) return g; return l < this.b.R * .5 ? g : Math.max(g, this.city.roof(dir, l, from)); }
+  // (a full position, not just a direction, also lands on roofs and on the floor of a hole. min: holes smaller than this do not count, km)
+  ground(dir, from, min = 0) { const l = dir.length(), s = l > this.b.R * .5 && this.city?.sites.at(dir); if (s) { if (this.dig) this.dig.c = null; return s.floor(dir, l, from); } let g = this.terrain(dir); if (Math.abs(l - 1) < 1e-9) return g; if (this.dig?.list.length) g = this.dig.ground(dir.x, dir.y, dir.z, g, min); if (this.city?.count) { const h = this.city.roof(dir, l, from, min); if (h > g) { if (this.dig) this.dig.c = null; return h; } } return g; }
+  // where a place lies in the grid of tiles at one zoom level
+  tileAt(dir, z) { const lat = latOf(dir), fx = (lonOf(dir) + 180) / 360, s = 2 ** z; return this.img?.merc ? [fx * s, mercY(Math.max(-85.05, Math.min(85.05, lat))) * s] : [fx * s * 2, (90 - lat) / 180 * s]; }
   cityMat() { return new THREE.ShaderMaterial({ defines: { ...this.def, CITY: 1 }, uniforms: { ...this.u, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 4 }, uBrick: { value: .12 }, uCG: { value: new THREE.Vector4() }, uCD: { value: new THREE.Vector4() } }, vertexShader: G.SURF_V, fragmentShader: G.SURF_F }); }
   terrain(dir) {
     const lat = latOf(dir), lon = lonOf(dir), base = baseRadius(this.b, tmpA.copy(dir).normalize());

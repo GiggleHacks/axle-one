@@ -58,6 +58,7 @@ void main(){
   vec3 T, S = scatter(uCam, rd, dist, .5, T); { float n = uNite.y*(1.-smoothstep(-.12,.06,s)); T = mix(T, vec3(dot(T,vec3(.3333))), n*.85); S += vec3(.010,.016,.030)*(1.-T)*n; }
   gl_FragColor = vec4(o*T + S, vT.z);
 }`;
+const TO = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });          // the game draws into a picture like this one, and shaders are made for where they draw
 class Site {
   constructor(p, P) {
     this.p = p; this.P = P; this.st = 0; const u = this.up = dirOf(p.lat, p.lon, new V()), a = p.lon * D; this.e = new V(-Math.sin(a), 0, -Math.cos(a)); this.n = new V().crossVectors(u, this.e); this.r = baseRadius(P.b, u) + p.up / 1000; this.c = u.clone().multiplyScalar(this.r); this.hw = p.half[0] / 1000; this.hh = p.half[1] / 1000;
@@ -117,7 +118,7 @@ class Site {
     this.todo = [light, ...T.filter(Boolean)];
   }
   // one picture a frame goes to the graphics card, then the shaders are made on the side, then the place appears: no jolt at the first look
-  step() { const t = this.todo; if (!t) return; if (t.length) return R.initTexture(t.shift()); this.todo = null; const w = this.w, show = () => { if (this.w !== w || this.st !== 1) return; this.P.group.add(this.g); this.st = 2; this.changed?.(); }; R.compileAsync(this.g, cam, world.scene).then(show, show); }
+  step() { const t = this.todo; if (!t) return; if (t.length) return R.initTexture(t.shift()); this.todo = null; const w = this.w, show = () => { if (this.w !== w || this.st !== 1) return; this.g.traverse(o => { o.matrixWorldNeedsUpdate = true; }); this.P.group.add(this.g); this.st = 2; this.changed?.(); }; const old = R.getRenderTarget(); R.setRenderTarget(TO); const p = R.compileAsync(this.g, cam, world.scene); R.setRenderTarget(old); p.then(show, show); }
   drop() { this.w?.terminate(); this.g.removeFromParent(); this.g.clear(); this.free0?.forEach(x => x.dispose()); this.free0 = this.todo = this.w = null; this.H = this.M = null; this.g.visible = false; this.st = 0; }
 }
 export class Sites {
@@ -133,7 +134,7 @@ export class Sites {
   update(cam, now, low = Q.steps < 10) {
     this.last = now; this.watch ??= setInterval(() => { if (!document.hidden && performance.now() - this.last > 15000) { clearInterval(this.watch); this.watch = null; for (const s of this.L) if (s.st) s.drop(); } }, 5000);      // gone to another world: give the memory back
     this.on = 0; let hole = null; for (const s of this.L) { s.step(); const d = t1.copy(cam).sub(s.c).length(); if (d < 30 && (!s.st || s.st === 3 && now > s.again)) s.load(low); else if (d > 80 && s.st === 2) s.drop(); if (s.st !== 2) continue; this.on++; s.g.visible = d < 14; if (s.props) s.props.visible = d < .7; if (s.p.hole && s.g.visible) hole = s; }
-    const u = this.P.u; if (hole) { m1.makeBasis(hole.e, hole.n, hole.up).transpose(); m2.makeRotationFromQuaternion(this.P.b.qInv); m1.multiply(m2); t1.copy(cam).sub(hole.c).multiplyScalar(1000); m1.setPosition(t1.dot(hole.e), t1.dot(hole.n), t1.dot(hole.up)); u.uHole.value.copy(m1); u.uHoleS.value.set(hole.hw * 1000, hole.hh * 1000); } else u.uHoleS.value.set(0, 0);
+    const u = this.P.u; if (hole) { m1.makeBasis(hole.e, hole.n, hole.up).transpose(); m2.makeRotationFromQuaternion(this.P.b.qInv); m1.multiply(m2); t1.copy(cam).sub(hole.c).multiplyScalar(1000); m1.setPosition(t1.dot(hole.e), t1.dot(hole.n), t1.dot(hole.up)); u.uSite.value.copy(m1); u.uSiteS.value.set(hole.hw * 1000, hole.hh * 1000); } else u.uSiteS.value.set(0, 0);
   }
 }
 export { hides };

@@ -82,11 +82,20 @@ node test/play/bakersfield.mjs            # PICS=1 also takes pictures
 
 `src/sites.js` lists the places: position, height above the sea, size. Pickups, launch pads, traffic and bots stay in Quake.
 
+## Digging and breaking buildings
+
+A rocket, a BFG ball, a ship laser or a crashing ship takes a bite out of the ground on every solid world. Holes get bigger the deeper you are, so it is possible to dig right through: about 260 rockets for the Moon. Hold jump in the air for the jetpack. At sea and on stars nothing is dug.
+
+- `src/carve.js`: the shape of a hole and all holes of a world, plain maths. `src/dig.js`: drawing them, walking and flying in them.
+- `src/building.js`: one building made of walls, floors and columns. Each blast cuts parts open, parts with no way down to the ground fall, and a storey that has lost about half its strength brings the building down. `src/ruin.js`: puts it in the city, with the collapse, dust and rubble.
+- The server keeps the last 600 blasts of each world for three hours, in memory, and gives them to whoever arrives. Every browser works out the same holes and ruins from that list. Restarting the server clears it.
+
 ## Tests
 
 ```
 npm test                                  # movement rules and command line
-sh test/play/server.sh                    # multiplayer server
+sh test/play/server.sh                    # multiplayer server, and how smoothly others move
+node test/play/bench.mjs street,fight     # frames a second, scene by scene, needs: node tools/build.mjs --dev
 node test/play/move.mjs                   # also guns, console, touch: the real game in hidden Chrome, run node tools/build.mjs first
 node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 ORIGINS=* FAST=1 node server/mp.mjs
 ```
@@ -122,6 +131,8 @@ A new gun needs one row in each of three lists in `src/gunfx.js`: `SIDE` (its pi
 | `src/sentry.js`, `horde.js` | the sentry gun (any world), and the head aliens (one at a time, rarely; more often on Uranus). The head is a real person's face: the user confirmed they agreed to it being public (2026-12-22). Set `ALIENS = false` in horde.js to take it out of the build. `public/horde/head.*` is not in git |
 | `src/torch.js`, `torchu.js` | your flashlight |
 | `src/wheels.js`, `map3d.js` | tyres, skids and burnouts, the 3D map |
+| `src/net.js` | plays other people back from a short buffer, so a late or lost report does not show |
+| `src/frame.js`, `warm.js` | what keeps the frame rate up: depth, drawing order, a fixed number of lights, sharpness that follows the graphics card; shaders learned on the title screen |
 | `src/mp.js`, `server/mp.mjs` | multiplayer: browser side and server (server decides hits and damage) |
 | `tools/build_gunvote.py` | makes `gun-vote.html`, the page for choosing guns from the QCDE mod (kept out of git) |
 | `src/quake.js` | Quake 1 movement and blast rules |
@@ -134,7 +145,7 @@ A new gun needs one row in each of three lists in `src/gunfx.js`: `SIDE` (its pi
 | `tools/build_guns.py` | `python -I tools/build_guns.py raw/brutal/pk3 <duke folder>` rebuilds gun pictures and sounds from an unpacked Brutal Doom v21 and Brutal Duke Nukem 3D |
 | `tools/make_sounds.mjs` | regenerates sounds, needs `ELEVENLABS_API_KEY` in the environment |
 
-Web address options for testing: `?at=lat,lon`, `alt=km`, `t=2026-12-22T05:00:00Z`, `low`, `high`, `touch`, `scale=0.7`.
+Web address options for testing: `?at=lat,lon`, `alt=km`, `t=2026-12-22T05:00:00Z`, `low`, `high`, `touch`, `scale=0.7`, `logz` (the old depth buffer), `cold` (no shader warm-up).
 
 ## Refreshing the live data
 

@@ -10,6 +10,7 @@ export class Marks {                                        // a long ring of sh
   }
   spot(p, body, ground) { if (this.b !== body) { this.b = body; this.list.length = 0; this.last.clear(); } up.copy(p).normalize(); const q = up.clone().multiplyScalar(ground(p) + .00003), d = a.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).addScaledVector(up, -a.dot(up)).normalize().clone(); if (this.list.length >= this.n) this.list.shift(); this.list.push({ p: q, d, l: .24, w: .24 }); this.dirty = true; }
   lift(id) { this.last.delete(id); }
+  cut(at, r) { const n = this.list.length; this.list = this.list.filter(s => s.p.distanceTo(at) > r * 1.12); if (this.list.length !== n) this.dirty = this.list.length > 0; }          // the ground they were on is gone
   update(rel, body) {                                       // rel: body centre relative to the camera (km, space axes)
     const M = this.mesh; M.visible = this.list.length > 0 && body === this.b; if (!M.visible) return;
     if (this.dirty) { this.dirty = false; this.A.copy(this.list[this.list.length - 1].p); this.list.forEach((s, i) => { up.copy(s.p).normalize(); a.crossVectors(s.d, up).normalize(); b.crossVectors(up, a); m4.makeBasis(a.clone().multiplyScalar(s.w), b.multiplyScalar(s.l), up); m4.setPosition(c.copy(s.p).sub(this.A).multiplyScalar(1000)); M.setMatrixAt(i, m4); }); M.count = this.list.length; M.instanceMatrix.needsUpdate = true; }

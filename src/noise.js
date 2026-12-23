@@ -39,9 +39,14 @@ export function relief(key, x, y, z, minCell) {         // x,y,z in km on the re
 const step = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function hills(x, y, z, R, minCell) {
   const k = Math.max(.1, Math.min(1, R / 500)); let h = 0;
-  if (minCell < 7) { const range = step(-.1, .45, sn(x / 31 + 5.1, y / 31, z / 31)); if (range > 0) { const r = 1 - Math.abs(sn(x / 9, y / 9 + 2.7, z / 9)), s = 1 - Math.abs(sn(x / 3.1, y / 3.1, z / 3.1 + 4.4)); h += range * (r * r * .55 + s * s * r * .16); } }
-  if (minCell < 1.1) h += .07 * sn(x / 1.7, y / 1.7, z / 1.7 + 9.2);
-  if (minCell < .2) h += .014 * sn(x / .34 + 3.3, y / .34, z / .34);
-  if (minCell < .04) h += .0025 * sn(x / .07, y / .07 + 6.6, z / .07);
+  if (minCell < 7) { const range = step(-.32, .3, sn(x / 31 + 5.1, y / 31, z / 31)); if (range > 0) { const r = 1 - Math.abs(sn(x / 9, y / 9 + 2.7, z / 9)), s = 1 - Math.abs(sn(x / 3.1, y / 3.1, z / 3.1 + 4.4)); h += range * (r * r * .82 + s * s * r * .27); } }
+  if (minCell < 1.1) h += .1 * sn(x / 1.7, y / 1.7, z / 1.7 + 9.2);
+  if (minCell < .2) h += .022 * sn(x / .34 + 3.3, y / .34, z / .34);
+  if (minCell < .04) h += .0036 * sn(x / .07, y / .07 + 6.6, z / .07);
+  if (minCell < .009) h += .0009 * sn(x / .019 + 1.7, y / .019, z / .019);
+  // craters big enough to climb down into: a few hundred metres, some tens, and small ones you can jump
+  if (minCell < .16) h += craters(x, y, z, 1.15, .5, 71) * 1.15;
+  if (minCell < .05) h += craters(x, y, z, .33, .42, 83) * .33;
+  if (minCell < .012) h += craters(x, y, z, .085, .3, 97) * .085;
   return h * k;
 }
