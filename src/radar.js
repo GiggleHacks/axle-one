@@ -14,7 +14,7 @@ body.touch #radar{right:auto;left:50%;transform:translateX(-50%);bottom:auto;top
 }
 // everything that could be out there: [key, position km, kind]. kind 0 harmless, 1 something, 2 a person
 function contacts() {
-  const L = []; for (const o of mpx.drones()) if (!o.dead && !o.fish && !o.jel && !(o.person && !o.person.cop) && !o.dog && !o.skull) L.push([o, o.foot || o.p, o.tame ? 0 : 1]);
+  const L = []; for (const o of mpx.drones()) if (!o.dead && !o.fish && !o.jel && !(o.person && !o.person.cop) && !o.dog && !o.skull) L.push([o, o.foot || o.p, o.tame && !o.cop ? 0 : 1]);
   for (const o of mpx.foot(null)) L.push(['p' + o.id, o.p, 2]); for (const h of mpx.hulls()) if (h.id && !h.me) L.push(['s' + h.id, h.p, 2]); return L;
 }
 const where = (x, y) => { const a = Math.atan2(x, y), k = Math.abs(a); return k < .8 ? 'AHEAD' : k > 2.35 ? 'BEHIND YOU' : a > 0 ? 'TO YOUR RIGHT' : 'TO YOUR LEFT'; };
@@ -27,7 +27,7 @@ export function update(dt) {
   const seen = []; let closest = 1e9;
   for (const [key, p, kind] of L) {
     const d = t1.copy(p).sub(e).length() * 1000; if (d > range) continue; t1.multiplyScalar(1000); const x = t1.dot(rt), y = t1.dot(fw); seen.push([x, y, d, kind]); if (kind === 1) closest = Math.min(closest, d);
-    if (!known.has(key) && kind > 0 && S.time > quietAt) { quietAt = S.time + 7; banT = 2.6; call('ping', .9, x / range); ban.innerHTML = `${kind === 2 ? 'SOMEONE IS NEAR' : NEW[Math.floor(Math.random() * NEW.length)]}<small>${Math.round(d)} m &middot; ${where(x, y)}</small>`; }
+    if (!known.has(key) && kind > 0 && !key?.cop && S.time > quietAt) { quietAt = S.time + 7; banT = 2.6; call('ping', .9, x / range); ban.innerHTML = `${kind === 2 ? 'SOMEONE IS NEAR' : NEW[Math.floor(Math.random() * NEW.length)]}<small>${Math.round(d)} m &middot; ${where(x, y)}</small>`; }
     known.set(key, S.time);
   }
   for (const [k, t] of known) if (S.time - t > 12) known.delete(k);

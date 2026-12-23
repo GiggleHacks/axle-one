@@ -136,7 +136,7 @@ const cnt = {}, slot = (m, n = 1) => { const i = cnt[m.uuid] || 0; if (i + n > m
 function draw(mesh, p, q, col, s = 1) { const i = slot(mesh); if (i < 0) return; m4.compose(qv.copy(p).sub(A).multiplyScalar(1000), q, sc.setScalar(s)); mesh.setMatrixAt(i, m4); mesh.instanceColor.setXYZ(i, col[0], col[1], col[2]); }
 function shine(o, vel, brake, sir) {                         // its lamps
   const K = SPEC[o.k], n = ST.night, d = o.p.distanceToSquared(M.focus); if (d > .09) return; const g = (mesh, k) => { const i = slot(mesh); if (i < 0) return; m4.compose(qv.copy(o.p).sub(A).multiplyScalar(1000), o.q, sc.set(K.w / 1.82, K.h > 2 ? 1.25 : K.h / 1.44, K.l / 4.55)); mesh.setMatrixAt(i, m4); mesh.instanceColor.setXYZ(i, k, k, k); };
-  if ((n > .05 || o.beams) && !o.noL && o.beams !== 0) g(glow.head, Math.max(n, o.beams ? .5 : 0) * (o.fuse ? .4 + R() * .6 : 1)); if (n > .05 || brake) g(glow.tail, (brake ? 1.5 : .6) * Math.max(n, .35)); if (sir) { const f = S.time * 2.6 % 1; if (f < .5) g(glow.red, (.5 + n) * (Math.sin(f * 25) > -.3 ? 1 : .15)); else g(glow.blue, (.5 + n) * (Math.sin(f * 25) > -.3 ? 1 : .15)); }
+  if ((n > .05 || o.beams) && !o.noL && o.beams !== 0) g(glow.head, Math.max(n, o.beams ? .5 : 0) * (o.fuse ? .4 + R() * .6 : 1)); if (n > .05 || brake) g(glow.tail, (brake ? 1.5 : .6) * Math.max(n, .35)); if (sir) { const f = S.time * 2.6 % 1; if (f < .5) g(glow.red, (.13 + n * .75) * (Math.sin(f * 25) > -.3 ? 1 : .15)); else g(glow.blue, (.13 + n * .75) * (Math.sin(f * 25) > -.3 ? 1 : .15)); }
 }
 function wrecks(dt, c) {
   const g = S.F.b.g || 9.8, up = new V(), n = ST.down.length; ST.down = ST.down.filter(d => d.F === S.F.b && (d.t += dt) < 150); if (n !== ST.down.length) ST.hk = 1;
