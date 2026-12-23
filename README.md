@@ -68,6 +68,14 @@ When you are killed, your ship blows up where it is and a new one puts you in sp
 
 What you build can be shot to pieces. Set the ship down on open sea on Earth, or hold `C` while floating, and you are under water: a sea bed made from noise around the place you went in, with fish to shoot. `F` by the ship goes back up. Flying into the Sun burns the ship up unless `F` lands it in time.
 
+## Digging and breaking buildings
+
+A rocket, a BFG ball, a ship laser or a crashing ship takes a bite out of the ground on every solid world. Holes get bigger the deeper you are, so it is possible to dig right through: about 260 rockets for the Moon. Hold jump in the air for the jetpack. At sea and on stars nothing is dug.
+
+- `src/carve.js`: the shape of a hole and all holes of a world, plain maths. `src/dig.js`: drawing them, walking and flying in them.
+- `src/building.js`: one building made of walls, floors and columns. Each blast cuts parts open, parts with no way down to the ground fall, and a storey that has lost about half its strength brings the building down. `src/ruin.js`: puts it in the city, with the collapse, dust and rubble.
+- The server keeps the last 600 blasts of each world for three hours, in memory, and gives them to whoever arrives. Every browser works out the same holes and ruins from that list. Restarting the server clears it.
+
 ## Tests
 
 ```
