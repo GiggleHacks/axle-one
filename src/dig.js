@@ -21,10 +21,10 @@ function* make(W, c) {                                       // the whole wall o
   if (c.wait) for (const o of W.F.touching(c)) if (o.V) { open1(W, o, c); yield; }
   const P = W.P, s = c.soup(), n = s.length / 6, A = new Array(n * ST); c.T = T5(P, c); const T = Math.max(...c.T), l = Math.hypot(c.x, c.y, c.z); c.surf = l + c.R > Math.min(...c.T) - .02; const T0 = c.T[0]; c.deep = T0 - l; const v = Math.exp(-Math.max(0, c.deep) * 1000 / 7) * .5;
   for (let i = 0; i < n; i++) { const x = s[i * 6], y = s[i * 6 + 1], z = s[i * 6 + 2]; for (let k = 0; k < 6; k++) A[i * ST + k] = s[i * 6 + k]; A[i * ST + 6] = 0; A[i * ST + 7] = v; A[i * ST + 8] = (T0 - Math.hypot(c.x + x / 1000, c.y + y / 1000, c.z + z / 1000)) * 1000; } c.V = A; yield;
-  for (const o of W.F.touching(c)) { slice(c, o); yield; }
+  for (const o of W.F.touching(c)) { if (!c.V) return; slice(c, o); yield; }          // no wall: the player flew off and it was thrown away meanwhile
   if (l + c.R > Math.min(...c.T) - .3 * c.r) {                 // what sticks out of the ground goes, a few triangles at a time: a crater has thousands, and each corner asks how high the ground is
     const air = (x, y, z) => { const p = t4.set(c.x + x / 1000, c.y + y / 1000, c.z + z / 1000), h = p.length(); return (h - P.terrain(p)) * 1000 + .004; }, some = ST * 3 * 250; let was, B;
-    do { was = c.V; B = []; for (let i = 0; i < was.length; i += some) { const part = cut(was.slice(i, i + some), ST, air); for (let k = 0; k < part.length; k++) B.push(part[k]); yield; } } while (c.V !== was); c.V = B;          // again if a new hole cut into this wall in the meantime
+    do { was = c.V; if (!was) return; B = []; for (let i = 0; i < was.length; i += some) { const part = cut(was.slice(i, i + some), ST, air); for (let k = 0; k < part.length; k++) B.push(part[k]); yield; } } while (c.V !== was); c.V = B;          // again if a new hole cut into this wall in the meantime
   }
   c.dirty = 1; upload(c);
 }
