@@ -85,6 +85,12 @@ node test/play/move.mjs                   # also guns, console, touch: the real 
 node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 ORIGINS=* FAST=1 node server/mp.mjs
 ```
 
+## The player
+
+Everyone is the player from the original Quake, with all his frames. Every new life gets two different bright colours and one of four space suits (bubble, hard, moonwalker, night glow), by chance. Two players never wear the same shirt while another colour is free. The suit is on where there is no air, and `K` changes it. The gun you use is the one in his hands. Put away, it hangs on his back and he takes out the axe.
+
+A new gun needs one row in each of three lists in `src/gunfx.js`: `SIDE` (its picture from the side, which becomes the 3D model), `HOLD` (where the hands and the muzzle are) and `FIRE` (how he moves when it goes off). `npm test` fails until all three are there.
+
 ## Where things are
 
 | File | Job |
@@ -106,12 +112,14 @@ node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 OR
 | `src/creatures.js`, `calls.js` | the creatures, and their noises made on the spot |
 | `src/build.js`, `radar.js` | build mode, and the radar with its alarm |
 | `src/sentry.js`, `horde.js` | the sentry gun (any world), and the head aliens (one at a time, rarely; more often on Uranus). The head is a real person's face: the user confirmed they agreed to it being public (2026-12-22). Set `ALIENS = false` in horde.js to take it out of the build. `public/horde/head.*` is not in git |
-| `src/torch.js`, `torchu.js` | John's flashlight |
+| `src/torch.js`, `torchu.js` | your flashlight |
 | `src/wheels.js`, `map3d.js` | tyres, skids and burnouts, the 3D map |
 | `src/mp.js`, `server/mp.mjs` | multiplayer: browser side and server (server decides hits and damage) |
 | `src/quake.js` | Quake 1 movement and blast rules |
 | `src/cmd.js`, `cvar.js`, `console.js` | commands and binds, settings, the console window |
-| `src/gun.js`, `gunfx.js`, `gundata.js` | the six guns, their effects, and the generated picture index |
+| `src/gun.js`, `gunfx.js`, `gundata.js` | the guns, their effects, and the generated picture index |
+| `src/ranger.js` | the player everyone is: frames, colours, suits. `tools/build_ranger.py` makes his data from your own Quake `PAK0.PAK` |
+| `tools/build_hands.py` | the hands in the cockpit, out of the pilot `tools/build_pilot.py` makes |
 | `src/hud.js`, `input.js`, `audio.js` | screen text and map, controls, sound |
 | `tools/fetch_ephem.py`, `fetch_tle.py` | refresh live data from NASA JPL and CelesTrak |
 | `tools/build_guns.py` | `python -I tools/build_guns.py raw/brutal/pk3 <duke folder>` rebuilds gun pictures and sounds from an unpacked Brutal Doom v21 and Brutal Duke Nukem 3D |
@@ -139,10 +147,9 @@ Planets are calculated and never go stale. Satellite orbits drift after a week o
 - Small ground detail (rocks, grass, trees, fine bumps) is generated.
 - Clouds on Earth are a typical pattern, not live weather.
 - The ozone layer is drawn far brighter than real.
-- The pilot is a stylised sculpt based on the supplied picture.
 
 ## Sources
 
 NASA JPL Horizons, astronomy-engine, CelesTrak, Solar System Scope textures (CC BY 4.0), NASA/JPL/USGS maps, Sentinel-2 cloudless by EOX (contains modified Copernicus Sentinel data), AWS Terrain Tiles, MOLA, LOLA, HYG star database, Natural Earth, OpenStreetMap buildings by OpenFreeMap, national aerial photos (listed in the game's help), ElevenLabs for sound.
 
-Guns, their animations and sounds, and the blood, come from Brutal Doom v21 by Sergeant Mark IV and contributors. The Ripper comes from Brutal Duke Nukem 3D. Movement follows the published Quake source by id Software. Doom and Quake belong to id Software, Duke Nukem to Gearbox. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.
+Guns, their animations and sounds, and the blood, come from Brutal Doom v21 by Sergeant Mark IV and contributors. The Ripper comes from Brutal Duke Nukem 3D. Movement follows the published Quake source by id Software. The player is the original Quake player model, also by id Software. Doom and Quake belong to id Software, Duke Nukem to Gearbox. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.

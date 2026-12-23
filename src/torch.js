@@ -1,4 +1,4 @@
-// torch.js v1.0 - John's flashlight. A real cone on the ground (planet shader), a spot on rocks and objects (own light only), a faint beam, and a glow others can pick out from kilometres away.
+// torch.js v1.0 - your flashlight. A real cone on the ground (planet shader), a spot on rocks and objects (own light only), a faint beam, and a glow others can pick out from kilometres away.
 import * as THREE from 'three';
 import { S, pilot, toW, touch } from './main.js'; import { mp } from './mp.js'; import { label } from './cmd.js'; import * as snd from './audio.js';
 import { TORCH } from './torchu.js';

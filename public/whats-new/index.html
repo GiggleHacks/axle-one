@@ -42,7 +42,7 @@ footer.w{margin:96px auto 48px;padding-top:28px;border-top:1px solid var(--line)
 @media(max-width:760px){body{font-size:14px}section{margin-top:60px}.two,.two.flip{grid-template-columns:minmax(0,1fr);gap:18px}.two.flip>figure{order:0}.keys{grid-template-columns:repeat(3,minmax(0,1fr))}.pair{grid-template-columns:minmax(0,1fr)}h2{font-size:23px}.hero{height:62vh}}
 </style></head><body>
 <header class="hero"><img src="hero.jpg" alt="A rocket bursting on another pilot on the Moon, beside their ship" width="1280" height="720">
-<div><div class="w"><h1>What's new in AXLE ONE</h1><p>Ground you can dig through, buildings that come down, a world under the sea and a Sun that burns you. Updated December 23, 2026.</p><p><a href="../">Play the game</a></p></div></div></header>
+<div><div class="w"><h1>What's new in AXLE ONE</h1><p>Ground you can dig through, buildings that come down, the Quake guy, a world under the sea and a Sun that burns you. Updated December 23, 2026.</p><p><a href="../">Play the game</a></p></div></div></header>
 <main class="w">
 
 <section><h2>Everything breaks</h2>
@@ -53,6 +53,11 @@ footer.w{margin:96px auto 48px;padding-top:28px;border-top:1px solid var(--line)
 
 <section><h2>More mountains, more craters</h2>
 <p>Every world except Earth has higher mountains, rougher ground and many more craters, from a few steps wide to a few kilometres. Earth keeps its real heights.</p></section>
+
+<section><h2>Everyone is the Quake guy now</h2>
+<p>The player from the first Quake, with every movement he ever had. Each life gives you two loud colors and one of four space suits, and nobody else around you wears the same shirt.</p>
+<p>He holds the gun you are really using. Put it away with <kbd>Q</kbd> and it hangs on his back while he takes out the axe. He flinches when he is hit, and falls where he was shot.</p>
+<figure><img src="player.jpg" alt="Four players on the Moon in different suits and colors, each with a different gun" width="1280" height="720"></figure></section>
 
 <section><h2>Back from the dead, and fewer surprises</h2>
 <p>Get killed and your ship goes up where you fell. A new one puts you in space beside some other world. Jump out close to the ground and the ship comes down to you. Holding <kbd>Shift</kbd> now stretches the stars even near a planet. <kbd>Z</kbd> asks before it moves you, and your name stays what you picked on the start screen.</p>
@@ -185,7 +190,7 @@ cmdlist                 <i>lists every command</i></pre></div>
 <dl><dt>Right mouse</dt><dd>With rockets, it locks on. It used to zoom.</dd><dt><kbd>,</kbd></dt><dd>The boot. The side buttons on a mouse do it too.</dd><dt><kbd>B</kbd></dt><dd>Build mode.</dd><dt><kbd>J</kbd></dt><dd>Jumps out, any time.</dd><dt><kbd>N</kbd></dt><dd>Turns the narrator on. It starts off now.</dd><dt><kbd>I</kbd></dt><dd>Country borders are here now.</dd><dt><kbd>X</kbd></dt><dd>Cruise control in the ship, jetpack on foot.</dd><dt><kbd>1</kbd>–<kbd>0</kbd></dt><dd>Pick a gun.</dd><dt><kbd>`</kbd></dt><dd>Opens the console.</dd></dl></section>
 </main>
 <footer class="w"><a class="play" href="../">Play AXLE ONE</a>
-<p>Version __V__. Gun pictures and sounds come from Brutal Doom v21 by Sergeant Mark IV and contributors, and the Ripper from Brutal Duke Nukem 3D. Sentry models and sounds are from Team Fortress. Movement follows id Software's published Quake source.</p></footer>
+<p>Version __V__. Gun pictures and sounds come from Brutal Doom v21 by Sergeant Mark IV and contributors, and the Ripper from Brutal Duke Nukem 3D. Sentry models and sounds are from Team Fortress. The player is the one from Quake by id Software, and movement follows their published source.</p></footer>
 <script>
 const figs = [...document.querySelectorAll('.stage figure')], btns = [...document.querySelectorAll('.keys button')];
 const pick = i => { figs.forEach((f, j) => f.classList.toggle('on', i === j)); btns.forEach((b, j) => b.setAttribute('aria-pressed', i === j)); };

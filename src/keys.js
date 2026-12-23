@@ -5,7 +5,7 @@ const FOOT = [
   [() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'walk'], ['+jump', 'jump, hold in the air: jetpack'], ['+jet', 'hold: fly with the jetpack'], ['+attack', 'shoot'], [() => '1-9', 'choose a gun'], ['reload', 'reload'], ['kick', 'kick'],
   ['use', 'get in the ship'], ['callship', 'call the ship to you'], ['build', 'build walls, lights, a sentry gun'], ['torch', 'flashlight'], ['view', 'see yourself, or not'],
 ], DRIVE = [
-  [() => ['+forward', '+back'].map(c => label(c)).join(' '), 'drive, reverse'], [() => ['+moveleft', '+moveright'].map(c => label(c)).join(' '), 'steer'], ['+speed', 'hold: go faster'], ['+attack', 'fire the lasers'], ['+jump', 'take off'], ['use', 'get out and walk'], ['eva', 'jump out'], ['impulse 1', 'John stands up and shoots'], ['view', 'inside or outside'], ['map', 'star map'],
+  [() => ['+forward', '+back'].map(c => label(c)).join(' '), 'drive, reverse'], [() => ['+moveleft', '+moveright'].map(c => label(c)).join(' '), 'steer'], ['+speed', 'hold: go faster'], ['+attack', 'fire the lasers'], ['+jump', 'take off'], ['use', 'get out and walk'], ['eva', 'jump out'], ['impulse 1', 'stand up and shoot'], ['view', 'inside or outside'], ['map', 'star map'],
 ], SWIM = [
   [() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'swim where you look'], ['+jump', 'up'], ['+movedown', 'down'], ['+speed', 'hold: swim faster'], ['+attack', 'shoot'], [() => '1-9', 'choose a gun'], ['torch', 'flashlight'], ['use', 'back to the ship, or call it'],
 ];
