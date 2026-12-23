@@ -1,4 +1,4 @@
-# AXLE ONE v1.9.0
+# AXLE ONE
 
 A space exploration game in the browser, written from scratch. You fly the polished steel ship from `generated_video.mp4` through the real solar system, with real positions for the current time, and on to the stars and the galaxy.
 
@@ -15,8 +15,10 @@ node tools/build.mjs --dev    # same, with source maps and no minifying
 
 ```
 sh tools/deploy_mp.sh         # multiplayer server: service galaxy-mp on the VPS (only when server/ changed)
-sh tools/deploy.sh            # the game: dist/ to /var/www/galaxy, leaves the live data files alone
+sh tools/deploy.sh            # the game: new version number, build, dist/ to /var/www/galaxy, leaves the live data files alone
 ```
+
+The version number is on the start screen, in the top left corner while playing, and in the console (`version`). It lives in `package.json`. Every full `sh tools/deploy.sh` gives the game a new one, one past the number on the live site; for a bigger step, raise it in `package.json` first. Commit `package.json` after deploying.
 
 Multiplayer runs as the service `galaxy-mp` in `/opt/galaxy-mp` on 127.0.0.1:8946. nginx passes `/mp` to it. `https://galaxy.larrywew.fun/mp` shows how many are flying. Browsers must be able to reach the live tile servers listed under Sources.
 
