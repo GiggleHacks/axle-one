@@ -199,7 +199,15 @@ export class Gun {
   }
   bite() {                                                   // the gauntlet, two and a half metres like the boot
     const [p, d] = this.aim(), eye = S.view === 1 ? p : S.man.pos.clone().addScaledVector(t1.copy(S.man.pos).normalize(), .0012), q = eye.clone().addScaledVector(d, .0025); mpx.fire(eye, d, 17, 0); this.kick = Math.min(.6, this.kick + .2); let [b, k] = this.near(eye, q, true); const g = this.ground(eye, q, k, .3); if (g >= 0) { b = { ground: 1 }; k = g; } if (!b) return;
-    const h = eye.clone().lerp(q, Math.min(1, k)), up = h.clone().normalize(); this.snd('gaunthit', .7); S.shake = Math.max(S.shake, .35); this.S.spark(h, d.clone().multiplyScalar(-4).addScaledVector(up, 2), b.foot || b.drone?.critter ? 2 : 6, 3); if (b.foot) bleed(h, RED, d, 1); if (b.ground) return this.S.puff(h, up); if (b.wall) mpx.struck(b.wall, h, d, 3); if (b.rock) this.rock(b.rock, 8, up, true); else this.credit(b, 17, 1, d);
+    const h = eye.clone().lerp(q, Math.min(1, k)), up = h.clone().normalize(); this.snd('gaunthit', .7); S.shake = Math.max(S.shake, .35); this.S.spark(h, d.clone().multiplyScalar(-4).addScaledVector(up, 2), b.foot || b.drone?.critter ? 2 : 6, 3); if (b.foot) bleed(h, RED, d, 1);
+    if (b.ground) {                                            // lots of dust right away, then slowly chew into the ground
+      const al = (near.al || [.35, .3, .25]).map(x => Math.min(1, x * 1.7 + .04)); this.S.puff(h, up);
+      for (let i = 0; i < (this.low ? 5 : 12); i++) emit(t1.copy(h).addScaledVector(t2.set(R() - .5, R() - .5, R() - .5), .0009), t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.0055).addScaledVector(up, .002 + R() * .005), .8 + R() * 1.2, .7 + R() * .9, al, .75);
+      const same = this.sawAt && S.time - this.sawT < .6 && h.distanceTo(this.sawAt) < .0025; this.sawT = S.time; this.sawN = same ? this.sawN + 1 : 1; if (!same) this.sawAt = h.clone();
+      if (this.sawN >= 4 && this.sawN % 4 === 0) { DG.blast(h, d, 17); this.sawAt.copy(h); }
+      return;
+    }
+    if (b.wall) mpx.struck(b.wall, h, d, 3); if (b.rock) this.rock(b.rock, 8, up, true); else this.credit(b, 17, 1, d);
   }
   lockOn(p, d) { let b = 0, c = .990; for (const h of mpx.hulls()) { if (!h.id || h.me) continue; const v = t4.copy(h.p).sub(p), l = v.length(); if (l > .9 || l < .012) continue; const k = v.dot(d) / l; if (k > c) { c = k; b = h.id; } } return b; }       // rockets chase a ship you point at
   muzzle(o, side = 0) { if (S.view === 1) { const p = cam.aspect < 1 ? .8 : 1; o.set(side * .13, -.13 * p, -.62).applyQuaternion(cam.quaternion).multiplyScalar(.001); } else { const g = pilot.gun; g.updateWorldMatrix(true, false); o.copy(g.userData.hold.muzzle).applyMatrix4(g.matrixWorld).multiplyScalar(.001); } if (S.F.rot) o.applyQuaternion(S.F.b.qInv); return o.add(camF); }
