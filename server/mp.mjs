@@ -71,7 +71,17 @@ function save(last) {                                        // to a second file
   busy = true; fs.writeFile(FILE + '.new', text(), e => { if (e) { busy = false; dirty = true; return console.error('not saved:', e.message); } fs.rename(FILE + '.new', FILE, e => { busy = false; if (e) { dirty = true; console.error('not saved:', e.message); } }); });
 }
 setInterval(() => save(), FAST ? 1000 : 15e3);
+// ---------------------------------------------------------------- the streets of Earth: cars people drive, what they blow up, how many stars the police gave them. Only passed on to people nearby, never kept
+const NEAR = 3, onEarth = p => p.s && p.s[M.b] === 'earth' && p.s[M.rot], lim = (a, n) => a.every(v => Math.abs(v) <= n), spare = (p, k, per, most, now) => { const b = (p.bk ||= {})[k] ||= [most, now]; b[0] = Math.min(most, b[0] + (now - b[1]) / per); b[1] = now; return b[0] >= 1 && (b[0]--, true); }, thing = s => typeof s === 'string' && /^[\w\-,.:/]{1,48}$/.test(s) ? s : undefined;
+const nearby = (p, o, km = NEAR) => { const t = JSON.stringify(o), a = at(p); for (const q of flying()) if (q !== p && same(p, q) && dist(at(q), a) < km) send(q, t); };
 const DO = {
+  car(p, m, now) {
+    if (!onEarth(p) || !foot(p) || !spare(p, 'car', 70, 12, now)) return; if (m.x) return nearby(p, { t: 'car', id: p.id, x: 1 }); if (!Number.isInteger(m.k) || m.k < 0 || m.k > 20 || !vec(m.p) || !vec(m.h) || !lim(m.h, 1.01) || !vec(m.v) || !lim(m.v, 400) || !vec(m.c) || !lim(m.c, 1.5) || !vec(m.a) || !lim(m.a, 7) || !num(m.y) || Math.abs(m.y) > 300 || !num(m.l) || dist(at(p), m.p) > .25) return;
+    nearby(p, { t: 'car', id: p.id, k: m.k, c: m.c, p: m.p, h: m.h, v: m.v, y: m.y, f: m.f & 15, l: near1(m.l), a: m.a, i: thing(m.i) });
+  },
+  cboom(p, m, now) { if (!onEarth(p) || !vec(m.p) || !num(m.r) || m.r <= 0 || !spare(p, 'cb', 200, 10, now) || dist(at(p), m.p) > 1.5) return; nearby(p, { t: 'cboom', id: p.id, p: m.p, r: Math.min(12, m.r), i: thing(m.i), c: m.c ? 1 : undefined }); },
+  chit(p, m, now) { const v = P.get(m.id); if (!v || v === p || !v.on || !onEarth(p) || !same(p, v) || !num(m.n) || m.n <= 0 || dist(at(p), at(v)) > 1.6 || now < v.safe || !spare(p, 'ch', 60, 16, now)) return; send(v, { t: 'chit', id: p.id, n: Math.min(60, m.n) }); },
+  star(p, m, now) { if (!Number.isInteger(m.n) || m.n < 0 || m.n > 5 || !p.s || !spare(p, 'st', 700, 6, now)) return; const o = { t: 'star', id: p.id, n: onEarth(p) ? m.n : 0 }; nearby(p, o, 60); },
   boom(p, m, now) {                                         // I flew into the ground. Everyone hears of it. The crater travels as a 'dig'
     if (!p.s || !p.s[M.rot] || p.s[M.b] !== m.b || foot(p) || !vec(m.p) || !num(m.v) || now < p.boomT + 4000 || dist(m.p, ship(p)) > 5) return; p.boomT = now; p.boomAt = m.p; p.craters = 2; p.safe = now + 12000; p.ks = 0; p.sh = SHIP; p.hp = BODY;
     all({ t: 'boom', id: p.id, b: m.b, p: m.p, v: Math.round(Math.max(250, Math.min(5000, m.v))), d: m.d === 0 ? 0 : 1 }, p); crown();

@@ -56,14 +56,14 @@ export function wreck(o, v, burn) {
   if (o.mv) d.v.add(o.mv.vel); d.o = { street: 1, wreck: d, id: 'w' + o.id, key: 'w' + o.id, p: d.p, c: d.p, q: d.q, s: 1, r: K.l * .3, box: [K.w / 2, K.h, K.l / 2], mid: 1, hp: 1e9 }; ST.down.push(d); while (ST.down.length > ND) ST.down.shift(); ST.hk = 1; return d;
 }
 export function fling(o, v, burn) {
-  if (!ST.live.includes(o)) return; const was = o.by; drop(o); o.by = was; const d = wreck(o, v, burn), vol = EA.vol(o.p); if (o === S.car) ST.mine?.(d, burn);
+  if (o.ghost || !ST.live.includes(o)) return; const was = o.by; drop(o); o.by = was; const d = wreck(o, v, burn), vol = EA.vol(o.p); if (o === S.car) ST.mine?.(d, burn);
   snd.play('clang', Math.min(.8, .7 * vol + .02), .6 + R() * .3); if (burn) boom(d.p, vol, SPEC[o.k], o.by); else { if (R() < .3) d.fuse = 1.6 + R() * 3; DB.burst(d.p, v.clone().multiplyScalar(.5), { n: low ? 5 : 12, size: .28, speed: 7, mix: [0, 0, 1, 3], glow: 0 }); glassy(d.p, v, 5); } EA.note('crash', d.p, 70, o.by); return d;
 }
 function boom(p, vol, K, by) { const up = t1.copy(p).normalize().clone(); M.gun.S.boom(p.clone(), up, K.l > 8 ? 4.5 : 3); DB.burst(p, null, { n: low ? 14 : 34, size: .45, speed: 15, mix: [0, 0, 1, 2, 3, 3], glow: .6 }); snd.play(R() < .5 ? 'bd_explode1' : 'bd_explode2', .6 * vol + .02, .85 + R() * .2); snd.play('boom_deep2', .5 * vol, 1.1); S.shake = Math.max(S.shake, 1.2 * vol); EA.note('blast', p, 160, by); }
 const glassy = (p, v, n = 4) => { const c = [.5, .62, .66]; for (let i = 0; i < (low ? n / 2 : n); i++) M.emit(t1.copy(p).add(t2.set(rnd(.0006), rnd(.0006), rnd(.0006))), t2.set(rnd(.004), rnd(.004), rnd(.004)).addScaledVector(t3.copy(p).normalize(), .002), .05 + R() * .07, .5 + R() * .5, c, 1); EA.hear('glass', p, .35, 18, .9 + R() * .3); };
 // the tank goes up: hurts everything near, and that may go up too
 export function explode(o, by) {
-  if (o.boomed || !(ST.live.includes(o) || o.run)) return; o.boomed = 1; by = by || o.by; const p = o.p.clone(), up = EA.upOf(p), K = SPEC[o.k], mine = o === S.car; drop(o); EA.sound('clang', p, .7, .55); const d = wreck(o, up.clone().multiplyScalar(6.5 + R() * 5).add(t2.set(rnd(3), rnd(3), rnd(3))), true); d.w.multiplyScalar(1.6); if (o.v) d.v.addScaledVector(o.v, .7); if (mine) ST.mine?.(d, 1);
+  if (o.boomed || o.ghost || !(ST.live.includes(o) || o.run)) return; o.boomed = 1; by = by || o.by; const p = o.p.clone(), up = EA.upOf(p), K = SPEC[o.k], mine = o === S.car; drop(o); EA.sound('clang', p, .7, .55); const d = wreck(o, up.clone().multiplyScalar(6.5 + R() * 5).add(t2.set(rnd(3), rnd(3), rnd(3))), true); d.w.multiplyScalar(1.6); if (o.v) d.v.addScaledVector(o.v, .7); if (mine) ST.mine?.(d, 1);
   DB.burst(d.p, null, { n: low ? 14 : 34, size: .45, speed: 15, mix: [0, 0, 1, 2, 3, 3], glow: .6 }); glassy(d.p, null, 8); ST.boomed?.(o, d); EA.bang(d.p, K.l > 8 ? 8 : 5.5, by, { from: d }); return d;
 }
 function fallLamp(o, v) { if (ST.fallLamp) return ST.fallLamp(o, v); drop(o); const up = t1.copy(o.p).normalize().clone(); DB.burst(o.p.clone().addScaledVector(up, .002), null, { n: 7, size: .5, speed: 6, mix: [1, 1, 1, 0, 3], glow: .2 }); snd.play('clang', .5 / (1 + o.p.distanceTo(M.focus) * 1000 / 40), 1.3); }
@@ -76,7 +76,7 @@ export function hit(o, dmg, own, at, d, kick) {
 }
 const rock = (o, k, at) => { o.sway = Math.min(1.5, (o.sway || 0) + k); o.swayT = 0; if (at) { const l = t1.copy(at).sub(o.p).applyQuaternion(qa.copy(o.q).invert()); o.swayS = Math.sign(l.x) || 1; } if (!o.mv && !o.run) ST.busy.add(o); };
 export function hurt(o, dmg, own, at, d) {
-  if (o.boomed) return; if (own) o.by = true; ST.onHurt?.(o, dmg, own); if (o.mv) TF.frighten(o.mv.d ||= TF.driver(), 1, R()); if (at) {
+  if (o.boomed) return; if (o.ghost) { if (own) ST.tell?.(o, dmg); if (at) M.gun.S.spark(at, EA.upOf(o.p).multiplyScalar(4).clone(), 3, 3); return; } if (own) o.by = true; ST.onHurt?.(o, dmg, own); if (o.mv) TF.frighten(o.mv.d ||= TF.driver(), 1, R()); if (at) {
     const K = SPEC[o.k], up = EA.upOf(o.p), l = t1.copy(at).sub(o.p).multiplyScalar(1000).applyQuaternion(qa.copy(o.q).invert()), v = d ? t2.copy(d).multiplyScalar(-7).addScaledVector(up, 3).clone() : up.clone().multiplyScalar(5); M.gun.S.spark(at, v, low ? 2 : 4, 3); EA.sound('clang', at, .16 + Math.min(.4, dmg * .02), 1.5 + R() * .7, 24); if (l.y > K.h * .58 && R() < .55 && (o.glass = (o.glass || 0) + 1) < 7) glassy(at, null, 5); if (Math.abs(l.z) > K.l * .42 && l.y < K.h * .62 && !o.noL) { if (l.z < 0) o.noL = 1; glassy(at, null, 3); } rock(o, Math.min(.6, dmg * .05), at);
   }
   o.hp -= dmg; if (o.mesh) { o.mesh.instanceColor.setXYZ(o.i, ...shade(o)); o.mesh.instanceColor.needsUpdate = true; } else shade(o); if (!o.mv && !o.run && o.hp < o.max * .6) ST.busy.add(o);

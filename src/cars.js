@@ -123,7 +123,7 @@ function sounds(c, a, dt) {
 export function update(dt) {
   if (S.car && (S.mode !== 'WALK' || S.F.b?.key !== 'earth' || S.dead)) { if (S.mode === 'WALK') leave(1); else { S.car.driver = null; S.car = null; RO.stop(); motor(0, 0); } } if (!EA.alive()) { if (!S.car && ST.run.length) { for (const c of ST.run) c.out = 1; ST.run.length = 0; } return; }
   if (!SR.cityOf()) return; for (const c of [...ST.run]) {
-    if (c.out) continue; if (c.ghost) { c.ghost(c, dt); pose(c, dt); } else if (c !== S.car) { if (c.ai) drive(c, c.ai(c, dt) || NO, dt); else if (c.v.lengthSq() > .01 || c.air || Math.abs(c.spin) > .02 || c.hold || c.sway || c.age < 1) { if (c.hold && !S.hop) c.hold = 0; drive(c, NO, dt); } } if (c.out) continue; SR.sick(c, dt); if (!c.ai && c !== S.car && c.p.distanceTo(M.focus) > .4) SR.drop(c);
+    if (c.out) continue; if (c.ghost) { c.ghost(c, dt); if (c.fly) pose2(c, EA.upOf(c.p), dt); else pose(c, dt); } else if (c !== S.car) { if (c.ai) drive(c, c.ai(c, dt) || NO, dt); else if (c.v.lengthSq() > .01 || c.air || Math.abs(c.spin) > .02 || c.hold || c.sway || c.age < 1) { if (c.hold && !S.hop) c.hold = 0; drive(c, NO, dt); } } if (c.out) continue; SR.sick(c, dt); if (!c.ai && c !== S.car && c.p.distanceTo(M.focus) > .4) SR.drop(c);
   } if ((CA.tt = (CA.tt || 0) - dt) < 0) { CA.tt = 2; trim(); }
 }
 export function init() {
