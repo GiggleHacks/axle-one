@@ -64,8 +64,11 @@ export const SURF_F = /* glsl */`
 uniform mat4 uSite; uniform vec2 uSiteS;          // the rectangle where a hand made place brings its own ground
 #if !defined(BASE) && !defined(CITY)
 uniform sampler2D uHole; uniform float uHoleOn;
+#ifdef NIGHT
+uniform sampler2D uRoad; uniform vec4 uRoadT; uniform float uRoadOn;
 #endif
-uniform sampler2D uMap, uNight, uTile, uDetT; uniform vec4 uTileT; uniform float uTileOn, uDetA, uTime, uAmb, uSea, uGas, uFade, uBump, uInv, uExp; uniform vec3 uTint, uNorth, uTileTint; uniform vec4 uRing, uLamp, uTileBT, uTorchP[4]; uniform vec3 uTorchD[4]; uniform float uMatch, uMatchL; uniform sampler2D uTileB; uniform vec2 uNite; uniform sampler2D uRingT;
+#endif
+uniform vec4 uShine; uniform sampler2D uMap, uNight, uTile, uDetT; uniform vec4 uTileT; uniform float uTileOn, uDetA, uTime, uAmb, uSea, uGas, uFade, uBump, uInv, uExp; uniform vec3 uTint, uNorth, uTileTint; uniform vec4 uRing, uLamp, uTileBT, uTorchP[4]; uniform vec3 uTorchD[4]; uniform float uMatch, uMatchL; uniform sampler2D uTileB; uniform vec2 uNite; uniform sampler2D uRingT;
 varying vec3 vRel, vN, vUp; varying vec2 vG, vUv, vDet; varying float vH;
 #ifdef CITY
 varying vec2 vP; flat varying vec4 vW; flat varying vec3 vC; uniform float uBrick, uDust; float h1(float x){ return fract(sin(x*127.1)*43758.5); } float h2(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5); }
@@ -118,7 +121,23 @@ void main(){
     vec3 rf = reflect(rd,N); float sky = clamp(dot(rf,up)*.5+.55,0.,1.); vec3 gl = mix(vec3(.018,.024,.030), vec3(.16,.23,.32), sky*sky*(.35+.65*pow(1.-max(dot(-rd,N),0.),2.)))*mix(mix(.75,1.25,h2(id+s*91.)),1.,far); col = mix(w, gl, win); col *= mix(.55,1.,smoothstep(0.,5.,vP.y)); glow = win*mix(step(h2(id*1.7+s*37.), .30+.25*tall), (.30+.25*tall)*.42, far);
   } else col *= mix(.92,1.06,vW.z);
   #endif
-  if(uSea > 0.) wet = smoothstep(.0,.05, wc.b - wc.r*1.25)*smoothstep(.34,.12,wc.r)*uSea;
+  float road = 0.;
+  #if defined(NIGHT) && !defined(BASE) && !defined(CITY)
+  if(uRoadOn > 0.){                                                // the streets: asphalt, pavements, kerbs and paint. The picture says how far it is to the kerb, the middle line and the next crossing (roads.js)
+    vec4 r = texture2D(uRoad, vUv*uRoadT.zw+uRoadT.xy); float dm = dist/uInv, sd = r.r*18.-6., c = (r.g-.5)*18., j = r.a*25.5, hw = abs(c)+sd, aa = max(fwidth(vDet.x)+fwidth(vDet.y), .012)*.6;
+    float st = smoothstep(-aa,aa,sd), pv = smoothstep(-3.2-aa,-3.2+aa,sd)*(1.-st)*smoothstep(2.7,3.,hw), n1 = det(vDet/7.3).b, n2 = det(vDet.yx/1.7).b, n3 = det(vDet/41.).b;
+    if(st+pv > .002){
+      float keep = 1.-smoothstep(700.,2600.,dm); if(uMatch > 0.) keep *= mix(.92,.30,smoothstep(120.,700.,dm));          // where there are sharp photos the street is already in them, from high up
+      vec3 as = vec3(.098,.100,.104)*(.72+.42*n1+.3*(n3-.5)); as *= 1.-.16*smoothstep(.9,.2,abs(abs(c)-hw*.5)-.0)*step(3.,hw); as += (n2-.5)*.035; vec3 sl = vec3(.33,.325,.31)*(.80+.34*n1);
+      { vec2 f = abs(fract(vDet/1.5)-.5); sl *= 1.-.28*smoothstep(.47,.495,max(f.x,f.y))*(1.-smoothstep(25.,70.,dm)); } sl = mix(sl, vec3(.46,.455,.44), smoothstep(-.34-aa,-.34+aa,sd));
+      float mk = 0., yl = 0., big = step(5.05,hw), two = step(3.3,hw), far = 1.-smoothstep(260.,700.,dm), w = max(.085, aa*.9), un = min(1., .085/w*1.35);
+      if(far > 0. && two > 0.){ float run = smoothstep(6.1,6.4,j), dash = smoothstep(.42,.46,r.b), ln = smoothstep(w+aa,w,abs(abs(c)-.17))*big + smoothstep(w+aa,w,abs(c))*(1.-big)*dash; yl = ln*run*un; mk = smoothstep(w+aa,w,abs(abs(c)-hw*.52))*dash*big*run*un; mk = max(mk, smoothstep(w+aa,w,abs(sd-.45))*big*run*un*.8);
+        float z = smoothstep(1.2,1.4,j)*smoothstep(4.4,4.2,j); mk = max(mk, z*mix(smoothstep(.22,.28,abs(fract(c/1.15)-.5)), .5, smoothstep(.25,.7,aa))*smoothstep(.2,.35,sd)*.95); mk = max(mk, smoothstep(5.2-aa,5.2,j)*smoothstep(5.65+aa,5.65,j)*.9*step(3.3,hw)); mk *= far*(.62+.5*n2); yl *= far*(.7+.4*n2); }
+      vec3 rc = mix(as, sl, pv/(st+pv+1e-4)); rc = mix(rc, vec3(.56,.56,.54), clamp(mk,0.,1.)*st); rc = mix(rc, uRoadOn > 1.5 ? vec3(.56,.38,.055) : vec3(.56,.56,.54), clamp(yl,0.,1.)*st);
+      road = clamp(st+pv,0.,1.)*keep; col = mix(col, rc, road); }
+  }
+  #endif
+  if(uSea > 0.) wet = smoothstep(.0,.05, wc.b - wc.r*1.25)*smoothstep(.34,.12,wc.r)*uSea*(1.-road);
   float land = 0.;
   #ifdef GAS
   #ifndef BASE
@@ -141,12 +160,15 @@ void main(){
     #else
     float dm = dist/uInv; vec4 fw = vec4(1.-smoothstep(5e3,3e4,dm),1.-smoothstep(1.2e3,8e3,dm),1.-smoothstep(200.,1500.,dm),1.-smoothstep(30.,260.,dm)); vec3 a = mix(vec3(.5),det(vDet/2048.+.31*det(vDet.yx/7300.).rg),fw.x), b = mix(vec3(.5),det(vDet/256.+.2*a.rg),fw.y), c = mix(vec3(.5),(det(vDet.yx/31.3)+det(vec2(.8*vDet.x-.6*vDet.y,.6*vDet.x+.8*vDet.y)/19.7+b.rg*.1)-1.)*.8+.5,fw.z), d = mix(vec3(.5),(det(vDet/4.1)+det(vec2(.6*vDet.x+.8*vDet.y,.6*vDet.y-.8*vDet.x)/2.9)-1.)*.8+.5,fw.w); 
     if(wet > .3){ vec3 w1 = det(vDet/64.+vec2(uTime*.011,uTime*.007)), w2 = det(vDet.yx/23.27-vec2(uTime*.02,-uTime*.013)); N = normalize(up + (e*(w1.r+w2.r-1.)+n*(w1.g+w2.g-1.))*.16*near); }
-    else { float s = (a.b-.5)*.5+(b.b-.5)*.6+(c.b-.5)*.6+(d.b-.5)*.5; float da = uDetA*(uMatch > 0. ? mix(1.25,.35,smoothstep(12.,220.,dm)) : 1.); col *= 1.+s*da; vec2 q = ((b.rg-.5)*.8+(c.rg-.5)*1.1+(d.rg-.5)*.9)*da*uBump; N = normalize(N + e*q.x + n*q.y); }
+    else { float s = (a.b-.5)*.5+(b.b-.5)*.6+(c.b-.5)*.6+(d.b-.5)*.5; float da = uDetA*(1.-.82*road)*(uMatch > 0. ? mix(1.25,.35,smoothstep(12.,220.,dm)) : 1.); col *= 1.+s*da; vec2 q = ((b.rg-.5)*.8+(c.rg-.5)*1.1+(d.rg-.5)*.9)*da*uBump; N = normalize(N + e*q.x + n*q.y); }
     #endif
   }
   if(burn > 0.){ vec3 e = normalize(cross(uNorth, up)), n = cross(up, e); vec2 q = det(vDet/1.9).rg-.5; N = normalize(N + (e*q.x+n*q.y)*burn*1.3); col = mix(col, col*(.22+.5*det(vDet/1.3).b)+vec3(.012,.009,.007), burn*.9); wet *= 1.-burn; }
   float sl = dot(N,uSun), day = smoothstep(-.1,.12,dot(up,uSun)); vec3 sT = exp(-sunTau(pw*max(1.,1.00005/length(pw))));
   float lit = max(sl,0.); 
+  #ifdef BARE
+  { float mu = max(dot(N,-rd), .16), ls = 1.7*lit/(lit+mu+.02), a = acos(clamp(dot(-rd,uSun),-1.,1.)); lit = mix(lit, min(ls,1.), .55)*(.80+.40*exp(-a/.11)); }          // dust without air: light comes straight back at you, so a full moon is flat and bright to its very edge, and the ground around your own shadow glows
+  #endif
   #ifdef GAS
   lit = mix(pow(clamp(sl*.96+.04,0.,1.),.85), lit, land);
   #endif
@@ -157,6 +179,9 @@ void main(){
   lit *= 1.-inn;
   #endif
   vec3 L = sT*lit*3.0 + uAmb*(.25+day);
+  #ifdef BARE
+  L += vec3(.62,.80,1.10)*uShine.w*max(dot(N,uShine.xyz)*.9+.1,0.);          // earthshine
+  #endif
   #ifdef ATMO
   L += uBR/max(max(uBR.r,uBR.g),max(uBR.b,1e-4))*day*.18*min(1.,uAtm.y*uBR.b);
   #endif

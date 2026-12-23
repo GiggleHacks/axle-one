@@ -1,7 +1,7 @@
-// impact.js v1.1 - a ship that hits a world at speed: fireball, shock ring, rocks and soil thrown high and a dust cloud you can see from far off.
+// impact.js v1.2 - a ship that hits a world at speed: fireball, shock ring, rocks and soil thrown high and a dust cloud you can see from far off.
 // The rules and the crater's shape live in crater.js, the hole itself in dig.js. Here is what you see and hear, and what goes to the others.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, low } from './main.js'; import * as A from './arena.js'; import * as C from './crater.js'; import * as DG from './dig.js'; import * as TR from './trail.js'; import * as snd from './audio.js'; import * as F from './fmt.js'; import { latOf, lonOf } from './ephem.js'; import { albedo } from './near.js'; import { tx, mp, body as bodyOf } from './mp.js';
+import * as M from './main.js'; import { S, low } from './main.js'; import * as A from './arena.js'; import * as C from './crater.js'; import * as DG from './dig.js'; import * as DB from './debris.js'; import * as TR from './trail.js'; import * as snd from './audio.js'; import * as F from './fmt.js'; import { latOf, lonOf } from './ephem.js'; import { albedo } from './near.js'; import { tx, mp, body as bodyOf } from './mp.js';
 const V = THREE.Vector3, Q = THREE.Quaternion, R = Math.random, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, t1 = new V(), t2 = new V(), t4 = new V(), m4 = new THREE.Matrix4(), qa = new Q();
 const CAP = low ? 900 : 2600;
 let hud, world, group, puffs, attr, light, rockGeo, rockMat;
@@ -52,21 +52,23 @@ export function diving(up) {
   if (on) { const vn = -S.vel.dot(up); if (vn > .25 && S.navAlt / vn < 4 && S.time > (S.warnedDive || 0)) { S.warnedDive = S.time + 45; hud.toast('Pull up!', 'Let go of the boost or lift the nose, or you will hit the ground.', 'bad'); snd.play('bd_bepbep', .35, 1); } }
   return on;
 }
-// the ship met the ground at vn m/s. True when that was a crash, and there is nothing left to land
-export function crash(up, vn) {
-  if (!C.isCrash(vn) || S.dead || !S.nav || S.nav.type === 'star') return false;
-  const b = S.F.b, P = world.planets.get(b), p = S.pos.clone(), roof = !!P && (p.length() - P.terrain(p)) * 1000 > 8, back = S.vel.clone().addScaledVector(up, -S.vel.dot(up)); if (back.lengthSq() < 1e-8) M.fwdOf(S.q, back).addScaledVector(up, -back.dot(up)); back.normalize().negate();
-  tx({ t: 'boom', b: b.key, p: p.toArray().map(x => +x.toFixed(6)), v: Math.round(vn), d: roof ? 0 : 1 }); strike(b, p, vn, !roof); DG.crater(p, C.sizeOf(vn), !roof);          // the server believes a crater only after its crash. On a roof: the building takes it, no hole down in the street
+// the ship ran into a building at p going vn m/s, wall leaning towards n: part of the building goes
+export function smash(p, n, vn) { const q = p.clone().addScaledVector(n, -.0045); DG.blast(q, n.clone().negate(), vn > 30 ? 9 : 2); }
+// the ship met the ground at vn m/s, or a building (wall). True when that was a crash, and there is nothing left to land
+export function crash(up, vn, wall) {
+  if ((!wall && !C.isCrash(vn)) || S.dead || !S.nav || S.nav.type === 'star') return false;
+  const b = S.F.b, P = world.planets.get(b), p = S.pos.clone(), high = P ? (p.length() - P.terrain(p)) * 1000 : 0, roof = high > Math.max(8, C.sizeOf(vn) * 2.4), back = S.vel.clone().addScaledVector(up, -S.vel.dot(up)); if (back.lengthSq() < 1e-8) M.fwdOf(S.q, back).addScaledVector(up, -back.dot(up)); back.normalize().negate();
+  tx({ t: 'boom', b: b.key, p: p.toArray().map(x => +x.toFixed(6)), v: Math.round(vn), d: roof ? 0 : 1 }); strike(b, p, vn, !roof); DG.crater(p, C.sizeOf(vn), !roof); for (let i = 0; i < (low ? 2 : 5); i++) DB.burst(p, S.vel.clone().multiplyScalar(250).clampLength(0, 70), { n: 60, size: [.5, 1.1, 1.9, .8, 2.6][i], speed: 26 + i * 11, mix: [[0, 1, 3, 2], [7, 7, 6, 0], [7, 6, 6], [0, 3, 1, 3], [6, 7]][i], glow: i ? 0 : 1, tint: i === 1 || i === 2 || i === 4 ? soil(b, p).map(x => x * 1.6 + .04) : null });          // the server believes a crater only after its crash. On a roof: the building takes it, no hole down in the street
   if (S.god) { S.vel.set(0, 0, 0); M.touchdown(up, 5); return true; }
   const ground = p.clone().setLength(P ? Math.min(P.terrain(p), p.length()) : p.length());
-  A.die('', ['You hit the ground', `At ${F.num(Math.round(vn * 3.6))} km/h. That hole is yours. A new ship is on its way.`], true);
-  S.dead = WATCH; S.crash = { F: b, p: ground, up: up.clone(), side: back, R: C.sizeOf(vn), t: S.time }; return true;
+  A.die('', [wall ? 'You flew into a building' : 'You hit the ground', `At ${F.num(Math.round(vn * 3.6))} km/h. ${roof ? 'That damage' : 'That hole'} is yours, and it stays for everyone to see. A new ship is on its way.`], true);
+  S.dead = WATCH; S.crash = { town: (M.city()?.town(p) || 0) > 6, F: b, p: ground, up: up.clone(), side: back, R: C.sizeOf(vn), t: S.time }; return true;
 }
-const WATCH = 8;                                              // seconds you watch your own crater before the new ship
+const WATCH = 11;                                             // seconds you watch your own crater before the new ship
 // the camera for those seconds, drawing back from the blast. Sets q and at (km, frame axes)
 export function view(q, at) {
   const X = S.crash; if (!X) return false; if (!(S.dead > 0) || X.F !== S.F.b) { S.crash = null; return false; }
-  const t = S.time - X.t, m = X.R / 1000; at.copy(X.p).addScaledVector(X.side, m * (4.2 + t * .55)).addScaledVector(X.up, m * (2 + t * .42)); M.lookQ(t1.copy(X.p).addScaledVector(X.up, m * (1.1 + Math.min(t, 4) * .25)).sub(at).normalize(), X.up, q); at.sub(S.pos); return true;   // the camera is placed from the ship
+  let m = X.R / 1000; const t = S.time - X.t, e = 1 - Math.exp(-t * .55), side = t2.copy(X.side).applyAxisAngle(X.up, .5 * t / WATCH * 3.2).clone(); m = Math.max(.045, m); at.copy(X.p).addScaledVector(side, m * (X.town ? 1.7 + e * 2.6 + t * .12 : 3 + e * 5.2 + t * .22)).addScaledVector(X.up, m * (X.town ? 2.4 + e * 3.6 + t * .14 : 1.5 + e * 3.1 + t * .16));          /* between houses you have to look from higher up to see the hole */ { const P = world.planets.get(X.F); if (P) at.setLength(Math.max(at.length(), M.groundAt(at) + .012)); } M.lookQ(t1.copy(X.p).addScaledVector(X.up, m * (.5 + Math.min(t, 4) * .16)).sub(at).normalize(), X.up, q); at.sub(S.pos); return true;   // the camera is placed from the ship
 }
 // somebody else's crash. The hole comes from dig.js by itself
 export function remote(m) {

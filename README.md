@@ -88,7 +88,13 @@ A rocket, a BFG ball, a ship laser or a crashing ship takes a bite out of the gr
 
 - `src/carve.js`: the shape of a hole and all holes of a world, plain maths. `src/dig.js`: drawing them, walking and flying in them.
 - `src/building.js`: one building made of walls, floors and columns. Each blast cuts parts open, parts with no way down to the ground fall, and a storey that has lost about half its strength brings the building down. `src/ruin.js`: puts it in the city, with the collapse, dust and rubble.
-- The server keeps the last 600 blasts of each world for three hours, in memory, and gives them to whoever arrives. Every browser works out the same holes and ruins from that list. Restarting the server clears it.
+- The server keeps the last 600 blasts of each world for 30 days and gives them to whoever arrives. Every browser works out the same holes and ruins from that list. When it is full, small holes from guns go before crash craters. They are saved in `/var/lib/galaxy-mp/holes.json`, so a restart keeps them.
+
+## Streets, wrecks and the Moon flags
+
+- `src/roads.js`: turns the street layer of the map tiles into a picture of the streets, and says where cars, trees and lamps stand. `src/streets.js`: shows them near the player, runs the traffic and throws things over. Everybody sees the same cars, because they come from the map and the clock.
+- `src/crater.js`: how hard a hit is: fine, wheels off, or a crash. The limits are at the top. `src/bust.js`: the wheels coming off, the tumbling and the rebuild (one press of F). `src/impact.js`: the big crash and the wide view after it.
+- `src/flags.js`: the six Apollo landing sites, and `src/apollo.js`: the flag, lander, rover and footprints there. Lander and rover positions are from LROC. How far the flag stands from its lander is a guess. Nobody can dig within 60 m of a flag.
 
 ## Tests
 
@@ -116,6 +122,7 @@ A new gun needs one row in each of three lists in `src/gunfx.js`: `SIDE` (its pi
 | `src/burn.js`, `warp.js` | burning up in the Sun; star streaks at speed |
 | `src/blood.js` | Brutal Doom's blood: sprays, drops, guts (pictures built by `tools/build_blood.py`) |
 | `src/gore.js`, `build.js`, `keys.js` | how animals die and things break apart; walls and other buildings; the key list on screen |
+| `src/roads.js`, `streets.js`, `bust.js`, `flags.js`, `apollo.js` | streets, cars and trees; the ship losing its wheels; the Apollo sites |
 | `src/ephem.js`, `sats.js` | where every planet, moon, spacecraft and satellite is right now |
 | `src/planet.js`, `glsl.js` | planets, atmospheres, streamed imagery and terrain |
 | `src/sky.js`, `world.js` | stars, Milky Way, galaxy, black hole, lighting |

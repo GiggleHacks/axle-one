@@ -1,6 +1,6 @@
-// mp.mjs v2.3 - AXLE ONE multiplayer. Keeps who is flying, passes positions and chat around, referees every hit, runs the drones and keeps score. Stores nothing on disk.
-// PORT (default 8946), HOST (127.0.0.1), ORIGINS (comma list of allowed sites). nginx passes /mp here. FAST=1 makes drones come quickly, for tests.
-import http from 'http'; import { WebSocketServer } from 'ws'; import { HOT, HOT_MS, hotAt, RACES } from '../src/spots.js';
+// mp.mjs v2.4 - AXLE ONE multiplayer. Keeps who is flying, passes positions and chat around, referees every hit, runs the drones and keeps score. Craters, holes and broken buildings are saved in STORE, so they are still there after a restart; nothing about people is ever written down.
+// STORE (a folder, none: nothing is saved), PORT (default 8946), HOST (127.0.0.1), ORIGINS (comma list of allowed sites). nginx passes /mp here. FAST=1 makes drones come quickly, for tests.
+import http from 'http'; import fs from 'fs'; import path from 'path'; import { WebSocketServer } from 'ws'; import { HOT, HOT_MS, hotAt, RACES } from '../src/spots.js';
 const PORT = +process.env.PORT || 8946, HOST = process.env.HOST || '127.0.0.1', ORIGINS = (process.env.ORIGINS || 'https://galaxy.larrywew.fun').split(','), FAST = !!process.env.FAST;
 const TICK = 25, MID = 8, FAR = 24, CLOSE = 60, MAX = 80, PER_IP = 10, MAX_MSG = 1200, RATE = 160, IDLE = 180e3;   // ms per snapshot. People within CLOSE km get every report, the rest of the same world the newest one every MID ticks, other worlds every FAR ticks. Then the limits
 const COLORS = ['#ff9a63', '#6fd3ff', '#8dffb0', '#ffd75e', '#ff8fb8', '#b7a2ff', '#5ff0de', '#ffb35c', '#a8e05f', '#ff7d7d', '#86b8ff', '#f2a3ff'];
@@ -59,20 +59,31 @@ srv.on('upgrade', (q, sock, head) => {
   sock.on('error', () => { }); if (!ORIGINS.includes('*') && !ORIGINS.includes(q.headers.origin)) return no('403 Forbidden'); let n = 0; for (const p of P.values()) if (p.ip === ip) n++; if (P.size >= MAX || n >= PER_IP) return no('503 Service Unavailable');
   wss.handleUpgrade(q, sock, head, ws => join(ws, ip));
 });
-// ---------------------------------------------------------------- holes and broken buildings: kept a few hours, so whoever comes later finds the same ones. [x, y, z km, size m, seed, 1 ground 2 buildings 3 both]
-const H = new Map(), HOLES = 600, KEEP = 3 * 36e5, isDig = d => Array.isArray(d) && d.length === 6 && d.every(num) && d[3] > .3 && d[3] <= 120e3 && Number.isInteger(d[4]) && d[4] > 0 && d[4] < 1e6 && (d[5] === 1 || d[5] === 2 || d[5] === 3);
+// ---------------------------------------------------------------- holes and broken buildings: kept for 30 days, so whoever comes later finds the same ones. [x, y, z km, size m, seed, 1 ground 2 buildings 3 both]
+const H = new Map(), HOLES = 600, KEEP = 30 * 864e5, isDig = d => Array.isArray(d) && d.length === 6 && d.every(num) && d[3] > .3 && d[3] <= 120e3 && Number.isInteger(d[4]) && d[4] > 0 && d[4] < 1e6 && (d[5] === 1 || d[5] === 2 || d[5] === 3);
+// the oldest small hole goes first: a crash crater (seed 5e5 up) stays about four times as long as a hole from a gun
+const trim = (L, now) => { while (L.length && now - L[0][0] > KEEP) L.shift(); while (L.length > HOLES) { const c = L.filter(e => e[1][4] >= 5e5).length, i = c > HOLES * .8 ? L.findIndex(e => e[1][4] >= 5e5) : L.findIndex(e => e[1][4] < 5e5); L.splice(Math.max(0, i), 1); } };
+const FILE = process.env.STORE || process.env.STATE_DIRECTORY ? path.join(process.env.STORE || process.env.STATE_DIRECTORY, 'holes.json') : null; let dirty = false, busy = false;
+if (FILE) try { const now = Date.now(), o = JSON.parse(fs.readFileSync(FILE, 'utf8')); for (const [b, L] of Object.entries(o.holes || {})) if (/^[\w-]{1,24}$/.test(b) && Array.isArray(L)) { const l = L.filter(e => Array.isArray(e) && num(e[0]) && e[0] <= now && isDig(e[1])); trim(l, now); if (l.length && H.size < 64) H.set(b, l); } console.log(`${[...H.values()].reduce((n, l) => n + l.length, 0)} holes loaded`); } catch (e) { if (e.code !== 'ENOENT') { console.error('holes not loaded:', e.message); try { fs.renameSync(FILE, FILE + '.bad'); } catch { } } }
+const text = () => JSON.stringify({ v: 1, holes: Object.fromEntries(H) });
+function save(last) {                                        // to a second file first, then swapped: a crash halfway never costs the old one
+  if (!FILE || !dirty || (busy && !last)) return; dirty = false; if (last) { try { fs.writeFileSync(FILE + '.last', text()); fs.renameSync(FILE + '.last', FILE); } catch (e) { console.error('not saved:', e.message); } return; }
+  busy = true; fs.writeFile(FILE + '.new', text(), e => { if (e) { busy = false; dirty = true; return console.error('not saved:', e.message); } fs.rename(FILE + '.new', FILE, e => { busy = false; if (e) { dirty = true; console.error('not saved:', e.message); } }); });
+}
+setInterval(() => save(), FAST ? 1000 : 15e3);
 const DO = {
   boom(p, m, now) {                                         // I flew into the ground. Everyone hears of it. The crater travels as a 'dig'
     if (!p.s || !p.s[M.rot] || p.s[M.b] !== m.b || foot(p) || !vec(m.p) || !num(m.v) || now < p.boomT + 4000 || dist(m.p, ship(p)) > 5) return; p.boomT = now; p.boomAt = m.p; p.craters = 2; p.safe = now + 12000; p.ks = 0; p.sh = SHIP; p.hp = BODY;
     all({ t: 'boom', id: p.id, b: m.b, p: m.p, v: Math.round(Math.max(250, Math.min(5000, m.v))), d: m.d === 0 ? 0 : 1 }, p); crown();
   },
   // a crash crater (seed 5e5 up, ROUND in src/carve.js) is only believed right after my crash, where it happened: one for the ground, one for the buildings
-  dig(p, m, now) { if (!isDig(m.d) || !p.s || !p.s[M.rot]) return; const c = m.d.slice(0, 3); if (dist(foot(p) ? at(p) : ship(p), c) > 30 + m.d[3] / 500) return; if (m.d[4] >= 5e5 && !(m.d[3] <= 200 && now - p.boomT < 3000 && dist(p.boomAt, c) < .5 && p.craters-- > 0)) return; p.digs = Math.min(24, (p.digs ?? 24) + (now - (p.digT || now)) / 80); p.digT = now; if (p.digs < 1) return; p.digs--; const b = p.s[M.b]; let L = H.get(b); if (!L) { if (H.size >= 64) H.delete([...H].sort((x, y) => x[1].length - y[1].length)[0][0]); H.set(b, L = []); } L.push([now, m.d]); while (L.length > HOLES || L.length && now - L[0][0] > KEEP) L.shift(); for (const o of flying()) if (o !== p && o.s && o.s[M.b] === b) send(o, { t: 'dig', b, d: m.d }); },
+  dig(p, m, now) { if (!isDig(m.d) || !p.s || !p.s[M.rot]) return; const c = m.d.slice(0, 3); if (dist(foot(p) ? at(p) : ship(p), c) > 30 + m.d[3] / 500) return; if (m.d[4] >= 5e5 && !(m.d[3] <= 250 && now - p.boomT < 3000 && dist(p.boomAt, c) < .5 && p.craters-- > 0)) return; p.digs = Math.min(24, (p.digs ?? 24) + (now - (p.digT || now)) / 80); p.digT = now; if (p.digs < 1) return; p.digs--; const b = p.s[M.b]; let L = H.get(b); if (!L) { if (H.size >= 64) H.delete([...H].sort((x, y) => x[1].length - y[1].length)[0][0]); H.set(b, L = []); } L.push([now, m.d]); trim(L, now); dirty = true; for (const o of flying()) if (o !== p && o.s && o.s[M.b] === b) send(o, { t: 'dig', b, d: m.d }); },
   digs(p, m, now) { if (typeof m.b !== 'string' || now - (p.askT || 0) < 300) return; p.askT = now; const L = (H.get(m.b) || []).filter(e => now - e[0] < KEEP).map(e => e[1]); for (let i = 0; i < L.length; i += 150) send(p, { t: 'digs', b: m.b, L: L.slice(i, i + 150) }); },
   s(p, m, now) {
     const s = m.s; if (!okState(s)) return; if (p.swap) { const { a, b, t } = p.swap, q = s.slice(4, 7); if (now > t) p.swap = null; else if (dist(q, a) < dist(q, b)) for (let i = 0; i < 7; i++) s[4 + i] = b[i]; else p.swap = null; }     // still on its way from before the ships were swapped
     p.s = s; p.js = JSON.stringify(s); p.q.push(p.js); if (p.q.length > 6) p.q.shift(); p.ver++; p.last = now;
   },
+  typ(p, m, now) { if (now < (p.typT || 0) + 2500) return; p.typT = now; all({ t: 'typ', id: p.id }, p); },          // somebody is writing a message: three dots over their head
   say(p, m, now) { const s = words(m.m); if (!s) return; p.talk = Math.min(4, p.talk + (now - p.talkT) / 1600); p.talkT = now; if (p.talk < 1 || (s === p.said && now - p.saidT < 8000)) return send(p, { t: 'slow' }); p.talk--; p.said = s; p.saidT = now; all({ t: 'say', id: p.id, m: s }); },
   fire(p, m, now) { const w = wOf(m); if (!(w in GAP) || !can(p, w) || !vec(m.p) || !vec(m.d)) return; const v = vec(m.v) && len(m.v) < 5000 ? m.v : undefined; const r = Number.isInteger(m.r) ? m.r & 0x3fffffff : 0, x = Number.isInteger(m.x) ? m.x : 0; if (now - (p.shots[w] || 0) < GAP[w]) return; p.shots[w] = now; p.cred[w] = Math.min(CRED[w] * 12, (p.cred[w] || 0) + CRED[w]); if (w === 12) p.cred[13] = 24; const t = JSON.stringify({ t: 'fire', id: p.id, w, r, x, v, p: m.p, d: m.d }), a = at(p); for (const o of flying()) if (o !== p && same(o, p) && dist(at(o), a) < CLOSE) send(o, t); },
   hit(p, m, now) {                                           // the shooter says who, the server decides if it counts
@@ -109,4 +120,4 @@ setInterval(() => {                                                             
   if (tick % 10 === 0) drones(TICK * 10 / 1000); if (tick % 40 === 0) { const h = hotAt(Date.now()); if (h !== hot) { hot = h; all(hotMsg()); } }
 }, TICK);
 setInterval(() => { const now = Date.now(); for (const p of P.values()) { if (!p.alive || now - p.last > (p.on ? IDLE : IDLE * 5)) { p.ws.terminate(); continue; } p.alive = false; try { p.ws.ping(); } catch { } } }, 25e3);
-srv.listen(PORT, HOST, () => console.log(`axle one multiplayer on ${HOST}:${PORT}`)); for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { for (const p of P.values()) p.ws.close(1012); setTimeout(() => process.exit(0), 200); });
+srv.listen(PORT, HOST, () => console.log(`axle one multiplayer on ${HOST}:${PORT}`)); for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { save(true); for (const p of P.values()) p.ws.close(1012); setTimeout(() => process.exit(0), 200); });

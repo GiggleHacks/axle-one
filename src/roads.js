@@ -1,0 +1,47 @@
+// roads.js v1.0 - the streets of one map tile: a picture that says for every spot of ground how it lies to the nearest street, and what stands along the kerbs (cars, trees, lamps).
+// No graphics and no page needed: cityworker.js runs it off the main thread, and it can be tested. Tile units run 0 to 4096, x east, y south.
+export const E = 4096, WALK = 3.2;                           // WALK: metres of pavement beside a street
+const HALF = { motorway: 7.2, trunk: 6.6, primary: 6.2, secondary: 5.6, tertiary: 4.6, minor: 3.8, service: 2.4, busway: 3.4, raceway: 6 };          // metres from the middle to the kerb
+const hash = (a, b, c = 0) => { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 2147483629); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+// the lines of the map worth paving: [{ p: [x, y, x, y ...], hw, way: 1 for one way, deck: on a bridge }]
+export function lines(layer) {
+  const L = []; for (let i = 0; i < (layer?.length || 0); i++) { const f = layer.feature(i), p = f.properties; let hw = HALF[p.class]; if (f.type !== 2 || !hw || p.brunnel === 'tunnel') continue; if (p.ramp) hw = Math.min(hw, 3); const way = p.oneway ? 1 : 0; if (way && hw > 4 && p.class !== 'motorway' && p.class !== 'trunk') hw *= .9; for (const r of f.loadGeometry()) { const q = []; for (const a of r) if (!q.length || a.x !== q[q.length - 2] || a.y !== q[q.length - 1]) q.push(a.x, a.y); if (q.length >= 4) L.push({ p: p.oneway === -1 ? turn(q) : q, hw, way, deck: p.brunnel === 'bridge' ? 1 : 0 }); } }
+  return L;
+}
+const turn = q => { const o = []; for (let i = q.length - 2; i >= 0; i -= 2) o.push(q[i], q[i + 1]); return o; };
+// where streets meet: a spot three or more ends lead to. Gives [x, y, half width of the widest street there]
+export function crossings(L) {
+  const m = new Map(); for (const l of L) { if (l.hw < 3) continue; const n = l.p.length / 2; for (let i = 0; i < n; i++) { const x = l.p[i * 2], y = l.p[i * 2 + 1], k = x * 16384 + y; let a = m.get(k); if (!a) m.set(k, a = [x, y, 0, 0]); a[2] = Math.max(a[2], l.hw); a[3] += i && i < n - 1 ? 2 : 1; } } return [...m.values()].filter(a => a[3] > 2);
+}
+// The picture, size x size, four numbers a spot: r metres to the kerb, above zero on the street (-6 to 12), g metres to the middle line, minus on one side (-9 to 9), b how far along, back and forth every 12 m, a metres to the nearest crossing (0 to 25.5)
+export const S0 = -6, S1 = 18, C1 = 18, ALONG = 12;
+export function paint(L, mu, size, X = crossings(L)) {
+  const o = new Uint8Array(size * size * 4), best = new Float32Array(size * size).fill(-6), px = E / size, m = px * mu, near = new Uint8Array(size * size).fill(255);
+  for (const [x, y, hw] of X) { const cx = x / px - .5, cy = y / px - .5, R = (hw + 25) / m, x0 = Math.max(0, Math.ceil(cx - R)), x1 = Math.min(size - 1, Math.floor(cx + R)), y0 = Math.max(0, Math.ceil(cy - R)), y1 = Math.min(size - 1, Math.floor(cy + R)); for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) { const d = Math.max(0, Math.hypot(i - cx, j - cy) * m - hw) * 10, q = j * size + i; if (d < near[q]) near[q] = d; } }
+  for (const l of L) { let s = 0; const R = (l.hw + 6) / m; for (let k = 0; k + 3 < l.p.length; k += 2) {
+    const ax = l.p[k] / px - .5, ay = l.p[k + 1] / px - .5, bx = l.p[k + 2] / px - .5, by = l.p[k + 3] / px - .5, dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy); if (len < 1e-6) continue; const ux = dx / len, uy = dy / len, n = Math.max(1, Math.ceil(len / 48));
+    for (let c = 0; c < n; c++) { const sx = ax + dx * c / n, sy = ay + dy * c / n, ex = ax + dx * (c + 1) / n, ey = ay + dy * (c + 1) / n, x0 = Math.max(0, Math.ceil(Math.min(sx, ex) - R)), x1 = Math.min(size - 1, Math.floor(Math.max(sx, ex) + R)), y0 = Math.max(0, Math.ceil(Math.min(sy, ey) - R)), y1 = Math.min(size - 1, Math.floor(Math.max(sy, ey) + R)); if (x0 > x1) continue;
+      for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) { const X = i - ax, Y = j - ay, t = X * ux + Y * uy, u = t < 0 ? 0 : t > len ? len : t, side = Y * ux - X * uy, d = u === t ? Math.abs(side) : Math.hypot(X - ux * u, Y - uy * u), sd = l.hw - d * m, q = j * size + i; if (sd <= best[q]) continue; best[q] = sd; const w = (s + u * m) / ALONG, f = w - Math.floor(w); o[q * 4 + 1] = Math.max(0, Math.min(255, (Math.sign(side) * d * m / C1 + .5) * 255 + .5)); o[q * 4 + 2] = Math.abs(f * 2 - 1) * 255; } }
+    s += len * m; } }
+  for (let q = 0; q < best.length; q++) { if (best[q] > -6) o[q * 4] = Math.max(0, Math.min(255, (best[q] - S0) / S1 * 255 + .5)); o[q * 4 + 3] = near[q]; } return o;
+}
+// What stands beside the streets, and the lanes traffic follows. mu: metres per tile unit, free(x, y): no building there.
+// cars, trees, lamps: 4 numbers each: x, y, direction on the map (0 east, a quarter turn is south), seed 0 to 1. lanes: { p, at: metres so far at each corner, len, off: metres right of the line, way, n: cars on it, v: m/s }
+export function furnish(L, mu, free = () => true, X = crossings(L), max = 9000) {
+  const cars = [], trees = [], lamps = [], lanes = [], cell = new Map(), CS = 64, key = (x, y) => Math.floor(x / CS) * 1000 + Math.floor(y / CS); for (const a of X) { const k = key(a[0], a[1]); (cell.get(k) || cell.set(k, []).get(k)).push(a); }
+  const clear = (x, y, pad) => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const a of cell.get(key(x + i * CS, y + j * CS)) || []) if (Math.hypot(a[0] - x, a[1] - y) * mu < a[2] + pad) return false; return true; }, put = (A, x, y, a, s) => { if (x < 0 || y < 0 || x >= E || y >= E || A.length >= max * 4 || !free(x, y)) return; A.push(x, y, a, s); };
+  L.forEach((l, li) => {
+    const at = [0]; for (let k = 2; k < l.p.length; k += 2) at.push(at[at.length - 1] + Math.hypot(l.p[k] - l.p[k - 2], l.p[k + 1] - l.p[k - 1]) * mu); const len = at[at.length - 1], hw = l.hw, h0 = hash(l.p[0], l.p[1], l.p.length);
+    if (hw >= 3 && len > 45) { const wide = hw >= 5.4, v = hw > 6.5 ? 25 : wide ? 13 : 8.5, gap = wide ? 34 : 75, T = { p: l.p, at, len, off: l.way ? 0 : hw * .32, way: l.way, v, n: Math.min(60, Math.max(h0 < .6 ? 1 : 0, Math.floor(len / gap * (l.way ? 1 : 2) * (.55 + h0 * .6)))), seed: h0 }; if (T.n) lanes.push(T); if (l.way && wide) lanes.push({ ...T, off: hw * .45, seed: (h0 * 7.7) % 1 }, { ...T, off: -hw * .45, seed: (h0 * 3.3) % 1 }); }
+    if (l.deck || hw > 6.5) return; const step = (every, first, fn) => { let k = 0; for (let s = first; s < len - 3; s += every) { while (at[k + 1] < s) k++; const f = (s - at[k]) / (at[k + 1] - at[k] || 1), x = l.p[k * 2] + (l.p[k * 2 + 2] - l.p[k * 2]) * f, y = l.p[k * 2 + 1] + (l.p[k * 2 + 3] - l.p[k * 2 + 1]) * f, a = Math.atan2(l.p[k * 2 + 3] - l.p[k * 2 + 1], l.p[k * 2 + 2] - l.p[k * 2]); fn(x, y, a, s); } }, off = (x, y, a, d) => [x - Math.sin(a) * d / mu, y + Math.cos(a) * d / mu];          // d: metres to the right of the way you go
+    if (hw >= 3 || hw === 2.4) step(6.6, 6, (x, y, a, s) => { for (const sd of [1, -1]) { const h = hash(x * 3, y * 3, sd); if (h > (hw < 3 ? .14 : hw > 5.4 ? .2 : .46) || !clear(x, y, 9)) continue; const q = off(x, y, a, sd * (hw - 1.15 + (hw < 3 ? .9 : 0))); put(cars, q[0], q[1], a + (l.way || sd > 0 ? 0 : Math.PI) + (hash(x, y, 9) - .5) * .06, hash(x, y, sd + 5)); } });
+    if (hw >= 3) { step(11, 4 + h0 * 5, (x, y, a) => { for (const sd of [1, -1]) if (hash(x * 5, y * 5, sd) < .42 && clear(x, y, 6)) { const q = off(x, y, a, sd * (hw + 1.5)); put(trees, q[0], q[1], a, hash(x, y, sd + 21)); } }); let n = 0; step(29, 9, (x, y, a) => { const sd = n++ & 1 ? 1 : -1; if (!clear(x, y, 1.5)) return; const q = off(x, y, a, sd * (hw + .55)); put(lamps, q[0], q[1], a + (sd > 0 ? Math.PI / 2 : -Math.PI / 2) + Math.PI, hash(x, y, 33)); }); }
+  });
+  return { cars: new Float32Array(cars), trees: new Float32Array(trees), lamps: new Float32Array(lamps), lanes };
+}
+// where a car on a lane is after s metres. Two-way streets are one long loop: up on the right, round, and back on the other side. o gets [x, y, direction, 0 to 1 how much of it is there: at the ends of a one-way street it comes and goes]
+export function onLane(T, s, mu, o) {
+  const L = T.len, W = T.way ? L : L * 2; s = ((s % W) + W) % W; let back = s > L; const q = back ? W - s : s; let a = 0, b = T.at.length - 1; while (b - a > 1) { const m = a + b >> 1; if (T.at[m] <= q) a = m; else b = m; } const f = (q - T.at[a]) / (T.at[a + 1] - T.at[a] || 1), P = T.p, dx = P[a * 2 + 2] - P[a * 2], dy = P[a * 2 + 3] - P[a * 2 + 1]; let d = Math.atan2(dy, dx), off = T.off; const x = P[a * 2] + dx * f, y = P[a * 2 + 1] + dy * f;
+  let sc = 1; if (T.way) sc = Math.min(1, Math.min(q, L - q) / 5); else { const e = Math.min(q, L - q), k = Math.min(1, e / 5); off *= Math.sin(k * Math.PI / 2); const t = (1 - Math.sin(k * Math.PI / 2)) * Math.PI / 2; d += back ? Math.PI + (q < L / 2 ? -t : t) * -1 : (q < L / 2 ? -t : t) * -1; }          // round the end of the street in a half circle
+  const g = back ? Math.atan2(-dy, -dx) : Math.atan2(dy, dx); o[0] = x - Math.sin(g) * off / mu; o[1] = y + Math.cos(g) * off / mu; o[2] = d; o[3] = sc; return o;
+}

@@ -1,23 +1,26 @@
-// city.js v1.2 - the real buildings of the world (OpenStreetMap, gaps filled from Overture Maps), around the player only: drawing, roofs and walls
+// city.js v1.3 - the real buildings and streets of the world (OpenStreetMap, gaps filled from Overture Maps), around the player only: drawing, roofs and walls
 import * as THREE from 'three';
 import { latOf, lonOf } from './ephem.js';
-import { Sites } from './site.js'; import { aerial, empty } from './aerial.js'; import { country } from './geo.js'; import { still, Mosaic } from './frame.js';
+import { Sites } from './site.js'; import { aerial, empty } from './aerial.js'; import { country } from './geo.js'; import { still, Mosaic, Strips } from './frame.js';
 const BRICK = { US: .3, CA: .3, GB: .55, IE: .5, NL: .6, BE: .45, DK: .5, DE: .22, CO: .4, FR: .04, ES: .1, IT: .06, JP: .05, TW: .06, TH: .04, GR: 0, AE: 0, EG: .1 };
 const now = () => performance.now(), V = THREE.Vector3, D = Math.PI / 180, E = 4096, N = 16384, G = 32, SRC = 'https://tiles.openfreemap.org/planet';
 export { E, uOf, vOf }; const uOf = lon => (lon + 180) / 360 * N, vOf = lat => (1 - Math.asinh(Math.tan(lat * D)) / Math.PI) / 2 * N, opt = { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
-export const C = { r: 2.6, near: 1.1, n: 9, cap: 30000 }; // km loaded around the player, km with the sharpest roofs, most tiles kept, buildings in a tile above which none are added
+export const C = { r: 2.6, near: 1.1, n: 9, cap: 30000, road: 2048 }; // km loaded around the player, km with the sharpest roofs, most tiles kept, buildings in a tile above which none are added, how fine the picture of the streets is
 export class City {
   constructor(planet, demTile) { this.P = planet; this.dem = demTile; this.t = new Map(); this.id = 0; this.job = new Map(); this.busy = 0; this.on = false; this.imgs = 0; this.count = 0; this.sites = new Sites(planet, () => { for (const t of [...this.t.values()]) if (t.cut !== undefined && t.cut !== this.cuts(t).length) this.kill(t); }); }
   cuts(t) { return this.sites.cuts(90 - (90 - Math.atan(Math.sinh(Math.PI * (1 - 2 * (t.y + .5) / N))) / D), (t.x + .5) / N * 360 - 180); }
-  start() { if (this.w) return; this.w = new Worker('cityworker.js'); this.w.onmessage = e => { const d = e.data, t = this.job.get(d.id); if (!d.second) this.busy--; if (!d.more) this.job.delete(d.id); if (!t || t.dead) return; if (d.err) { t.st = 0; t.wait = performance.now() + 9000; return; } this.add(t, d); }; fetch(SRC).then(r => r.json()).then(j => this.url = j.tiles[0]).catch(() => setTimeout(() => { this.w.terminate(); this.w = null; }, 15000)); }
+  start() { if (this.w) return; this.w = new Worker('cityworker.js'); this.w.onmessage = e => { const d = e.data, t = this.job.get(d.id); if (d.st) { if (t && !t.dead) this.pave(t, d); return; } if (!d.second) this.busy--; if (!d.more) this.job.delete(d.id); if (!t || t.dead) return; if (d.err) { t.st = 0; t.wait = performance.now() + 9000; return; } this.add(t, d); }; fetch(SRC).then(r => r.json()).then(j => this.url = j.tiles[0]).catch(() => setTimeout(() => { this.w.terminate(); this.w = null; }, 15000)); }
   update(cam, alt, now) {
-    this.sites.update(cam, now);
+    this.sites.update(cam, now); for (const t of this.t.values()) if (t.road && !t.road.done) { t.road.step(); break; }
     const on = alt < 7; if (!on) { if (this.on && alt > 12) { this.on = false; for (const t of [...this.t.values()]) this.kill(t); } return; } this.on = true; this.start(); if (!this.url || now - (this.ut || 0) < 200) return; this.ut = now;
     const la = latOf(cam), lo = lonOf(cam); if (Math.abs(la) > 80) return; const u = uOf(lo), v = vOf(la), km = 40075 / N * Math.cos(la * D), k = Math.ceil(C.r / km), want = [];
     for (let y = Math.floor(v) - k; y <= Math.floor(v) + k; y++) for (let x = Math.floor(u) - k; x <= Math.floor(u) + k; x++) { const d = Math.hypot(Math.max(x - u, 0, u - x - 1), Math.max(y - v, 0, v - y - 1)) * km; if (d < C.r) want.push([d, x, y]); } want.sort((a, b) => a[0] - b[0]); want.length = Math.min(want.length, C.n);
-    for (const [d, x, y] of want) { const key = x + '/' + y; let t = this.t.get(key); if (!t) this.t.set(key, t = { x, y, st: 0, key, wait: 0 }); t.d = d; t.seen = now; if (!t.st && now > t.wait && this.busy < 2) { const q = this.dem(13, x >> 1, y >> 1); if (q.d) { t.st = 1; const id = ++this.id, cut = this.cuts(t); t.cut = cut.length; this.job.set(id, t); this.busy++; this.w.postMessage({ id, url: this.url.replace('{z}', 14).replace('{x}', x).replace('{y}', y), x, y, dem: q.d, cut, f: this.P.b.axes[2], cap: C.cap }); } } if (t.mesh) this.roofs(t); }
+    for (const [d, x, y] of want) { const key = x + '/' + y; let t = this.t.get(key); if (!t) this.t.set(key, t = { x, y, st: 0, key, wait: 0 }); t.d = d; t.seen = now; if (!t.st && now > t.wait && this.busy < 2) { const q = this.dem(13, x >> 1, y >> 1); if (q.d) { t.st = 1; const id = ++this.id, cut = this.cuts(t); t.cut = cut.length; this.job.set(id, t); this.busy++; this.w.postMessage({ id, url: this.url.replace('{z}', 14).replace('{x}', x).replace('{y}', y), x, y, dem: q.d, cut, f: this.P.b.axes[2], cap: C.cap, road: C.road }); } } if (t.mesh) this.roofs(t); }
     for (const t of [...this.t.values()]) if (now - t.seen > 5000) this.kill(t);
   }
+  // the streets of a tile. Their picture goes to the graphics card strip by strip, and is shown when it is complete
+  pave(t, d) { t.lat ??= 90 - (90 - Math.atan(Math.sinh(Math.PI * (1 - 2 * (t.y + .5) / N))) / D); t.lon ??= (t.x + .5) / N * 360 - 180; t.mu ??= d.mu; const s = new Strips(d.pic, d.size); s.anisotropy = 4; t.road?.dispose(); t.road = s; t.st1 = { cars: d.cars, trees: d.trees, lamps: d.lamps, lanes: d.lanes }; t.yel = /^(US|CA|MX|BR|AR|CL|CO|PE|JP|TH|KR|TW|CN|ZA)$/.test(country(t.lat, t.lon)?.i || '') ? 1 : 0; this.pav = (this.pav || 0) + 1; }
+  road(x, y) { const r = this.t.get(x + '/' + y); return r?.road?.done ? r : null; }
   add(t, d) {
     t.st = 2; if (!d.n || d.n === t.n) return; const old = t.mesh; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2)); g.setAttribute('aW', new THREE.BufferAttribute(d.aW, 4)); g.setAttribute('aC', new THREE.BufferAttribute(d.aC, 3)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere();
     for (const a of Object.values(g.attributes)) a.onUpload(function () { this.array = null; });                 // the graphics card has it now. The list of triangles stays here: broken buildings are taken out of it
@@ -34,7 +37,7 @@ export class City {
   }
   tune(x) { x.flipY = false; x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 4; x.needsUpdate = true; }
   pic(u) { return fetch(u).then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(b => createImageBitmap(b, opt)); }
-  kill(t) { t.dead = true; C.ru?.drop(t); this.t.delete(t.key); if (t.mesh) { this.count -= t.n; this.P.group.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.dispose(); t.mesh = null; } t.satT?.dispose(); t.big?.dispose(); }
+  kill(t) { t.dead = true; C.ru?.drop(t); this.t.delete(t.key); if (t.mesh) { this.count -= t.n; this.P.group.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.dispose(); t.mesh = null; } t.satT?.dispose(); t.big?.dispose(); if (t.road) { t.road.dispose(); t.road = t.st1 = null; this.pav++; } }
   // every building whose outline is within pad metres of a point: fn(tile, index, inside, distance in tile units, nearest edge normal)
   each(p, pad, fn) {
     if (!this.count) return; const U = uOf(lonOf(p)), W = vOf(latOf(p));

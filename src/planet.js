@@ -1,5 +1,5 @@
 // planet.js v1.0 - one renderer for every world: global sphere from afar, streaming quadtree terrain up close.
-import { TORCH } from './torchu.js';
+import { nearest, spot } from './flags.js'; import { TORCH } from './torchu.js';
 import * as THREE from 'three';
 import * as G from './glsl.js';
 import { baseRadius, latOf, lonOf, dirOf, bodies } from './ephem.js';
@@ -95,19 +95,20 @@ function indices() { if (idx) return idx; const a = []; for (let j = 0; j < W - 
 const mercLat = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) / D, mercY = lat => (1 - Math.asinh(Math.tan(lat * D)) / Math.PI) / 2;
 const col = c => new V(...c);
 
+const tmpS = new THREE.Vector3();
 export class Planet {
   constructor(b) {
     this.b = b; const d = b.d, k = b.key; this.group = new THREE.Group(); this.group.matrixAutoUpdate = true; this.kind = b.type === 'star' ? 'sun' : d.gas ? 'gas' : 'rock';
     const a = ATM[k], R = b.R; this.atm = a; const inv = v => col(v).multiplyScalar(R);
     this.u = {
       uSun: { value: new V(1, 0, 0) }, uCam: { value: new V() }, uInv: { value: 1 }, uMap: { value: d.tex ? tex(this.kind === 'sun' ? 'sun' : d.tex) : white() }, uNight: { value: k === 'earth' ? tex('earth_night') : white() }, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 0 }, uTileTint: { value: col(IMG[k]?.tint || [1, 1, 1]) },
-      uDetT: { value: detTex }, uDetA: { value: 0 }, uBump: { value: k === 'earth' ? .35 : 1 }, uTime: { value: 0 }, uAmb: { value: .012 }, uSea: { value: k === 'earth' ? 1 : 0 }, uGas: { value: 0 }, uFade: { value: 1 }, uTint: { value: col((d.color || d.look || [1, 1, 1]).map(x => d.color ? x ** 2.2 * .3 : x)) }, uNorth: { value: new V(0, 1, 0) },
+      uDetT: { value: detTex }, uDetA: { value: 0 }, uBump: { value: k === 'earth' ? .35 : 1 }, uTime: { value: 0 }, uAmb: { value: .012 }, uShine: { value: new THREE.Vector4(0, 1, 0, 0) }, uSea: { value: k === 'earth' ? 1 : 0 }, uGas: { value: 0 }, uFade: { value: 1 }, uTint: { value: col((d.color || d.look || [1, 1, 1]).map(x => d.color ? x ** 2.2 * .3 : x)) }, uNorth: { value: new V(0, 1, 0) },
       uRing: { value: new THREE.Vector4(1, 2, 0, 0) }, uRingT: { value: null }, uThin: { value: 0 }, uCol: { value: col(rich(b.T)) }, uSunSoft: { value: 0 }, uSite: { value: new THREE.Matrix4() }, uSiteS: { value: new THREE.Vector2() }, uLamp: { value: new THREE.Vector4() }, ...TORCH, uNite: { value: new THREE.Vector2(1, 0) }, uExp: { value: k === 'earth' ? .92 : 1 },
       uBR: { value: a ? inv(a.r) : new V() }, uBM: { value: a ? inv(a.m) : new V() }, uBO: { value: a?.o ? inv(a.o) : new V() }, uAtm: { value: new THREE.Vector4(a ? 1 + a.top / R : 1, a ? a.H / R : 1, a ? a.HM / R : 1, a ? a.g : 0) }, uSunI: { value: a ? a.I : 0 }, uOz: { value: 0 }, uHz: { value: col(a?.hz || [1, 1, 1]) }, uOzCol: { value: new V(25 / R, 15 / R, 0) },
     };
     if (d.ring) { this.u.uRing.value.set(d.ring[0] / R, d.ring[1] / R, 0, 0); this.u.uRingT.value = tex('saturn_ring', true, 'png'); }
     if (d.ringThin) { this.u.uRing.value.set(1.5, 2.1, d.ringThin[0] / R, 0); this.u.uThin.value = 1; }
-    const def = { STEPS: Q.steps, COCT: Q.steps < 10 ? 3 : 5 }; if (a) def.ATMO = 1; if (d.gas) def.GAS = 1; if (d.ring) def.RING = 1; if (k === 'earth') def.NIGHT = 1; this.def = def;
+    const def = { STEPS: Q.steps, COCT: Q.steps < 10 ? 3 : 5 }; if (a) def.ATMO = 1; if (d.gas) def.GAS = 1; if (d.ring) def.RING = 1; if (!a && !d.gas && k !== 'earth' && this.kind !== 'sun') def.BARE = 1; if (k === 'earth') def.NIGHT = 1; this.def = def;
     this.mat = (base, u) => new THREE.ShaderMaterial({ defines: base ? { ...def, BASE: 1 } : def, uniforms: u, vertexShader: G.SURF_V, fragmentShader: this.kind === 'sun' ? G.SUN_F : G.SURF_F });
     this.base = new THREE.Mesh(baseGeo(), this.mat(true, this.u)); this.base.scale.set(R * b.axes[0], R * b.axes[2], R * b.axes[1]); this.base.frustumCulled = false; this.group.add(this.base);
     if (a) { this.sky = new THREE.Mesh(baseGeo(), new THREE.ShaderMaterial({ defines: { STEPS: Q.sky, ATMO: 1 }, uniforms: this.u, vertexShader: G.SKY_V, fragmentShader: G.SKY_F, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); this.sky.scale.setScalar(R + a.top); this.sky.scale.y *= b.axes[2]; this.sky.renderOrder = 6; this.sky.frustumCulled = false; this.group.add(this.sky); }
@@ -121,7 +122,10 @@ export class Planet {
     const k = this.b.key; if (this.kind === 'sun') return 0;
     if (k === 'earth') return 0; const r = this.b.R, up = hills(dir.x * r, dir.y * r, dir.z * r, r, cell); if (this.kind === 'gas') return up; let h = 0;     // the gas giants get solid ground: this is a game
     if (demData[k]) h = demAt(demData[k], lat, lon) / 1000; if (this.b.d.sea) { h = relief(k, dir.x * r, dir.y * r, dir.z * r, cell) * 2; return Math.max(0, h + up); }
-    return h + up + relief(k, dir.x * r, dir.y * r, dir.z * r, cell);
+    h += up + relief(k, dir.x * r, dir.y * r, dir.z * r, cell); return k === 'moon' ? this.level(dir, h) : h;
+  }
+  level(dir, h) {                                            // people landed where it was flat: no hills of ours there
+    const s = nearest(dir, 1100); if (!s) return h; const [f, d] = s, r = this.b.R, c = spot(f), w = 1 - THREE.MathUtils.smoothstep(d, 140, 1100); let b = this.lev?.[f.n]; if (b === undefined) { b = (demData.moon ? demAt(demData.moon, f.la, f.lo) / 1000 : 0) + hills(c[0] * r, c[1] * r, c[2] * r, r, .3) + relief('moon', c[0] * r, c[1] * r, c[2] * r, .3); if (demData.moon) (this.lev ||= {})[f.n] = b; } return h + (b + (h - b) * .035 - h) * w;
   }
   // one piece of ground. Returns false while it is not finished: elevation still loading, or out of time (end: when to stop for this frame)
   build(n, end = 1e15) { n.job ??= this.making(n); let r; do r = n.job.next(); while (!r.done && performance.now() < end); if (r.done) n.job = null; return !!r.done && r.value; }
@@ -153,7 +157,7 @@ export class Planet {
       if (m !== q) { aG[q * 2] = aG[m * 2]; aG[q * 2 + 1] = aG[m * 2 + 1]; aD[q * 2] = aD[m * 2]; aD[q * 2 + 1] = aD[m * 2 + 1]; }
     }
     n.rad = rad; n.hi = hi; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aG', new THREE.BufferAttribute(aG, 2)); g.setAttribute('aDet', new THREE.BufferAttribute(aD, 2)); g.setAttribute('aH', new THREE.BufferAttribute(aH, 1)); g.setIndex(indices()); g.boundingSphere = new THREE.Sphere(new V(), rad);
-    const u = { ...this.u, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 0 }, uHole: { value: white() }, uHoleOn: { value: 0 } };
+    const u = { ...this.u, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 0 }, uHole: { value: white() }, uHoleOn: { value: 0 }, ...(earth ? { uRoad: { value: white() }, uRoadT: { value: new THREE.Vector4(0, 0, 1, 1) }, uRoadOn: { value: 0 } } : {}) };
     n.mesh = new THREE.Mesh(g, this.mat(false, u)); n.mesh.position.copy(c); still(n.mesh); n.mesh.visible = false; n.mesh.renderOrder = 1; this.tiles.add(n.mesh); this.count++;
     if (this.img && !cap && n.z >= this.img.min && n.z <= this.img.max) reqImg(n, this.img.url(n.z, n.x, n.y));
     if (earth && !cap && n.z > this.img.max) { n.src = n.z > this.img.max + 1 && n.p?.src !== undefined ? n.p.src : aerial(n.lat, n.lon); if (n.src && n.z <= n.src.max) reqImg(n, n.src.u(n.z, n.x, n.y), 1); }
@@ -187,6 +191,7 @@ export class Planet {
     return ok;
   }
   skin(n) {                                             // use own imagery, or the closest ancestor's
+    if (this.city && !n.cap) { const u = n.mesh.material.uniforms, k = n.z - 14, r = k >= 0 && this.city.on ? this.city.road(n.x >> k, n.y >> k) : null; if (!r) u.uRoadOn.value = 0; else if (u.uRoad.value !== r.road || !u.uRoadOn.value) { const s = 1 / 2 ** k; u.uRoad.value = r.road; u.uRoadT.value.set((n.x % 2 ** k) * s, (n.y % 2 ** k) * s, s, s); u.uRoadOn.value = 1 + r.yel; } }          // the streets
     if (!this.img || n.cap) return; const u = n.mesh.material.uniforms; let a = n, sx = 0, sy = 0, k = 1; while (a && !a.img) { sx = (sx + (a.x & 1)) / 2; sy = (sy + (a.y & 1)) / 2; k /= 2; a = a.p; }
     if (!a) { u.uTileOn.value = 0; return; } if (u.uTile.value !== a.img) { u.uTile.value = a.img; u.uTileT.value.set(sx, sy, k, k);
       let c = a, bx = sx, by = sy, m = k; if (a.z > this.img.max) { while (c && (!c.img || c.z > this.img.max)) { bx = (bx + (c.x & 1)) / 2; by = (by + (c.y & 1)) / 2; m /= 2; c = c.p; } } else c = null; u.uMatch.value = c ? 1 : 0; if (c) { u.uTileB.value = c.img; u.uTileBT.value.set(bx, by, m, m); u.uMatchL.value = Math.max(0, 6 - (a.z - c.z)); } } a.t0 ??= performance.now(); u.uTileOn.value = Math.max(u.uTileOn.value, Math.min(1, (performance.now() - a.t0) / 500));      // a photo fades in once. A new, smaller tile starts with the photo its parent was already showing
@@ -215,6 +220,7 @@ export class Planet {
     u.uCam.value.copy(rel).multiplyScalar(-1 / R); u.uInv.value = 1 / (R * 1000 * s); u.uSun.value.copy(sunDir); u.uTime.value = time; u.uNorth.value.set(0, 1, 0).applyQuaternion(b.q); u.uOz.value = opt.oz && b.key === 'earth' ? 1 : (b.key === 'earth' ? .012 : 0);
     u.uDetA.value = this.kind === 'sun' ? THREE.MathUtils.smoothstep(-alt, -6000, -30) : THREE.MathUtils.smoothstep(-alt, -60, -4) * (b.key === 'earth' ? .55 : .9);
     if (this.kind === 'sun') { const k = THREE.MathUtils.smoothstep(-alt, -3000, -20); u.uDetA.value = k; }
+    if (this.def.BARE && b.parent && b.type === 'moon') { const e = tmpS.copy(b.parent.loc).sub(b.loc), d = e.length(); e.divideScalar(d); u.uShine.value.set(e.x, e.y, e.z, Math.min(.07, .026 * Math.sqrt((b.parent.R / d) ** 2 / 2.75e-4)) * (1 - e.dot(sunDir)) / 2); }          // light from the planet it goes round
     if (b.key === 'earth') { const n = THREE.MathUtils.smoothstep(alt, 25, 420); u.uNite.value.set(n, 1 - n); }
     if (!this.exp && u.uMap.value.userData?.ready && b.key !== 'earth') { this.exp = 1; const m = u.uMap.value.lum ??= meanLum(u.uMap.value.image); u.uExp.value = Math.max(.34, Math.min(1.5, Math.pow(.17 / m, .72))) * (b.key === 'mercury' ? .6 : 1); }
     u.uMap.value.load?.(); u.uNight.value.load?.(); u.uRingT.value?.load?.(); if (this.cu) { this.cu.uMap.value.load(); this.cu.uFade.value = THREE.MathUtils.clamp((alt + 4) / 16, .25, 1); this.cu.uDetA.value = THREE.MathUtils.smoothstep(-alt, -9000, -900); this.clouds.rotation.y = time * 2e-6; }

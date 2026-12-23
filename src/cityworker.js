@@ -1,15 +1,24 @@
-// cityworker.js v1.2 - turns one map tile into solid buildings, off the main thread: OpenStreetMap, plus what only Overture has
-import { hides } from './sites.js'; import { VectorTile, classifyRings } from '@mapbox/vector-tile'; import { PbfReader } from 'pbf'; import earcut from 'earcut'; import { extras, merge } from './extra.js'; import { overture } from './overture.js';
+// cityworker.js v1.3 - turns one map tile into solid buildings and streets, off the main thread: OpenStreetMap, plus what only Overture has
+import { hides } from './sites.js'; import { VectorTile, classifyRings } from '@mapbox/vector-tile'; import { PbfReader } from 'pbf'; import earcut from 'earcut'; import { extras, merge } from './extra.js'; import { overture } from './overture.js'; import * as RO from './roads.js';
 const D = Math.PI / 180, E = 4096, SLOW = Symbol();
 onmessage = async e => {
-  const { id, url, x, y, cap } = e.data; let second = 0; try {
-    const late = overture(14, x, y), r = await fetch(url), none = r.status === 404 || r.status === 204; if (!r.ok && !none) throw r.status; const L = none ? null : new VectorTile(new PbfReader(new Uint8Array(await r.arrayBuffer()))).layers.building, base = [];
+  const { id, url, x, y, cap, road } = e.data; let second = 0; try {
+    const late = overture(14, x, y), r = await fetch(url), none = r.status === 404 || r.status === 204; if (!r.ok && !none) throw r.status; const all = none ? null : new VectorTile(new PbfReader(new Uint8Array(await r.arrayBuffer()))).layers, L = all?.building, base = [];
     for (let i = 0; i < (L?.length || 0); i++) { const f = L.feature(i), p = f.properties; if (f.type !== 3 || p.hide_3d) continue; let H = +p.render_height || 5, B = +p.render_min_height || 0; if (H > 900) H = 5; if (H - B < 1) H = B + 1; for (const rs of classifyRings(f.loadGeometry())) if (rs[0].length > 3) base.push({ rs, H, B }); }
+    const muT = 40030173.6 / 16384 / E * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / 16384)))); if (road && all?.transportation) streets(id, all.transportation, base, muT, road);
     // what OpenStreetMap has never waits: when Overture is slow, its buildings follow in a second message
     let add = await Promise.race([late, new Promise(ok => setTimeout(ok, 500, SLOW))]); const mu = 40030173.6 / 16384 / E * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / 16384)))); if (add === SLOW) { build(e.data, base, 1, 0); second = 1; add = await late; }
     build(e.data, merge(base, extras(add, mu), cap), 0, second);
   } catch (err) { postMessage({ id, err: String(err), second }); }
 };
+// the streets go out first: the picture of the ground, and everything that stands or drives along them
+function streets(id, layer, base, mu, size) {
+  try {
+    const L = RO.lines(layer); if (!L.length) return; const X = RO.crossings(L), C = 128, cell = new Map(); for (const b of base) { const o = b.rs[0]; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of o) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); } for (let j = Math.floor(y0 / C); j <= Math.floor(y1 / C); j++) for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) { const k = i * 1000 + j; (cell.get(k) || cell.set(k, []).get(k)).push(o); } }
+    const free = (x, y) => { for (const o of cell.get(Math.floor(x / C) * 1000 + Math.floor(y / C)) || []) { let ins = false; for (let k = 0, j = o.length - 1; k < o.length; j = k++) if ((o[k].y > y) !== (o[j].y > y) && x < (o[j].x - o[k].x) * (y - o[k].y) / (o[j].y - o[k].y) + o[k].x) ins = !ins; if (ins) return false; } return true; };
+    const pic = RO.paint(L, mu, size, X), F = RO.furnish(L, mu, free, X); postMessage({ id, st: 1, mu, size, pic, ...F }, [pic.buffer, F.cars.buffer, F.trees.buffer, F.lamps.buffer]);
+  } catch (err) { console.warn('streets', err); }
+}
 function build({ id, x, y, dem, cut, f: pf }, list, more, second) {
     if (!list.length) return postMessage({ id, n: 0, more, second });
     const N = 16384, latAt = v => Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + v / E) / N))) / D, lonAt = u => (x + u / E) / N * 360 - 180, dir = (la, lo) => [Math.cos(la * D) * Math.cos(lo * D), Math.sin(la * D), -Math.cos(la * D) * Math.sin(lo * D)];

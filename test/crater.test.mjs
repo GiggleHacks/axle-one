@@ -3,7 +3,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import * 
 import { Carve, Field } from '../src/carve.js';
 const R = 6371;
 test('only a fast hit is a crash', () => { assert.equal(C.isCrash(60), false); assert.equal(C.isCrash(249), false); assert.equal(C.isCrash(260), true); });
-test('the faster you hit, the bigger the crater, within limits', () => { assert.ok(C.sizeOf(300) >= 28 && C.sizeOf(900) > C.sizeOf(400) + 30); assert.equal(C.sizeOf(50000), 120); });
+test('the faster you hit, the bigger the crater, within limits', () => { assert.ok(C.sizeOf(300) >= 28 && C.sizeOf(900) > C.sizeOf(400) + 30); assert.equal(C.sizeOf(50000), 150); });
 // flat ground of radius 6371 km, the ball cut where crash() puts it
 const hole = (w, u, first) => { const D = C.dish(w, u, first), h = R + D.lift; return { D, F: new Carve(u.x * h, u.y * h, u.z * h, D.r, D.seed) }; };
 const ups = [[1, 0, 0], [0, 1, 0], [0, -1, 0], [.6, .48, -.64], [-.36, .8, .48], [0, 0, -1]].map(([x, y, z]) => ({ x, y, z }));
@@ -18,11 +18,15 @@ test('the crater is a shallow dish about as wide as asked, all the way round', (
     }
   }
 });
-test('the biggest crater is a hole the other players take', () => { const D = C.dish(C.sizeOf(1e9), ups[0], 7); assert.ok(D.r * 1000 > 150 && D.r * 1000 <= 200, D.r); });          // the limit is ok() in src/dig.js
+test('the biggest crater is a hole the other players take', () => { const D = C.dish(C.sizeOf(1e9), ups[0], 7); assert.ok(D.r * 1000 > 200 && D.r * 1000 <= 250, D.r); });          // the limit is ok() in src/dig.js
 test('boost and a steep nose-down is a dive; anything gentler is not', () => {
   const d = { boost: 1, k: 1, nose: -.8, stand: false }; assert.equal(C.diving(d), true);
   for (const o of [{ boost: 0 }, { k: 0 }, { nose: -.3 }, { nose: .9 }, { stand: true }]) assert.equal(C.diving({ ...d, ...o }), false, JSON.stringify(o));
 });
 test('a trail shows on fast ships near a world only', () => {
   assert.equal(C.trailK(.05, 1, R), 0); assert.equal(C.trailK(.9, 1, R), 1); assert.ok(C.trailK(5, 2000, R) > .9); assert.equal(C.trailK(5, R * 3, R), 0); assert.equal(C.trailK(1e6, 100, R), 0, 'a jump across the map is no speed');
+});
+test('a soft touch lands, a hard one bounces, a harder one costs the wheels, and speed kills', () => {
+  assert.equal(C.verdict(4, 20), 'land'); assert.equal(C.verdict(12, 60), 'bounce'); assert.equal(C.verdict(45, 60), 'bust'); assert.equal(C.verdict(3, 200), 'bust', 'too fast to roll'); assert.equal(C.verdict(30, 800), 'crash', 'shallow, but far too fast'); assert.equal(C.verdict(300, 0), 'crash');
+  assert.equal(C.wallVerdict(20, 30), 'knock'); assert.equal(C.wallVerdict(90, 120), 'bust'); assert.equal(C.wallVerdict(400, 700), 'crash');
 });

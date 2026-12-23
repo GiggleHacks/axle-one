@@ -36,6 +36,12 @@ const BUSY = 10, LEAST = 8.5, AIM = 10.5; export class Pace {
   }
 }
 // One big picture made of n x n small ones, each put on the graphics card by itself as it arrives. Sending it all at once held the game up
+// The same for a picture made here, as bytes: one strip in every frame
+export class Strips extends THREE.DataTexture {
+  constructor(data, n) { super(null, n, n); this.source.dataReady = false; this.generateMipmaps = true; this.minFilter = THREE.LinearMipmapLinearFilter; this.magFilter = THREE.LinearFilter; this.unpackAlignment = 4; this.mipmapsAutoUpdate = false; this.px = data; this.n = n; this.y = 0; this.done = false; this.needsUpdate = true; }
+  step() { if (this.done) return; const h = 128, w = this.n * h * 4, s = new THREE.DataTexture(this.px.subarray(this.y * this.n * 4, this.y * this.n * 4 + w), this.n, h); GPU.R.copyTextureToTexture(s, this, null, at.set(0, this.y)); this.y += h; if (this.y >= this.n) { this.finish(); this.px = null; this.done = true; } }
+  finish() { Mosaic.prototype.finish.call(this); }
+}
 let one = null; const at = new THREE.Vector2(); export class Mosaic extends THREE.DataTexture {
   constructor(n) { super(null, n * 256, n * 256); this.source.dataReady = false; this.generateMipmaps = true; this.minFilter = THREE.LinearMipmapLinearFilter; this.magFilter = THREE.LinearFilter; this.unpackAlignment = 4; this.mipmapsAutoUpdate = false; }
   put(b, i, j) { let im = b; if (b.width !== 256 || b.height !== 256) { one ||= Object.assign(document.createElement('canvas'), { width: 256, height: 256 }); one.getContext('2d').drawImage(b, 0, 0, 256, 256); im = one; } const s = new THREE.Texture(im); GPU.R.copyTextureToTexture(s, this, null, at.set(i * 256, j * 256)); }
