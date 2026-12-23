@@ -1,14 +1,14 @@
 // impact.js v1.1 - a ship that hits a world at speed: fireball, shock ring, rocks and soil thrown high and a dust cloud you can see from far off.
 // The rules and the crater's shape live in crater.js, the hole itself in dig.js. Here is what you see and hear, and what goes to the others.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, low } from './main.js'; import * as A from './arena.js'; import * as C from './crater.js'; import * as DG from './dig.js'; import * as TR from './trail.js'; import * as snd from './audio.js'; import * as F from './fmt.js'; import { latOf, lonOf } from './ephem.js'; import { albedo } from './near.js'; import { tx, mp, body as bodyOf } from './mp.js';
+import * as M from './main.js'; import { S, low } from './main.js'; import * as A from './arena.js'; import * as C from './crater.js'; import * as DG from './dig.js'; import * as DB from './debris.js'; import * as TR from './trail.js'; import * as snd from './audio.js'; import * as F from './fmt.js'; import { latOf, lonOf } from './ephem.js'; import { albedo } from './near.js'; import { tx, mp, body as bodyOf } from './mp.js';
 const V = THREE.Vector3, Q = THREE.Quaternion, R = Math.random, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, t1 = new V(), t2 = new V(), t4 = new V(), m4 = new THREE.Matrix4(), qa = new Q();
 const CAP = low ? 900 : 2600;
 let hud, world, group, puffs, attr, light, rockGeo, rockMat;
 const blasts = [], parts = [];
 
 export function init(h, w) {
-  hud = h; world = w; group = new THREE.Group(); w.scene.add(group); group.add(TR.init(w.scene));
+  DG.D.smash = smash; hud = h; world = w; group = new THREE.Group(); w.scene.add(group); group.add(TR.init(w.scene));
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); attr = {}; for (const k of ['iP', 'iC', 'iK']) { attr[k] = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); attr[k].setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, attr[k]); } g.instanceCount = 0;
   puffs = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
@@ -78,6 +78,14 @@ export function remote(m) {
 function strike(b, p, vn, ground) {
   if (b.root !== S.F.b.root) return; const size = C.sizeOf(vn); blast(b, p, size, ground); noise(b, p, size);
 }
+const CONCRETE = [.3, .28, .25];
+// a building a ship went through (r: the hole in metres): a burst of fire at the spot, slabs thrown, lumps and grey dust all the way down to the street.
+// The camera is right behind the ship, so nothing here may fill the picture: no flash, no glow, no ring. A row of houses gets one bang, not one each
+let boomT = 0;
+function smash(b, p, r) {
+  if (b.root !== S.F.b.root || S.time < boomT && S.time > boomT - 1) return; boomT = S.time + .3; blast(b, p, r, false, true); noise(b, p, r * 2.5);
+  DB.burst(p, null, { n: low ? 16 : 40, size: 1.1, speed: 24, mix: [7, 7, 6], glow: 0, tint: [.5, .46, .4] });
+}
 function noise(b, p, size) {
   world.rel(b, S.F, M.camW, t1).add(t2.copy(p).applyQuaternion(b.q)); const d = t1.length() * 1000; if (d > 3e5) return;
   const late = Math.min(2.4, d / 340) * 1000, v = clamp(1.25 / (1 + d / 1200), .12, 1), far = sm(d, 350, 2200);
@@ -85,26 +93,26 @@ function noise(b, p, size) {
 }
 
 // ------------------------------------------------------------------ the blast
-function blast(b, p, size, ground) {
-  const P = world.planets.get(b), up = p.clone().normalize(), at = up.clone().multiplyScalar(P ? Math.min(P.terrain(p), p.length()) : p.length()), B = { b, at, ...basis(up), R: size, age: 0, soil: soil(b, p), g: clamp(b.g || 1, 2, 14), C: new V(), E: new V(), U: new V(), N: new V(), rocks: [], sink: ground ? -size * .26 : 0 };
-  blasts.push(B); if (blasts.length > 4) end(blasts.shift());
-  const k = low ? .4 : 1, s = size, dust = B.soil.map(x => Math.min(.62, x * 1.7 + .03)), dark = B.soil.map(x => x * .65);
-  const put = (n, fn) => { for (let i = 0; i < n * k || i < 1; i++) { if (parts.length >= CAP) parts.shift(); parts.push({ B, age: 0, seed: R(), drag: 1, buoy: 0, grav: 0, minA: 0, push: 0, x: 0, y: B.sink * .5, z: 0, vx: 0, vy: 0, vz: 0, floor: B.sink, ...fn(i) }); } };
+function blast(b, p, size, ground, ram) {
+  const P = world.planets.get(b), up = p.clone().normalize(), at = up.clone().multiplyScalar(P ? Math.min(P.terrain(p), p.length()) : p.length()), high = ram ? (p.length() - at.length()) * 1000 : 0, B = { b, at, ...basis(up), R: size, age: 0, soil: ram ? CONCRETE : soil(b, p), g: clamp(b.g || 1, 2, 14), C: new V(), E: new V(), U: new V(), N: new V(), rocks: [], sink: ground ? -size * .26 : 0 };
+  blasts.push(B); if (blasts.length > (ram ? 8 : 4)) end(blasts.shift());
+  const k = (low ? .4 : 1) * (ram ? .4 : 1), s = size, dust = B.soil.map(x => Math.min(.62, x * 1.7 + .03)), dark = B.soil.map(x => x * .65);
+  const put = (n, fn) => { for (let i = 0; i < n * k || i < 1; i++) { if (parts.length >= CAP) parts.shift(); parts.push({ B, age: 0, seed: R(), drag: 1, buoy: 0, grav: 0, minA: 0, push: 0, x: 0, y: B.sink * .5, z: 0, vx: 0, vy: 0, vz: 0, floor: B.sink, ...fn(i) }); parts[parts.length - 1].y += high; } };
   const ring = (min, max) => { const a = R() * 6.2832, r = min + R() * (max - min); return [Math.cos(a) * r, Math.sin(a) * r]; };
-  put(1, () => ({ kind: 'flash', life: .7, s0: s * 1.1, s1: s * 2.6, minA: .12, col: [12, 9, 5] }));
-  put(1, () => ({ kind: 'glow', life: 11, s0: s * 1.3, s1: s * 2.2, minA: .048, col: [5.5, 2.1, .5] }));
-  put(130, () => { const [vx, vz] = ring(0, s * 2.6); return { kind: 'fire', x: (R() - .5) * s * .5, z: (R() - .5) * s * .5, vx, vz, vy: s * (.4 + R() * R() * 3.6), drag: 2.1, buoy: s * .35, life: 1.3 + R() * 2.4, s0: s * (.18 + R() * .2), s1: s * (.5 + R() * .45), t0: R() * .12 }; });
-  put(230, i => { const stem = i % 3 !== 0, [vx, vz] = ring(0, s * (stem ? .35 : .8)); return { kind: 'dust', wait: R() * 1.6, x: (R() - .5) * s * .6, z: (R() - .5) * s * .6, vx, vz, vy: stem ? s * (.5 + R() * 4.6) : s * (4 + R() * 2.2), drag: .72, buoy: s * .045, push: stem ? 0 : s * (.25 + R() * .4), life: 24 + R() * 34, s0: s * (.2 + R() * .2), s1: s * (stem ? .75 + R() * .9 : 1.3 + R() * 1.1), col: (R() < .4 ? dark : dust), a: .78 }; });
+  if (!ram) put(1, () => ({ kind: 'flash', life: .7, s0: s * 1.1, s1: s * 2.6, minA: .12, col: [12, 9, 5] }));
+  if (!ram) put(1, () => ({ kind: 'glow', life: 11, s0: s * 1.3, s1: s * 2.2, minA: .048, col: [5.5, 2.1, .5] }));
+  put(ram ? 40 : 130, () => { const [vx, vz] = ring(0, s * 2.6); return { kind: 'fire', x: (R() - .5) * s * .5, z: (R() - .5) * s * .5, vx, vz, vy: s * (.4 + R() * R() * 3.6), drag: 2.1, buoy: s * .35, life: (1.3 + R() * 2.4) * (ram ? .45 : 1), s0: s * (.18 + R() * .2) * (ram ? .45 : 1), s1: s * (.5 + R() * .45) * (ram ? .45 : 1), t0: R() * .12 + (ram ? .2 : 0) }; });
+  put(230, i => { const stem = i % 3 !== 0, [vx, vz] = ring(0, s * (stem ? .35 : .8)); return { kind: 'dust', wait: R() * 1.6, x: (R() - .5) * s * .6, z: (R() - .5) * s * .6, vx, vz, vy: stem ? s * (.5 + R() * 4.6) : s * (4 + R() * 2.2), drag: .72, buoy: s * .045, push: stem ? 0 : s * (.25 + R() * .4), life: 24 + R() * 34, s0: s * (.2 + R() * .2), s1: s * (stem ? .75 + R() * .9 : 1.3 + R() * 1.1), col: (R() < .4 ? dark : dust), a: ram ? .5 : .78 }; });
   put(210, i => { const a = i / 210 * 6.2832 * 8 + R(), sp = s * (3 + R() * 4.5); return { kind: 'dust', wait: R() * .25, y: s * .06, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: s * R() * .5, drag: 1.45, buoy: s * .03, life: 6 + R() * 13, s0: s * (.12 + R() * .1), s1: s * (.55 + R() * .6), col: dust, a: .62, floor: 0 }; });
   put(110, () => { const [vx, vz] = ring(s * .5, s * 3.2); return { kind: 'spark', vx, vz, vy: s * (1 + R() * 3.5), drag: .5, grav: B.g * 2.4, life: 1.4 + R() * 3, s0: .5 + R() * 1.2, s1: .2, minA: .0012, col: [9, 4.2, 1] }; });
-  put(4, i => ({ kind: 'dust', wait: .8 + i * .5, life: 75, y: s * (1.2 + i * 1.6), vy: s * .14, drag: .05, s0: s * 2, s1: s * 5.5, minA: .016 + i * .006, col: dust, a: .6 }));          // what is seen of it from very far off
+  if (!ram) put(4, i => ({ kind: 'dust', wait: .8 + i * .5, life: 75, y: s * (1.2 + i * 1.6), vy: s * .14, drag: .05, s0: s * 2, s1: s * 5.5, minA: .016 + i * .006, col: dust, a: .6 }));          // what is seen of it from very far off
   // boulders and clods, thrown high and coming down again
-  const n = low ? 45 : 150, mesh = new THREE.InstancedMesh(rockGeo, rockMat, n); mesh.frustumCulled = false; mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); for (let i = 0; i < n; i++) {
-    const a = R() * 6.2832, el = .55 + R() * .85, v = Math.sqrt(B.g * s) * (1 + R() * R() * 3); B.rocks.push({ x: Math.cos(a) * s * R() * .5, y: B.sink * .5, z: Math.sin(a) * s * R() * .5, vx: Math.cos(a) * Math.cos(el) * v, vz: Math.sin(a) * Math.cos(el) * v, vy: Math.sin(el) * v, size: s * (.008 + R() * R() * R() * .075), ax: new V(R() - .5, R() - .5, R() - .5).normalize(), w: (R() - .5) * 9, spin: R() * 6, rest: false, puff: i < 40 ? 0 : 1e9 });
+  const n = (low ? 45 : 150) * (ram ? .5 : 1) | 0, mesh = new THREE.InstancedMesh(rockGeo, rockMat, n); mesh.frustumCulled = false; mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); for (let i = 0; i < n; i++) {
+    const a = R() * 6.2832, el = .55 + R() * .85, v = Math.sqrt(B.g * s) * (1 + R() * R() * 3); B.rocks.push({ x: Math.cos(a) * s * R() * .5, y: B.sink * .5 + high, z: Math.sin(a) * s * R() * .5, vx: Math.cos(a) * Math.cos(el) * v, vz: Math.sin(a) * Math.cos(el) * v, vy: Math.sin(el) * v, size: s * ((ram ? .02 : .008) + R() * R() * R() * .075), ax: new V(R() - .5, R() - .5, R() - .5).normalize(), w: (R() - .5) * 9, spin: R() * 6, rest: false, puff: i < 40 ? 0 : 1e9 });
     const tint = .55 + R() * .7; mesh.instanceColor.setXYZ(i, B.soil[0] * tint, B.soil[1] * tint, B.soil[2] * tint);
   }
   B.mesh = mesh; group.add(mesh);
-  B.shock = shockRing(); group.add(B.shock);
+  B.shock = shockRing(); group.add(B.shock); B.ram = ram;
 }
 function shockRing() {
   const m = new THREE.Mesh(new THREE.RingGeometry(.72, 1, 96, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { a: { value: 1 } }, vertexShader: `#include <common>
@@ -150,12 +158,12 @@ function update1(B, dt, i) {
     }
     B.mesh.instanceMatrix.needsUpdate = true;
   }
-  if (B.age < 2.2) { const r = B.R * (.5 + 9 * (1 - Math.exp(-B.age * 1.5))); B.shock.visible = true; B.shock.position.copy(B.C).addScaledVector(B.U, 1.5 + B.R * .04); B.shock.quaternion.setFromUnitVectors(t1.set(0, 0, 1), B.U); B.shock.scale.setScalar(r); B.shock.material.uniforms.a.value = .5 * (1 - B.age / 2.2) ** 2; }
+  if (B.age < 2.2 && !B.ram) { const r = B.R * (.5 + 9 * (1 - Math.exp(-B.age * 1.5))); B.shock.visible = true; B.shock.position.copy(B.C).addScaledVector(B.U, 1.5 + B.R * .04); B.shock.quaternion.setFromUnitVectors(t1.set(0, 0, 1), B.U); B.shock.scale.setScalar(r); B.shock.material.uniforms.a.value = .5 * (1 - B.age / 2.2) ** 2; }
   return true;
 }
 
 export function update(dt) {
   for (let i = blasts.length - 1; i >= 0; i--) if (!update1(blasts[i], dt, i)) end(blasts.splice(i, 1)[0]); particles(dt); TR.update(dt);
-  const B = blasts[blasts.length - 1]; if (B && B.age < 3 && B.b.root === S.F.b.root) { light.position.copy(B.C).addScaledVector(B.U, B.R * .7); light.distance = B.R * 16; light.intensity = B.R ** 1.2 * 5 * Math.exp(-B.age * 2.2) * (.85 + .15 * R()); } else light.intensity = 0;
+  const B = blasts.findLast(x => !x.ram); if (B && B.age < 3 && B.b.root === S.F.b.root) { light.position.copy(B.C).addScaledVector(B.U, B.R * .7); light.distance = B.R * 16; light.intensity = B.R ** 1.2 * 5 * Math.exp(-B.age * 2.2) * (.85 + .15 * R()); } else light.intensity = 0;
 }
 export const seen = () => ({ blasts: blasts.length, puffs: puffs?.geometry.instanceCount || 0, trails: TR.seen() });          // for the play tests

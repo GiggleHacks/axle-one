@@ -4,6 +4,8 @@ import { Carve, Field } from '../src/carve.js';
 const R = 6371;
 test('only a fast hit is a crash', () => { assert.equal(C.isCrash(60), false); assert.equal(C.isCrash(249), false); assert.equal(C.isCrash(260), true); });
 test('the faster you hit, the bigger the crater, within limits', () => { assert.ok(C.sizeOf(300) >= 28 && C.sizeOf(900) > C.sizeOf(400) + 30); assert.equal(C.sizeOf(50000), 120); });
+test('a fast ship smashes a building: faster than it drives, slower than it flies', () => { assert.equal(C.isRam(34), false); assert.equal(C.isRam(49), false); assert.equal(C.isRam(50), true); assert.equal(C.isRam(110), true); });
+test('the harder the ram, the wider the hole, never past what the server believes', () => { assert.equal(C.ramSize(50), 8); assert.ok(C.ramSize(200) > C.ramSize(60)); assert.equal(C.ramSize(5000), 14); });
 // flat ground of radius 6371 km, the ball cut where crash() puts it
 const hole = (w, u, first) => { const D = C.dish(w, u, first), h = R + D.lift; return { D, F: new Carve(u.x * h, u.y * h, u.z * h, D.r, D.seed) }; };
 const ups = [[1, 0, 0], [0, 1, 0], [0, -1, 0], [.6, .48, -.64], [-.36, .8, .48], [0, 0, -1]].map(([x, y, z]) => ({ x, y, z }));

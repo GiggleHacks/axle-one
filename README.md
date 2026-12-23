@@ -84,6 +84,8 @@ node test/play/bakersfield.mjs            # PICS=1 also takes pictures
 
 ## Digging and breaking buildings
 
+A ship that meets a building of the map at 50 m/s or more (`RAM` in `src/crater.js`) brings it down and carries on through, in flight, on wheels or onto its roof. Autopilot and landing never ram.
+
 A rocket, a BFG ball, a ship laser or a crashing ship takes a bite out of the ground on every solid world. Holes get bigger the deeper you are, so it is possible to dig right through: about 260 rockets for the Moon. Hold jump in the air for the jetpack. At sea and on stars nothing is dug.
 
 - `src/carve.js`: the shape of a hole and all holes of a world, plain maths. `src/dig.js`: drawing them, walking and flying in them.

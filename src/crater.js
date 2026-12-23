@@ -6,6 +6,9 @@ export const DEPTH = .35;                                    // how deep the cra
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), sm = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const isCrash = vn => vn > CRASH;
 export const sizeOf = vn => clamp(28 + (vn - CRASH) * .09, 28, 120);          // crater radius in metres
+export const RAM = 50;                                       // m/s into a building and it blows apart. The wheels do 34 without the boost, a ship in flight far more
+export const isRam = speed => speed >= RAM;
+export const ramSize = speed => clamp(8 + (speed - RAM) * .02, 8, 14);          // the hole it punches, metres. 14 is as much as the server believes of an ordinary hole
 // The ball that cuts it (a hole in dig.js is a bumpy ball). It is wide and mostly up in the air, so only a shallow dish comes out of the ground.
 // R: crater radius on the ground, metres. u: unit vector up from where the ship hit. n: which shape, below 100000.
 // r: the ball's radius and lift: how far above that spot its middle is, both km. seed: what goes out with the hole
