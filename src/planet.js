@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import * as G from './glsl.js';
 import { baseRadius, latOf, lonOf, dirOf } from './ephem.js';
 import { relief, hills } from './noise.js';
-import { aerial, empty } from './aerial.js'; import { City } from './city.js';
+import { still } from './frame.js'; import { aerial, empty } from './aerial.js'; import { City } from './city.js';
 
 const D = Math.PI / 180, V = THREE.Vector3;
 export const Q = { steps: 14, sky: 18, maxTiles: 420, sse: 2.1, perFrame: 3, texMax: 8192, dir: 'tex/', imgPar: 8 };   // quality knobs, main.js lowers them on weak devices
@@ -151,7 +151,7 @@ export class Planet {
     }
     n.rad = rad; n.hi = hi; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aG', new THREE.BufferAttribute(aG, 2)); g.setAttribute('aDet', new THREE.BufferAttribute(aD, 2)); g.setAttribute('aH', new THREE.BufferAttribute(aH, 1)); g.setIndex(indices()); g.boundingSphere = new THREE.Sphere(new V(), rad);
     const u = { ...this.u, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 0 } };
-    n.mesh = new THREE.Mesh(g, this.mat(false, u)); n.mesh.position.copy(c); n.mesh.visible = false; n.mesh.renderOrder = 1; this.tiles.add(n.mesh); this.count++;
+    n.mesh = new THREE.Mesh(g, this.mat(false, u)); n.mesh.position.copy(c); still(n.mesh); n.mesh.visible = false; n.mesh.renderOrder = 1; this.tiles.add(n.mesh); this.count++;
     if (this.img && !cap && n.z >= this.img.min && n.z <= this.img.max) reqImg(n, this.img.url(n.z, n.x, n.y));
     if (earth && !cap && n.z > this.img.max) { n.src = n.z > this.img.max + 1 && n.p?.src !== undefined ? n.p.src : aerial(n.lat, n.lon); if (n.src && n.z <= n.src.max) reqImg(n, n.src.u(n.z, n.x, n.y), 1); }
     return true;

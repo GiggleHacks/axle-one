@@ -6,19 +6,19 @@ import { Planet, Q, tex, starColor, rich, detTex } from './planet.js';
 import { Sky, cat, blackHole } from './sky.js';
 import { model } from './models.js';
 import * as geo from './geo.js';
-import { LY } from './data.js';
+import { LY } from './data.js'; import { FAR, Lamps, deep, place } from './frame.js';
 const V = THREE.Vector3, a1 = new V(), a2 = new V(), a3 = new V(), a4 = new V(), q1 = new THREE.Quaternion();
 export const squash = d => d < 1e9 ? d : 1e9 * (1 + Math.log(d / 1e9));          // metres -> render metres: true scale up to a million km, compressed after that
 const DOT = { mercury: [.8, .75, .7, 2.6], venus: [1, .96, .82, 4.2], earth: [.55, .75, 1, 3.6], mars: [1, .5, .3, 3.2], jupiter: [1, .88, .72, 4], saturn: [1, .88, .62, 3.4], uranus: [.6, .9, .95, 2.4], neptune: [.45, .6, 1, 2.2], pluto: [.9, .8, .7, 1.8], moon: [.95, .93, .88, 3.4] };
 export class World {
   constructor(renderer, low) {
     this.r = renderer; this.low = low; const s = this.scene = new THREE.Scene(); this.planets = new Map(); this.vis = []; this.models = new Map(); this.glows = new Map();
-    this.sky = new Sky(low); s.add(this.sky.group); this.dim = 1;
+    this.lamps = new Lamps(s); this.nx = 0; s.matrixWorldAutoUpdate = false; this.sky = new Sky(low); s.add(this.sky.group); this.dim = 1;
     this.sun = new THREE.DirectionalLight(0xffffff, 3); s.add(this.sun, this.sun.target); this.lamp = new THREE.PointLight(0xfff2dc, 0, 60, 1.4); s.add(this.lamp); this.shine = new THREE.DirectionalLight(0xffffff, 0); s.add(this.shine, this.shine.target); this.amb = new THREE.HemisphereLight(0xffffff, 0x888888, .05); s.add(this.amb);
     const N = 90, g = new THREE.BufferGeometry(); this.dp = new Float32Array(N * 3); this.dc = new Float32Array(N * 4); g.setAttribute('position', new THREE.BufferAttribute(this.dp, 3)); g.setAttribute('c', new THREE.BufferAttribute(this.dc, 4));
-    this.dots = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { px: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 c; uniform float px; varying vec3 v; void main(){ gl_Position = projectionMatrix*vec4((viewMatrix*vec4(position,0.)).xyz*1000.,1.); gl_Position.z = gl_Position.w*.9999998; gl_PointSize = (c.w*1.6+1.)*px; v = c.rgb; }', fragmentShader: 'varying vec3 v; void main(){ float r = length(gl_PointCoord*2.-1.); if(r>1.) discard; gl_FragColor = vec4(v*(exp(-r*r*7.)*2.2+exp(-r*2.5)*.25)*(1.-r),1.); }' })); this.dots.frustumCulled = false; this.dots.renderOrder = -7; s.add(this.dots);
+    this.dots = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { px: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute vec4 c; uniform float px; varying vec3 v; void main(){ gl_Position = projectionMatrix*vec4((viewMatrix*vec4(position,0.)).xyz*1000.,1.); ${FAR} gl_PointSize = (c.w*1.6+1.)*px; v = c.rgb; }`, fragmentShader: 'varying vec3 v; void main(){ float r = length(gl_PointCoord*2.-1.); if(r>1.) discard; gl_FragColor = vec4(v*(exp(-r*r*7.)*2.2+exp(-r*2.5)*.25)*(1.-r),1.); }' })); this.dots.frustumCulled = false; this.dots.renderOrder = -7; s.add(this.dots);
     // reflections: the real scene, seen from the ship, one cube face per frame
-    this.crt = new THREE.WebGLCubeRenderTarget(low ? 64 : 160, { type: THREE.HalfFloatType, generateMipmaps: false }); this.cc = new THREE.CubeCamera(.5, 1e16, this.crt); this.cc.layers.enable(0); this.pm = new THREE.PMREMGenerator(renderer); this.face = 0; this.envT = null; this.hide = [];
+    this.crt = deep(renderer, new THREE.WebGLCubeRenderTarget(low ? 64 : 160, { type: THREE.HalfFloatType, generateMipmaps: false }), 1); this.cc = new THREE.CubeCamera(.5, 1e16, this.crt); this.cc.layers.enable(0); this.pm = new THREE.PMREMGenerator(renderer); this.face = 0; this.envT = null; this.hide = [];
   }
   lines() {                                               // country borders
     const { v, id } = geo.borderGeometry(), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(v, 3)); g.setAttribute('id', new THREE.BufferAttribute(id, 1));
@@ -71,10 +71,11 @@ gl_FragColor = vec4(mix(vec3(.75,.88,1.),vec3(1.5,.62,.2),s), uA*f*mix(.38,1.,s)
     for (const u of [this.dots]) u.visible = this.dim > .05;
     a1.copy(camW).add(diff(F.b, bodies.sun, a2)).divideScalar(LY); this.ly = (this.ly || new V()).copy(a1); this.sky.update(this.ly, this.dim, o.pr, H * o.pr);
   }
-  env(every) {                                            // refresh the reflections a little at a time
-    this.ef = (this.ef || 0) + 1; if (this.envT && this.ef % every) return; const r = this.r, old = r.getRenderTarget(); if (this.cc.coordinateSystem !== r.coordinateSystem) { this.cc.coordinateSystem = r.coordinateSystem; this.cc.updateCoordinateSystem(); this.cc.updateMatrixWorld(true); }
-    const off = this.hide.filter(o => o.visible); off.forEach(o => o.visible = false); const sw = []; for (const p of this.planets.values()) if (p.group.visible && p.tiles.visible) { p.tiles.visible = false; p.base.visible = true; sw.push(p); } const bv = this.borders?.visible; if (this.borders) this.borders.visible = false;
-    const n = this.envT ? 1 : 6; for (let i = 0; i < n; i++) { r.setRenderTarget(this.crt, this.face); r.clear(); r.render(this.scene, this.cc.children[this.face]); this.face = (this.face + 1) % 6; }
+  ready() { this.lamps.update(); place(this.scene); }        // everything is where it belongs: before the picture is taken
+  env(gap, now) {                                          // refresh the reflections a little at a time, one side every gap ms however fast the screen is
+    if (this.envT && now < this.nx) return; this.nx = Math.max(now, this.nx + gap); place(this.scene); const r = this.r, sm = r.shadowMap, old = r.getRenderTarget(); if (this.cc.coordinateSystem !== r.coordinateSystem) { this.cc.coordinateSystem = r.coordinateSystem; this.cc.updateCoordinateSystem(); this.cc.updateMatrixWorld(true); }
+    const off = this.hide.filter(o => o.visible); off.forEach(o => o.visible = false); const sw = []; for (const p of this.planets.values()) if (p.group.visible && p.tiles.visible) { p.tiles.visible = false; p.base.visible = true; p.base.updateWorldMatrix(true, false); sw.push(p); } const bv = this.borders?.visible; if (this.borders) this.borders.visible = false;
+    const n = this.envT ? 1 : 6; for (let i = 0; i < n; i++) { r.setRenderTarget(this.crt, this.face); r.clear(); sm.autoUpdate = false; r.render(this.scene, this.cc.children[this.face]); this.face = (this.face + 1) % 6; } sm.autoUpdate = true;
     off.forEach(o => o.visible = true); sw.forEach(p => { p.tiles.visible = true; p.base.visible = false; }); if (this.borders) this.borders.visible = bv;
     if (this.face === 0) { const t = this.pm.fromCubemap(this.crt.texture, this.envT); this.envT = t; this.scene.environment = t.texture; this.scene.environmentIntensity = .95; } r.setRenderTarget(old);
   }

@@ -1,6 +1,6 @@
 // warp.js v1.0 - what great speed looks like: the stars crowd together ahead of you, stretch into lines and rush past, and at the top you fly down a tunnel of light.
-import * as THREE from 'three';
-const VS = `varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*vec4((viewMatrix*vec4(position,0.)).xyz*1000.,1.); gl_Position.z = gl_Position.w*.9999999; }`;
+import * as THREE from 'three'; import { FAR } from './frame.js';
+const VS = `varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*vec4((viewMatrix*vec4(position,0.)).xyz*1000.,1.); ${FAR} }`;
 const FS = /* glsl */`
 uniform mat3 uM; uniform float uF, uT, uA, uJ; varying vec3 d;
 float h1(float x){ return fract(sin(x*127.1)*43758.5453); }
