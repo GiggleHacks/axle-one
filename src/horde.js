@@ -160,6 +160,6 @@ export function update(dt) {
 }
 let last = ''; function interfaceUpdate(dt) {
   if (+hurtEl.style.opacity > 0) hurtEl.style.opacity = Math.max(0, +hurtEl.style.opacity - dt * 1.8);
-  const n = SG.here().length, show = S.ui && S.mode === 'WALK' && !S.hop && (n > 0 || M.touch), w = Math.ceil(SG.wait()), btn = n >= SG.MAX ? `SENTRIES ${n}/${SG.MAX}` : w > 0 ? `SENTRY ${n}/${SG.MAX} · ${w}s` : `${M.touch ? '' : `[${label('sentry')}] `}DROP SENTRY ${n}/${SG.MAX}`;
+  const n = SG.here().length, show = S.ui && S.mode === 'WALK' && !S.hop && (n > 0 || M.touch), w = Math.ceil(SG.wait()), btn = n >= SG.MAX ? `SENTRIES ${n}/${SG.MAX}` : w > 0 ? `SENTRY ${n}/${SG.MAX} · ${w}s` : `${M.touch || !label('sentry') ? '' : `[${label('sentry')}] `}DROP SENTRY ${n}/${SG.MAX}`;
   const key = [show, btn].join(); if (key === last) return; last = key; bar.style.display = show ? 'flex' : 'none'; const b = bar.firstChild; if (M.touch) { b.dataset.a = 'build'; b.textContent = 'BUILD'; return; } b.textContent = btn; b.classList.toggle('no', w > 0 || n >= SG.MAX);
 }

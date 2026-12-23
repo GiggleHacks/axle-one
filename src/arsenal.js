@@ -115,7 +115,9 @@ body.touch #ars-btn{left:10px;top:calc(132px + env(safe-area-inset-top));bottom:
   let t = document.createElement("button");
   t.id = "ars-btn", t.textContent = "ARSENAL (0) [I]", t.onclick = () => toggleDrawer(), document.body.append(t), drawer = document.createElement("div"), drawer.id = "arsenal", drawer.innerHTML = '<div class="box"><header><b id="ar-t">SPECIAL ARSENAL</b><input id="ar-q" placeholder="Search weapons..."><button id="ar-drop">Drop Equipped [G]</button><button id="ar-x">Close [Esc]</button></header><div class="grid" id="ar-g"></div></div>', document.body.append(drawer), drawer.querySelector("#ar-x").onclick = () => toggleDrawer(false), drawer.querySelector("#ar-drop").onclick = () => {
     dropCurrent(), renderDrawer();
-  }, drawer.querySelector("#ar-q").oninput = () => renderDrawer(), drawer.addEventListener("click", (e) => {
+  }, drawer.querySelector("#ar-q").oninput = () => renderDrawer(), drawer.querySelector("#ar-q").addEventListener("keydown", (e) => {
+    e.stopPropagation(); if (e.key === "Escape") e.preventDefault(), toggleDrawer(false);          // the search box has the keys while it is open, so the game never hears this one
+  }), drawer.addEventListener("click", (e) => {
     e.target === drawer && toggleDrawer(false);
   });
 }
