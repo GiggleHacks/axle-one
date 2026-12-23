@@ -40,7 +40,7 @@ writeconfig, exec default.cfg
 
 `sv_` variables, `god`, `noclip`, `fly` and `give` only work alone: type `disconnect` first, `reconnect` to go back.
 
-On foot the game follows Quake 1: 320 units a second, friction 4, air control 30, 32 units to a metre. Hold jump to keep hopping (`cl_autohop 0` for one jump per press, as in Quake). Turning in the air while you hop builds speed. Each world's own gravity applies. An explosion pushes 8 units a second for every point of damage, and half of your own blast hurts you.
+On foot the game follows Quake 1: 320 units a second, friction 4, air control 30, 32 units to a metre. Hold jump to keep hopping (`cl_autohop 0` for one jump per press, as in Quake). Turning in the air while you hop builds speed. Each world's own gravity applies. An explosion pushes 8 units a second for every point of damage, and a quarter of your own blast hurts you, underground none of it. The push of your own rocket needs a jump first.
 
 | Key | Gun | Damage |
 |---|---|---|
