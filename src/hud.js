@@ -2,11 +2,12 @@
 import { label } from './cmd.js'; import { bodies, list } from './ephem.js'; import * as F from './fmt.js'; import * as geo from './geo.js'; import { BODIES, STARS, EXO, CRAFT, SATS, AU, LY } from './data.js'; import * as log from './log.js'; import { Map3D } from './map3d.js';
 const keyed = t => t?.replace(/\{(\w+)\}/g, (_, c) => esc(label(c)));      // {use} becomes the key that does it
 export const $ = s => document.querySelector(s); const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h !== undefined) e.innerHTML = h; return e; };
-const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); const set = (e, h) => { if (e._h !== h) { e._h = h; e.innerHTML = h; } }; const show = (e, on) => { if (e._s !== on) { e._s = on; e.classList.toggle('off', !on); } };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); const set = (e, h) => { if (e._h !== h) { e._h = h; e.innerHTML = h; } }; const show = (e, on) => { if (e._s !== on) { e._s = on; e.classList.toggle('off', !on); } };
 const cv = $('#ov'), cx = cv.getContext('2d'); let W = 0, H = 0, R = 1; export function size(w, h, r) { W = w; H = h; R = Math.min(2, r); cv.width = w * R; cv.height = h * R; }
 const FONT = '"JetBrains Mono",ui-monospace,Consolas,monospace';
 export const SITES = [                                    // famous spots, all real coordinates
   ['earth', 'Mount Everest', 27.988, 86.925, 40], ['earth', 'Grand Canyon', 36.1, -112.1, 40], ['earth', 'Great Pyramid of Giza', 29.979, 31.134, 12], ['earth', 'Great Barrier Reef', -18.29, 147.7, 120], ['earth', 'Amazon River at Manaus', -3.1, -60.0, 120], ['earth', 'Mount Fuji', 35.36, 138.73, 40],
+  ['earth', 'Downtown Bakersfield', 35.3757, -119.0206, 1.4], ['earth', 'Fox Theater, Bakersfield', 35.37756, -119.02159, 1.4], ['earth', 'Bakersfield Sign', 35.386142, -119.04282, 1.4], ['earth', 'Beale Memorial Clock Tower', 35.39308, -119.01915, 1.4],
   ['moon', 'Apollo 11 landing site', .674, 23.473, 25], ['moon', 'Tycho crater', -43.3, -11.36, 160], ['moon', 'Apollo 17, Taurus-Littrow', 20.19, 30.77, 30], ['moon', 'Chandrayaan-3, Shiv Shakti', -69.373, 32.319, 30],
   ['mars', 'Olympus Mons', 18.65, -133.8, 500], ['mars', 'Valles Marineris', -13.9, -59.2, 500], ['mars', 'Curiosity rover, Gale Crater', -4.6, 137.4, 60], ['mars', 'Perseverance rover, Jezero', 18.44, 77.45, 40],
 ];

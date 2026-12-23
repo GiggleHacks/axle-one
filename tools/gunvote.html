@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pick your guns</title>
+<style>
+@font-face{font-family:"JetBrains Mono";src:url(data:font/woff2;base64,/*FONT*/) format("woff2");font-weight:400 700}
+:root{--void:#050b14;--surf:#08131f;--elev:#0b1a2b;--line:#16344d;--line2:#28597f;--ink:#cfe4f1;--dim:#8fb0c5;--acc:#34d6f4;--yes:#56f09a;--maybe:#ffce54;--no:#ff7a59;--hot:#f26822}
+*{box-sizing:border-box;margin:0}html{scroll-padding-top:150px;color-scheme:dark}body{background:var(--void);color:var(--ink);font:14px/1.5 "JetBrains Mono",ui-monospace,Consolas,monospace;padding-bottom:80px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:4px;padding:7px 13px;cursor:pointer}button:hover{border-color:var(--acc)}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+header{position:sticky;top:0;z-index:5;background:rgba(5,11,20,.94);border-bottom:1px solid var(--line);padding:14px 24px 10px}
+.top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}h1{font-size:20px;font-weight:500;color:#eef7fc;margin-right:auto}h1 small{font-size:13px;color:var(--dim);margin-left:14px}
+.main{background:var(--acc);border-color:var(--acc);color:#04202a}.main:hover{background:#7fe7fa}
+nav{display:flex;flex-wrap:wrap;gap:2px 4px;margin:10px 0 0 -9px}nav a{color:var(--dim);text-decoration:none;font-size:13px;padding:4px 9px;border-radius:4px;white-space:nowrap}nav a:hover{color:var(--ink);background:var(--elev)}nav a.all{color:var(--yes)}
+main{padding:0 24px;max-width:1720px;margin:auto}.lead{color:var(--dim);max-width:72ch;margin:22px 0 0}
+section{margin-top:38px}h2{font-size:18px;font-weight:500;color:#eef7fc}section>p{color:var(--dim);max-width:72ch;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}.card.yes{border-color:var(--yes)}.card.maybe{border-color:var(--maybe)}.card.no .view{opacity:.34}
+.view{display:block;width:100%;border:0;border-radius:0;padding:0;background:linear-gradient(#22394b 0,#5d7b90 46%,#8b8f8d 47%,#4a5358 100%);cursor:crosshair}.view:focus-visible{outline-offset:-3px}canvas{display:block;width:100%;height:auto}
+.name{display:flex;justify-content:space-between;gap:8px;padding:10px 12px 8px}.name span:last-child{color:var(--dim);text-align:right}.own .name span:last-child{color:var(--hot)}
+.vote{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:0 12px 12px;margin-top:auto}.vote button{padding:7px 0}.vote [aria-pressed=true]{color:#04140c;border-color:transparent}.vote [data-v=yes][aria-pressed=true]{background:var(--yes)}.vote [data-v=maybe][aria-pressed=true]{background:var(--maybe)}.vote [data-v=no][aria-pressed=true]{background:var(--no)}
+dialog{border:1px solid var(--line2);border-radius:8px;background:var(--surf);color:var(--ink);padding:0;margin:auto;max-width:none;max-height:none}dialog::backdrop{background:rgba(2,6,12,.86)}
+#one{width:min(1080px,96vw)}#one .bar{display:flex;align-items:center;gap:12px;padding:12px 16px}#one .bar b{font-weight:500;font-size:18px;color:#eef7fc}#one .bar span{color:var(--dim)}#one .bar button{margin-left:auto}#one canvas{max-height:64vh;object-fit:contain}#one .vote{padding:14px 16px 6px;gap:10px}#one .vote button{padding:13px 0;font-size:16px}#one .keys{color:var(--dim);padding:0 16px 14px;font-size:13px}
+#res{width:min(720px,94vw);padding:20px}#res h2{margin-bottom:4px}#res p{color:var(--dim)}textarea{width:100%;height:44vh;margin:12px 0;background:var(--void);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:12px;font:13px/1.55 inherit;font-family:inherit;resize:vertical}#res div{display:flex;gap:8px;flex-wrap:wrap}
+.hide{display:none}@media(max-width:640px){header,main{padding-left:14px;padding-right:14px}h1{width:100%}h1 small{display:block;margin:0}nav{flex-wrap:nowrap;overflow-x:auto}}
+</style></head><body>
+<header><div class="top"><h1>Pick your guns<small id="count"></small></h1><button id="left">Show only unvoted</button><button id="snd">Sound on</button><button id="go">Vote one at a time</button><button id="done" class="main">See my picks</button></div><nav id="nav"></nav></header>
+<main><p class="lead">Click a gun to fire it. Your votes stay in this browser. When you finish, open "See my picks", copy the list and paste it to Claude.</p><div id="list"></div></main>
+<dialog id="one"><div class="bar"><b id="o-n"></b><span id="o-s"></span><span id="o-i"></span><button id="o-x">Close</button></div><button class="view" id="o-v" aria-label="Fire"><canvas width="960" height="614"></canvas></button><div class="vote" id="o-b"></div><p class="keys">Y yes, M maybe, N no. Space fires. Left and right arrows move without voting.</p></dialog>
+<dialog id="res"><h2>Your picks</h2><p id="r-n"></p><textarea id="r-t" readonly aria-label="Your picks as text"></textarea><div><button id="r-c" class="main">Copy</button><button id="r-d">Save as a file</button><button id="r-r">Clear all votes</button><button id="r-x">Close</button></div></dialog>
+<script>
+const D = /*DATA*/null, G = D.guns, $ = s => document.querySelector(s), TIC = 1000 / 35, by = Object.fromEntries(G.map(g => [g.id, g]));
+const ROLES = [['melee', 'Close range', 'Hold it against someone and it grinds or slams them.'], ['mg', 'Machine guns and pistols', 'Light automatic fire, the kind you start with.'], ['hmg', 'Heavy machine guns', 'Faster and stronger bullets. The barrels spin.'], ['sg', 'Shotguns', 'One blast of pellets, strong up close.'], ['ssg', 'Super shotguns', 'Two barrels at once, then a slow reload.'], ['ng', 'Nailguns', 'Streams of nails or bolts you can see fly.'], ['sng', 'Super nailguns and plasma', 'The same idea, faster and harder hitting.'], ['rl', 'Rocket launchers', 'Big splash damage. Good for rocket jumps.'], ['gl', 'Grenades, blades and goo', 'Shots that bounce, stick or explode late.'], ['lg', 'Beams, lightning and fire', 'Keep it on the target to do damage.'], ['rg', 'Railguns and snipers', 'One exact shot at any distance, then a long wait.'], ['bfg', 'The biggest guns', 'Clears everything in front of you.']], LAB = { yes: 'Yes', maybe: 'Maybe', no: 'No' };
+let V = {}, sound = 1, only = 0; try { V = JSON.parse(localStorage.getItem('gunvote.v1')) || {}; } catch { } for (const k in V) if (!by[k] || !LAB[V[k]]) delete V[k];
+const save = () => { try { localStorage.setItem('gunvote.v1', JSON.stringify(V)); } catch { } };
+// ---- drawing: Doom's 320 x 200 screen, pixels 1.2 times as tall as wide, cut to the part the gun is in
+const SPAN = 300, ROWS = 160;
+const load = g => g.pic || (g.pic = new Promise(r => { const i = new Image(); i.onload = () => r(g.im = i); i.src = 'data:image/webp;base64,' + g.img; }));
+function draw(c, g, n, x = 0, y = 0) { const k = c.width / SPAN, K = k * 1.2, [w, h, cols, bx, by0] = g.box, t = c.getContext('2d'); t.clearRect(0, 0, c.width, c.height); if (n < 0 || !g.im) return; t.imageSmoothingQuality = 'high'; t.imageSmoothingEnabled = !g.own; t.drawImage(g.im, n % cols * w, Math.floor(n / cols) * h, w, h, (bx + x - g.x0) * k, (by0 + y - (g.low - ROWS)) * K, w * k, h * K); }
+const run = new WeakMap(); let AC, playing = [];
+async function fire(c, g, loud) {
+  await load(g); const id = (run.get(c) || 0) + 1; run.set(c, id); if (loud && sound) shoot(g); const t0 = performance.now(), ends = []; let e = 0; for (const f of g.f) ends.push(e += f[1]);
+  const step = now => { if (run.get(c) !== id) return; const t = (now - t0) / TIC, i = ends.findIndex(v => t < v); if (i < 0) return draw(c, g, g.r); draw(c, g, g.f[i][0], g.f[i][2], g.f[i][3]); requestAnimationFrame(step); }; requestAnimationFrame(step);
+}
+const rest = async (c, g) => { await load(g); run.set(c, (run.get(c) || 0) + 1); draw(c, g, g.r); };
+const dec = {}, buf = h => dec[h] ||= AC.decodeAudioData(Uint8Array.from(atob(D.snd[h]), x => x.charCodeAt(0)).buffer);
+async function shoot(g) {
+  AC ||= new AudioContext(); AC.resume(); for (const s of playing) try { s.stop(); } catch { } const mine = playing = [], end = g.f.reduce((a, f) => a + f[1], 0), B = await Promise.all(g.s.map(s => buf(s[1]).catch(() => null))); if (mine !== playing) return; const t = AC.currentTime + .01;
+  g.s.forEach((s, i) => { if (!B[i]) return; const n = AC.createBufferSource(), v = AC.createGain(); v.gain.value = .5; n.buffer = B[i]; n.connect(v).connect(AC.destination); n.start(t + s[0] / 35); if (s[2]) { const cut = g.s.find(q => q[0] > s[0] && !q[2]); n.stop(t + (cut ? cut[0] : end) / 35); } mine.push(n); });
+}
+// ---- the page
+const E = (t, a = {}, ...k) => { const e = document.createElement(t); for (const n in a) n in e && n !== 'style' ? e[n] = a[n] : e.setAttribute(n, a[n]); e.append(...k); return e; }, sub = g => g.own ? 'In the game now, key ' + g.own : g.style;
+const votes = f => Object.keys(LAB).map(v => { const b = E('button', { textContent: LAB[v] }); b.dataset.v = v; b.onclick = () => f(v); return b; });
+const see = new IntersectionObserver(L => { for (const l of L) if (l.isIntersecting) { see.unobserve(l.target); rest(l.target, by[l.target.dataset.g]); } }, { rootMargin: '500px' });
+for (const [r, n, d] of ROLES) {
+  const L = G.filter(g => g.role === r).sort((a, b) => !!b.own - !!a.own), grid = E('div', { className: 'grid' }); if (!L.length) continue;
+  for (const g of L) {
+    const c = E('canvas', { width: 600, height: 384 }); c.dataset.g = g.id; see.observe(c); const v = E('button', { className: 'view' }, c); v.setAttribute('aria-label', 'Fire ' + g.name + ', ' + sub(g)); v.onclick = () => fire(c, g, 1); v.onmouseenter = () => fire(c, g, 0);
+    g.card = E('article', { className: 'card' }, v, E('div', { className: 'name' }, E('span', { textContent: g.name }), E('span', { textContent: sub(g) })), E('div', { className: 'vote' }, ...votes(x => vote(g, V[g.id] === x ? null : x)))); grid.append(g.card);
+  }
+  const s = E('section', { id: r }, E('h2', { textContent: n }), E('p', { textContent: d }), grid); $('#list').append(s); const a = E('a', { href: '#' + r }); a.dataset.r = r; a.dataset.n = n; $('#nav').append(a);
+}
+function vote(g, v) { if (v) V[g.id] = v; else delete V[g.id]; save(); paint(); }
+function mark(box, v) { for (const b of box.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', b.dataset.v === v); }
+function paint() {
+  for (const g of G) { const v = V[g.id]; g.card.className = 'card' + (g.own ? ' own' : '') + (v ? ' ' + v : '') + (only && v ? ' hide' : ''); mark(g.card, v); } const n = Object.keys(V).length, y = Object.values(V).filter(v => v === 'yes').length; $('#count').textContent = `${n} of ${G.length} voted, ${y} yes`;
+  for (const a of $('#nav').children) { const L = G.filter(g => g.role === a.dataset.r), k = L.filter(g => V[g.id]).length; a.textContent = `${a.dataset.n} ${k}/${L.length}`; a.classList.toggle('all', k === L.length); $('#' + a.dataset.r).classList.toggle('hide', !!only && k === L.length); } if ($('#one').open) mark($('#o-b'), V[seq[at].id]);
+}
+$('#left').onclick = e => { only ^= 1; e.target.textContent = only ? 'Show all guns' : 'Show only unvoted'; paint(); }; $('#snd').onclick = e => { sound ^= 1; e.target.textContent = sound ? 'Sound on' : 'Sound off'; };
+// ---- one at a time
+const seq = ROLES.flatMap(([r]) => G.filter(g => g.role === r).sort((a, b) => !!b.own - !!a.own)); let at = 0; const oc = $('#o-v canvas');
+function show(i, loud = 1) { at = (i + seq.length) % seq.length; const g = seq[at]; $('#o-n').textContent = g.name; $('#o-s').textContent = sub(g); $('#o-i').textContent = `${at + 1} of ${seq.length}`; mark($('#o-b'), V[g.id]); rest(oc, g).then(() => { if (seq[at] === g && $('#one').open) fire(oc, g, loud); }); }
+const cast = v => { vote(seq[at], v); let i = 1; while (i < seq.length && V[seq[(at + i) % seq.length].id]) i++; if (i === seq.length) { $('#one').close(); return picks(); } show(at + i); };
+$('#o-b').append(...votes(cast)); $('#o-v').onclick = () => fire(oc, seq[at], 1); $('#o-x').onclick = () => $('#one').close(); $('#go').onclick = () => { $('#one').showModal(); show(Math.max(0, seq.findIndex(g => !V[g.id]))); $('#o-v').focus(); };
+$('#one').addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(), v = { y: 'yes', m: 'maybe', n: 'no' }[k]; if (v) cast(v); else if (k === ' ') fire(oc, seq[at], 1); else if (k === 'arrowright') show(at + 1); else if (k === 'arrowleft') show(at - 1); else return; e.preventDefault(); });
+// ---- the result
+function text() { const L = v => seq.filter(g => V[g.id] === v).map(g => `  ${g.name}, ${sub(g)}  [${g.id}]`), y = L('yes'), m = L('maybe'), n = L('no'), left = G.length - y.length - m.length - n.length; return `My gun votes\n\nYES (${y.length})\n${y.join('\n') || '  none'}\n\nMAYBE (${m.length})\n${m.join('\n') || '  none'}\n\nNO (${n.length})\n${n.join('\n') || '  none'}\n\nNot voted: ${left}\n`; }
+function picks() { $('#r-t').value = text(); $('#r-n').textContent = 'Copy this and paste it to Claude to put the guns in the game.'; $('#r-c').textContent = 'Copy'; $('#r-r').textContent = 'Clear all votes'; if (!$('#res').open) $('#res').showModal(); }
+$('#done').onclick = picks; $('#r-x').onclick = () => $('#res').close(); $('#r-c').onclick = async e => { const b = e.target; try { await navigator.clipboard.writeText($('#r-t').value); } catch { $('#r-t').select(); document.execCommand('copy'); } b.textContent = 'Copied'; };
+$('#r-d').onclick = () => { const a = E('a', { href: URL.createObjectURL(new Blob([text()], { type: 'text/plain' })), download: 'gun-votes.txt' }); a.click(); }; $('#r-r').onclick = e => { if (e.target.textContent !== 'Clear them, sure?') return e.target.textContent = 'Clear them, sure?'; V = {}; save(); paint(); picks(); };
+paint();
+</script></body></html>

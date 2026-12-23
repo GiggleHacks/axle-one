@@ -1,4 +1,4 @@
-// torch.js v1.0 - John's flashlight. A real cone on the ground (planet shader), a spot on rocks and objects (own light only), a faint beam, and a glow others can pick out from kilometres away.
+// torch.js v1.0 - your flashlight. A real cone on the ground (planet shader), a spot on rocks and objects (own light only), a faint beam, and a glow others can pick out from kilometres away.
 import * as THREE from 'three';
 import { S, pilot, toW, touch } from './main.js'; import { mp } from './mp.js'; import { label } from './cmd.js'; import * as snd from './audio.js';
 import { TORCH } from './torchu.js';
@@ -26,7 +26,7 @@ function cone(i, p, d, k) { TORCH.uTorchP.value[i].set(p.x, p.y, p.z, k); TORCH.
 export function init(h, w) { hud = h; world = w; grp = new THREE.Group(); w.scene.add(grp); w.hide.push(grp); spot = new THREE.SpotLight(0xfff0d8, 0, 90, .42, .6, 1.3); w.scene.add(spot, spot.target); mine = make(); mine.beam.visible = mine.glow.visible = false; }
 let was = null; export function toggle() { if (S.mode !== 'WALK') return; S.torch = !S.torchOn; snd.play('click', 1); }
 export function update() {
-  if (!grp) return; const walk = S.mode === 'WALK' && !S.dead; let dark = false; if (walk) { up.copy(S.man.pos).normalize(); if (S.F.rot) toW(up, up); dark = up.dot(world.sunDir) < .12; }
+  if (!grp) return; const walk = S.mode === 'WALK' && !S.dead; let dark = false; if (walk) { up.copy(S.man.pos).normalize(); if (S.F.rot) toW(up, up); dark = up.dot(world.sunDir) < .12 || S.under > 3; }
   if (!walk) { S.torch = null; was = null; } else { if (was != null && was !== dark) S.torch = null; was = dark; }          // the switch is yours until you leave your feet or the light changes, then it looks after itself again
   S.torchOn = walk && (S.torch ?? dark); if (S.torchOn && dark && S.torch == null) hud.hint('torch', 'Flashlight on', touch ? 'It is dark here. LIGHT turns it off.' : `It is dark here. ${label('torch')} turns it off.`);
   if (S.torchOn) {

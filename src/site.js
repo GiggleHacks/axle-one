@@ -1,0 +1,140 @@
+// site.js v1.0 - a hand made place on the real globe: drawing it, standing in it, bumping into it. City asks it first wherever one stands.
+import * as THREE from 'three';
+import { ATM, ATM_U } from './glsl.js'; import { Q } from './planet.js'; import { R, cam, world } from './main.js'; import { baseRadius, dirOf } from './ephem.js'; import { PLACES, MU, hides } from './sites.js'; import { hull, solid, trace, slide, floorAt, FEET } from './hull.js';
+const V = THREE.Vector3, D = Math.PI / 180, KU = MU / 1000, SP = 1 / MU / 32, t1 = new V(), t2 = new V(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), UP = 39;      // KU: km in a map unit. SP: the player counts 32 units to the metre, the map 39.4. UP: one metre
+const RING = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)]);
+const VERT = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_vertex>
+attribute vec2 aT; attribute vec4 aN;
+#ifdef PROP
+attribute vec4 aC; varying vec3 vC;
+#else
+attribute vec2 aL; varying vec2 vL;
+#endif
+uniform float uInv; varying vec3 vRel, vN; varying vec2 vUv; varying float vSky; flat varying vec3 vT;
+void main(){
+  vUv = uv; vSky = max(aN.w, 0.); float g = mod(aT.y, 1024.); vT = vec3(aT.x, g, (aT.y - g)/64512.);
+  #ifdef PROP
+  vC = aC.rgb;
+  #else
+  vL = aL;
+  #endif
+  vec4 mv = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*mv; vRel = (vec4(mv.xyz,0.)*viewMatrix).xyz*uInv; vN = mat3(modelMatrix)*aN.xyz;
+  #include <logdepthbuf_vertex>
+}`;
+const FRAG = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_fragment>
+precision highp sampler2DArray;
+uniform sampler2DArray uTex; uniform sampler2D uLight; uniform float uInv, uTime; uniform vec4 uLamp, uTorchP[4]; uniform vec3 uTorchD[4]; uniform vec2 uNite;
+varying vec3 vRel, vN; varying vec2 vUv; varying float vSky; flat varying vec3 vT;
+#ifdef PROP
+varying vec3 vC;
+#else
+varying vec2 vL;
+#endif
+${ATM_U}${ATM}
+void main(){
+  #include <logdepthbuf_fragment>
+  vec4 t = texture(uTex, vec3(vUv, vT.x)); 
+  #ifdef CUT
+  if(t.a < .5) discard;
+  #endif
+  float dist = length(vRel); vec3 rd = vRel/dist, pw = uCam + vRel, up = normalize(pw), N = normalize(vN); if(dot(N,rd) > 0.) N = -N;
+  #ifdef PROP
+  vec3 lm = max(vC*1.275, vec3(.3))*(.80 + .12*dot(N,up) + .16*max(0.,dot(N,normalize(up + vec3(.3,.1,.2)))));
+  #else
+  vec3 lm = texture(uLight, vL).rgb;
+  #endif
+  // in Quake this map is 1.125 * (2.9 * texture * light) ^ (1 / 1.6875). The same here, before the camera's own curve. Outdoors its light now rises and sets with the real sun, rooms keep it
+  float s = dot(up,uSun), sky = smoothstep(.0,.55,vSky), day = smoothstep(-.1,.12,s); vec3 sT = exp(-sunTau(pw*max(1.,1.00005/length(pw))));
+  vec3 out1 = (sT*smoothstep(-.03,.5,s)*.95 + vec3(.55,.75,1.)*day*.16)*1.05, L = mix(vec3(.92,.88,.82), out1, sky);
+  vec3 alb = pow(max(t.rgb,vec3(1e-5)), vec3(.593)); vec3 o = alb*pow(lm*2.9, vec3(1.304))*1.15*L;
+  float dk = (1.-smoothstep(-.12,.06,s))*uNite.y; o += alb*vec3(.15,.19,.27)*(.5+.4*max(dot(N,up),0.))*.34*dk*sky;                                  // moonlight
+  vec3 X = vec3(0.); if(uLamp.w > 0.){ vec3 lv = uLamp.xyz - vRel/uInv; float ld = length(lv); X += vec3(1.,.95,.86)*uLamp.w*max(dot(N,lv/ld)*.8+.2,0.)*pow(max(0.,1.-ld/70.),2.)/(1.+ld*ld*.006); }
+  for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 lv = uTorchP[i].xyz - vRel/uInv; float ld = length(lv); if(ld > 110.) continue; vec3 l = lv/ld; X += vec3(1.,.94,.82)*uTorchP[i].w*smoothstep(.885,.975,dot(-l,uTorchD[i]))*max(dot(N,l)*.65+.35,0.)*(1.-smoothstep(55.,110.,ld))/(1.+ld*ld*.0017); }
+  o += alb*X*.3; if(vT.y > .5){ vec3 g = texture(uTex, vec3(vUv, vT.y-1.)).rgb; o += g*mix(1.1,2.2,dk); }
+  vec3 T, S = scatter(uCam, rd, dist, .5, T); { float n = uNite.y*(1.-smoothstep(-.12,.06,s)); T = mix(T, vec3(dot(T,vec3(.3333))), n*.85); S += vec3(.010,.016,.030)*(1.-T)*n; }
+  gl_FragColor = vec4(o*T + S, vT.z);
+}`;
+const TO = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });          // the game draws into a picture like this one, and shaders are made for where they draw
+class Site {
+  constructor(p, P) {
+    this.p = p; this.P = P; this.st = 0; const u = this.up = dirOf(p.lat, p.lon, new V()), a = p.lon * D; this.e = new V(-Math.sin(a), 0, -Math.cos(a)); this.n = new V().crossVectors(u, this.e); this.r = baseRadius(P.b, u) + p.up / 1000; this.c = u.clone().multiplyScalar(this.r); this.hw = p.half[0] / 1000; this.hh = p.half[1] / 1000;
+    this.g = new THREE.Group(); this.g.matrixAutoUpdate = false; this.g.matrix.makeBasis(this.e, this.n, u).scale(t1.set(KU, KU, KU)); const o = this.c.clone().addScaledVector(this.e, -p.at[0] * KU).addScaledVector(this.n, -p.at[1] * KU).addScaledVector(u, -p.z * KU); this.g.matrix.setPosition(o); this.o = o; this.g.visible = false;
+  }
+  loc(p, o = [0, 0, 0]) { const x = p.x - this.o.x, y = p.y - this.o.y, z = p.z - this.o.z, e = this.e, n = this.n, u = this.up; o[0] = (x * e.x + y * e.y + z * e.z) / KU; o[1] = (x * n.x + y * n.y + z * n.z) / KU; o[2] = (x * u.x + y * u.y + z * u.z) / KU; return o; }
+  pos(q, o) { return o.copy(this.o).addScaledVector(this.e, q[0] * KU).addScaledVector(this.n, q[1] * KU).addScaledVector(this.up, q[2] * KU); }
+  // over this place? Takes a position or only a direction
+  has(p, m = 0) { const k = p.dot(this.up); if (k <= 0) return false; const f = this.r / k; return Math.abs(p.dot(this.e) * f) < this.hw + m && Math.abs(p.dot(this.n) * f) < this.hh + m; }
+  real(q) { return Math.abs(q[0] - this.p.at[0]) * KU < this.hw && Math.abs(q[1] - this.p.at[1]) * KU < this.hh && q[2] < this.top; }      // beyond its sky the map counts as solid. Nothing there may stop anybody
+  plane(p) { return p.length() * this.r / p.dot(this.up); }     // the level of the land, km from the centre
+  floor(p, l, from = l) { const q = this.loc(p), z = Math.min(this.top, q[2] + Math.max(0, from - l) / KU), f = floorAt(this.H, q[0], q[1], z, UP, this.bot - 60); return f === null ? this.plane(p) : f !== f ? l : l + (f - q[2]) * KU; }          // inside a wall: his own level, never the roof. wall() gets him out
+  inside(p) { const q = this.loc(p); return q[2] < this.top && solid(this.H, q); }
+  // the way out of a wall for something round, as City.wall
+  wall(p, pad, lo, hi) {
+    const q = this.loc(p), r = pad / MU, z0 = q[2] - lo / KU + 1, z1 = q[2] + hi / KU; let out = null; if (z0 > this.top) return null;
+    if (!this.real([q[0], q[1], z0])) return this.outer(p, q, r, [z0, (z0 + z1) / 2, z1]);
+    for (let k = 0; k < 3; k++) {
+      let bd = .02, best = null; for (const z of [z0, (z0 + z1) / 2, z1]) { const a = [q[0], q[1], z]; if (solid(this.H, a)) { best = this.free(a, r); bd = 0; break; } for (const [cx, cy] of RING) { const t = trace(this.H, a, [q[0] + cx * r, q[1] + cy * r, z]); if (t.f >= 1 || !this.real(t.p)) continue; const l = Math.hypot(t.n[0], t.n[1]); if (l < .3) continue; const nx = t.n[0] / l, ny = t.n[1] / l, d = Math.abs((t.p[0] - q[0]) * nx + (t.p[1] - q[1]) * ny); if (r - d > bd) { bd = r - d; best = [nx * bd, ny * bd]; } } }
+      if (!best) break; const l = Math.hypot(...best) || 1; q[0] += best[0]; q[1] += best[1]; out = (out || new V()).set(0, 0, 0).addScaledVector(this.e, best[0] / l).addScaledVector(this.n, best[1] / l);
+    }
+    if (out) { const l = p.length(); this.pos(q, p).setLength(l); } return out;
+  }
+  free(a, r) { for (let d = 16; d < 900; d += 16) for (const [x, y] of RING) if (!solid(this.H, [a[0] + x * d, a[1] + y * d, a[2]])) return [x * d, y * d]; return [0, 0]; }
+  // still outside, with the side of a building ahead: some of them stand right at the edge
+  outer(p, q, r, Z) { const x = q[0] - this.p.at[0], y = q[1] - this.p.at[1], X = Math.abs(x) - this.hw / KU, Y = Math.abs(y) - this.hh / KU, n = X > Y ? [Math.sign(x), 0] : [0, Math.sign(y)]; let push = 0; for (const [i, j] of RING) for (const d of [r * .4, r * .7, r]) { const deep = r + (i * n[0] + j * n[1]) * d; if (deep <= push || deep > r) continue; for (const z of Z) { const a = [q[0] + i * d, q[1] + j * d, z]; if (this.real(a) && solid(this.H, a)) { push = deep; break; } } } if (push < .02) return null; const l = p.length(); this.pos([q[0] + n[0] * push, q[1] + n[1] * push, q[2]], p).setLength(l); return new V().addScaledVector(this.e, n[0]).addScaledVector(this.n, n[1]); }
+  room(o) { if (!solid(this.M, o)) return o; for (const h of [.04, -.04, 2, -2, 10, 18]) { const p = [o[0], o[1], o[2] + h]; if (!solid(this.M, p)) return p; } for (let d = 8; d < 200; d += 8) for (const h of [2, 18, 40]) for (const [x, y] of RING) { const p = [o[0] + x * d, o[1] + y * d, o[2] + h]; if (!solid(this.M, p)) return p; } return null; }
+  // moves a player for one step: quake.js hands over, the map decides. m as in quake.js. False: he is not in here
+  move(m, dt, ev) {
+    const v = m.v, vx = v.dot(this.e) * SP, vy = v.dot(this.n) * SP; t1.copy(m.pos).addScaledVector(this.e, vx * dt * KU).addScaledVector(this.n, vy * dt * KU); const was = this.has(m.pos), will = this.has(t1); if (!will && !was) return false; let q = this.loc(m.pos); if (q[2] > this.top - 80) return false; q[2] += FEET;
+    if (!was) { const a = this.loc(t1); a[2] += FEET + 1; if (solid(this.M, a) && solid(this.M, [a[0], a[1], a[2] + 18])) { v.set(0, 0, 0); ev.hit = 1; return true; } return false; }              // walking in from outside, against the side of a building
+    q = this.room(q); if (!q) return false; if (!will) { const b = this.loc(t1); b[2] = q[2]; const t = trace(this.M, q, b); if (t.f === 1 || !this.real(t.p)) return false; }        // out over the edge, onto the open land
+    const s = { o: q, v: [vx, vy, m.vz * SP], ground: !m.air }, fall = m.vz; if (slide(this.M, s, dt)) ev.hit = 1; s.o[2] -= FEET; this.pos(s.o, m.pos); v.set(0, 0, 0).addScaledVector(this.e, s.v[0] / SP).addScaledVector(this.n, s.v[1] / SP); if (s.ground) { if (m.air) ev.land = Math.min(ev.land, fall); m.air = false; m.vz = 0; } else { m.air = true; m.vz = s.v[2] / SP; } return true;
+  }
+  // how much of the way from a to b is free, for bullets (-1: all of it) and for the camera, which keeps its distance
+  hit(a, b, k) {
+    const p = this.loc(a), q = this.loc(b), at = f => [0, 1, 2].map(i => p[i] + (q[i] - p[i]) * f), lo = [this.p.at[0] - this.hw / KU, this.p.at[1] - this.hh / KU, this.bot - 60], hi = [this.p.at[0] + this.hw / KU, this.p.at[1] + this.hh / KU, this.top]; let t0 = 0, t1 = k;
+    for (let i = 0; i < 3; i++) { const d = q[i] - p[i]; if (Math.abs(d) < 1e-9) { if (p[i] < lo[i] || p[i] > hi[i]) return -1; continue; } const u = (lo[i] - p[i]) / d, w = (hi[i] - p[i]) / d; t0 = Math.max(t0, Math.min(u, w)); t1 = Math.min(t1, Math.max(u, w)); } if (t0 >= t1) return -1;      // only the stretch inside the map counts
+    const s = at(t0 + (t1 - t0) * 1e-6); if (solid(this.H, s)) return t0; const t = trace(this.H, s, at(t1 - (t1 - t0) * 1e-6)); return t.f < 1 ? t0 + t.f * (t1 - t0) : -1;
+  }
+  sight(a, b) { const f = this.hit(a, b, 1); return f < 0 ? 1 : Math.max(0, f - .0002 / Math.max(1e-9, a.distanceTo(b))); }
+  // as far as a player gets from a towards b (both km), put on the floor there
+  reach(a, b) { const p = this.loc(a), q = this.loc(b); p[2] = Math.max(p[2], q[2]) + FEET + 8; q[2] = p[2]; const f = this.room(p); if (!f) return b; const t = trace(this.M, f, q), d = trace(this.M, t.p, [t.p[0], t.p[1], t.p[2] - 2000]); d.p[2] -= FEET; return this.pos(d.p, b); }
+  // the closest open spot in the street where the ship fits
+  park(p, h) { const q = this.loc(p); for (let d = 480; d < 4200; d += 120) for (const [x, y] of RING) { const a = [q[0] + x * d, q[1] + y * d]; const w = this.pos([a[0], a[1], 0], t2); if (!this.has(w)) continue; const f = floorAt(this.H, a[0], a[1], this.p.z + 20, 4, this.bot); if (f === null || Math.abs(f - this.p.z) > 14) continue; const z = f + 30; if (solid(this.H, [a[0], a[1], z]) || trace(this.H, [a[0], a[1], z], [a[0], a[1], this.top]).f < 1) continue; if (RING.every(([i, j]) => [z, z + 90].every(k => trace(this.H, [a[0], a[1], k], [a[0] + i * 190, a[1] + j * 190, k]).f === 1))) return this.pos([a[0], a[1], f + h / KU], new V()); } return null; }
+  // ------------------------------------------------ loading and drawing
+  load(low) { this.st = 1; const w = this.w = new Worker('townworker.js'), late = setTimeout(() => { if (this.w !== w || this.st !== 1) return; w.terminate(); this.fail('too slow'); }, 120000); w.onmessage = e => { clearTimeout(late); w.terminate(); if (this.st !== 1 || this.w !== w) return; if (e.data.err) return this.fail(e.data.err); this.build(e.data); }; w.onerror = e => { clearTimeout(late); w.terminate(); if (this.st !== 1 || this.w !== w) return; this.fail(e.message); }; w.postMessage({ key: this.p.key, low }); }
+  fail(m) { this.st = 3; this.again = performance.now() + 60000; console.warn('place not loaded', this.p.key, m); this.changed?.(); }
+  build(d) {
+    const h = d.head, a = d.a; this.H = hull(d, 0); this.M = hull(d, 1); this.top = h.box[5] + 60; this.bot = h.box[2]; this.head = h; const P = this.P;
+    const light = new THREE.Texture(d.light); light.flipY = false; light.generateMipmaps = false; light.minFilter = light.magFilter = THREE.LinearFilter; light.needsUpdate = true; this.free0 = [light];
+    const T = d.tex.map(t => { if (!t.n) return null; const x = new THREE.DataArrayTexture(t.d, t.w, t.h, t.n); x.colorSpace = THREE.SRGBColorSpace; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.minFilter = THREE.LinearMipmapLinearFilter; x.magFilter = THREE.LinearFilter; x.generateMipmaps = true; x.anisotropy = 4; x.needsUpdate = true; x.onUpdate = () => { x.image.data = null; x.onUpdate = null; }; this.free0.push(x); return x; });
+    const mat = (tex, kind, prop) => { const m = new THREE.ShaderMaterial({ defines: { STEPS: Math.min(8, P.def.STEPS), ATMO: 1, ...(kind === 1 ? { CUT: 1 } : {}), ...(prop ? { PROP: 1 } : {}) }, uniforms: { ...P.u, uTex: { value: T[tex] }, uLight: { value: light } }, vertexShader: VERT, fragmentShader: FRAG, side: kind || prop ? THREE.DoubleSide : THREE.FrontSide, transparent: kind === 2, depthWrite: kind !== 2 }); this.free0.push(m); return m; }, mats = {};
+    const mesh = (g, m, b, o) => { if (b) { g.boundingSphere = new THREE.Sphere(new V((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2), Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2); } else g.computeBoundingSphere(); const x = new THREE.Mesh(g, m); x.matrixAutoUpdate = false; x.renderOrder = o; this.free0.push(g); return x; }, gone = b => { b.onUpload(function () { this.array = null; }); return b; }, B = (x, n, norm) => gone(new THREE.BufferAttribute(x, n, norm));
+    for (const c of h.chunks) { const g = new THREE.BufferGeometry(), [v, n] = c.v, [i, k] = c.i, s = (x, w) => x.slice(v * w, (v + n) * w); g.setAttribute('position', B(s(a.pos, 3), 3)); g.setAttribute('uv', B(s(a.uv, 2), 2)); g.setAttribute('aL', B(s(a.lm, 2), 2, true)); g.setAttribute('aT', B(s(a.tex, 2), 2)); g.setAttribute('aN', B(s(a.nor, 4), 4, true)); g.setIndex(B(a.idx.slice(i, i + k), 1)); this.g.add(mesh(g, mats[c.kind * 100 + c.tex] ??= mat(c.tex, c.kind), c.box, c.kind === 2 ? 3 : 1)); }
+    this.props = new THREE.Group(); this.g.add(this.props); for (const p of d.props) { const g = new THREE.BufferGeometry(); g.setAttribute('position', B(p.a.pos, 3)); g.setAttribute('uv', B(p.a.uv, 2)); g.setAttribute('aC', B(p.a.col, 4, true)); g.setAttribute('aT', B(p.a.aT, 2)); g.setAttribute('aN', B(p.a.nor, 4, true)); g.setIndex(B(p.a.idx, 1)); this.props.add(mesh(g, mat(p.tex, p.cut, 1), null, 1)); }
+    this.todo = [light, ...T.filter(Boolean)];
+  }
+  // one picture a frame goes to the graphics card, then the shaders are made on the side, then the place appears: no jolt at the first look
+  step() { const t = this.todo; if (!t) return; if (t.length) return R.initTexture(t.shift()); this.todo = null; const w = this.w, show = () => { if (this.w !== w || this.st !== 1) return; this.g.traverse(o => { o.matrixWorldNeedsUpdate = true; }); this.P.group.add(this.g); this.st = 2; this.changed?.(); }; const old = R.getRenderTarget(); R.setRenderTarget(TO); const p = R.compileAsync(this.g, cam, world.scene); R.setRenderTarget(old); p.then(show, show); }
+  drop() { this.w?.terminate(); this.g.removeFromParent(); this.g.clear(); this.free0?.forEach(x => x.dispose()); this.free0 = this.todo = this.w = null; this.H = this.M = null; this.g.visible = false; this.st = 0; }
+}
+export class Sites {
+  constructor(P, changed) { this.P = P; this.L = PLACES.map(p => Object.assign(new Site(p, P), { changed: () => changed(p) })); this.on = 0; }
+  // the place that is ready and lies under a position or a direction
+  at(p) { if (this.on) for (const s of this.L) if (s.st === 2 && s.has(p)) return s; return null; }
+  // the same, but also from just outside: m km
+  near(p, m) { if (this.on) for (const s of this.L) if (s.st === 2 && s.has(p, m)) return s; return null; }
+  // the first wall between two points, wherever they are: how much of the way is free (-1: all of it), and whether both ends lie in one place, so that nothing else can be in the way
+  hit(a, b, k) { let f = -1, all = false; if (this.on) for (const s of this.L) { if (s.st !== 2) continue; const h = s.hit(a, b, k); if (h >= 0 && (f < 0 || h < f)) f = h; if (s.has(a) && s.has(b)) all = true; } return { f, all }; }
+  // the online buildings that make way in one tile, once the place itself stands there
+  cuts(lat, lon) { return this.L.filter(s => s.p.cut && s.st === 2 && Math.abs(s.p.lat - lat) < .05 && Math.abs(s.p.lon - lon) < .05).map(s => s.p); }
+  update(cam, now, low = Q.steps < 10) {
+    this.last = now; this.watch ??= setInterval(() => { if (!document.hidden && performance.now() - this.last > 15000) { clearInterval(this.watch); this.watch = null; for (const s of this.L) if (s.st) s.drop(); } }, 5000);      // gone to another world: give the memory back
+    this.on = 0; let hole = null; for (const s of this.L) { s.step(); const d = t1.copy(cam).sub(s.c).length(); if (d < 30 && (!s.st || s.st === 3 && now > s.again)) s.load(low); else if (d > 80 && s.st === 2) s.drop(); if (s.st !== 2) continue; this.on++; s.g.visible = d < 14; if (s.props) s.props.visible = d < .7; if (s.p.hole && s.g.visible) hole = s; }
+    const u = this.P.u; if (hole) { m1.makeBasis(hole.e, hole.n, hole.up).transpose(); m2.makeRotationFromQuaternion(this.P.b.qInv); m1.multiply(m2); t1.copy(cam).sub(hole.c).multiplyScalar(1000); m1.setPosition(t1.dot(hole.e), t1.dot(hole.n), t1.dot(hole.up)); u.uSite.value.copy(m1); u.uSiteS.value.set(hole.hw * 1000, hole.hh * 1000); } else u.uSiteS.value.set(0, 0);
+  }
+}
+export { hides };

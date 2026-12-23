@@ -1,11 +1,11 @@
-// impact.js v1.0 - a ship that hits a world at speed: fireball, shock ring, rocks and soil thrown high, a dust cloud you can see from far off, and the crater it leaves.
-// The shape of the hole and the rules live in crater.js. Here is what you see and hear, and what goes to the others.
+// impact.js v1.1 - a ship that hits a world at speed: fireball, shock ring, rocks and soil thrown high and a dust cloud you can see from far off.
+// The rules and the crater's shape live in crater.js, the hole itself in dig.js. Here is what you see and hear, and what goes to the others.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, low } from './main.js'; import * as A from './arena.js'; import * as C from './crater.js'; import * as TR from './trail.js'; import * as snd from './audio.js'; import * as F from './fmt.js'; import { bodies, latOf, lonOf } from './ephem.js'; import { albedo } from './near.js'; import { tx, mp, body as bodyOf } from './mp.js';
-const V = THREE.Vector3, Q = THREE.Quaternion, R = Math.random, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), m4 = new THREE.Matrix4(), qa = new Q(), Y = new V(0, 1, 0);
-const CAP = low ? 900 : 2600, HOLES = 6;
+import * as M from './main.js'; import { S, low } from './main.js'; import * as A from './arena.js'; import * as C from './crater.js'; import * as DG from './dig.js'; import * as TR from './trail.js'; import * as snd from './audio.js'; import * as F from './fmt.js'; import { latOf, lonOf } from './ephem.js'; import { albedo } from './near.js'; import { tx, mp, body as bodyOf } from './mp.js';
+const V = THREE.Vector3, Q = THREE.Quaternion, R = Math.random, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, t1 = new V(), t2 = new V(), t4 = new V(), m4 = new THREE.Matrix4(), qa = new Q();
+const CAP = low ? 900 : 2600;
 let hud, world, group, puffs, attr, light, rockGeo, rockMat;
-const blasts = [], shown = new Map(), parts = [], holed = new Set();
+const blasts = [], parts = [];
 
 export function init(h, w) {
   hud = h; world = w; group = new THREE.Group(); w.scene.add(group); group.add(TR.init(w.scene));
@@ -32,6 +32,11 @@ gl_FragColor = vec4(col*a, a*(1.-k.y)); }` })); puffs.frustumCulled = false; puf
   return group;
 }
 
+// one of each thing a crash and a trail draw, for warm.js: the card learns them on the title screen, not in the middle of the first crash
+export function spare() {
+  const g = new THREE.Group(), rocks = new THREE.InstancedMesh(rockGeo, rockMat, 1); rocks.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3); g.add(new THREE.Mesh(puffs.geometry, puffs.material), rocks, shockRing(), TR.spare()); return g;
+}
+
 // the colour of the soil here, linear
 function soil(b, p) { const al = albedo(b, latOf(p), lonOf(p)) || [.22, .18, .14]; return (b.key === 'earth' ? al.map((x, i) => x * .3 + [.17, .105, .055][i] * .7) : al.map(x => x * .85 + .015)).map(x => clamp(x, .012, .5)); }
 const basis = up => { const e = new V(0, 1, 0).cross(up); if (e.lengthSq() < 1e-8) e.set(1, 0, 0); e.normalize(); return { e, up, n: new V().crossVectors(e, up) }; };
@@ -48,12 +53,11 @@ export function diving(up) {
 // the ship met the ground at vn m/s. True when that was a crash, and there is nothing left to land
 export function crash(up, vn) {
   if (!C.isCrash(vn) || S.dead || !S.nav || S.nav.type === 'star') return false;
-  const b = S.F.b, P = world.planets.get(b), p = S.pos.clone(), roof = P && (p.length() - P.bare(p)) * 1000 > 8, town = P?.city?.count && (P.city.town(p) || 0) > 7;          // on a roof: a blast, but no hole down in the street
-  const depth = roof ? 0 : town ? .35 : 1, seed = 1 + (R() * 1e6 | 0), back = S.vel.clone().addScaledVector(up, -S.vel.dot(up)); if (back.lengthSq() < 1e-8) M.fwdOf(S.q, back).addScaledVector(up, -back.dot(up)); back.normalize().negate();
-  strike(b, p, vn, seed, depth, true); tx({ t: 'boom', b: b.key, p: p.toArray().map(x => +x.toFixed(6)), v: Math.round(vn), s: seed, d: depth });
+  const b = S.F.b, P = world.planets.get(b), p = S.pos.clone(), roof = !!P && (p.length() - P.terrain(p)) * 1000 > 8, back = S.vel.clone().addScaledVector(up, -S.vel.dot(up)); if (back.lengthSq() < 1e-8) M.fwdOf(S.q, back).addScaledVector(up, -back.dot(up)); back.normalize().negate();
+  tx({ t: 'boom', b: b.key, p: p.toArray().map(x => +x.toFixed(6)), v: Math.round(vn), d: roof ? 0 : 1 }); strike(b, p, vn, !roof); DG.crater(p, C.sizeOf(vn), !roof);          // the server believes a crater only after its crash. On a roof: the building takes it, no hole down in the street
   if (S.god) { S.vel.set(0, 0, 0); M.touchdown(up, 5); return true; }
-  const ground = p.clone().setLength(P ? P.bare(p) : p.length());
-  A.die('', ['You hit the ground', `At ${F.num(Math.round(vn * 3.6))} km/h. That hole is yours. A new ship is on its way.`]);
+  const ground = p.clone().setLength(P ? Math.min(P.terrain(p), p.length()) : p.length());
+  A.die('', ['You hit the ground', `At ${F.num(Math.round(vn * 3.6))} km/h. That hole is yours. A new ship is on its way.`], true);
   S.dead = WATCH; S.crash = { F: b, p: ground, up: up.clone(), side: back, R: C.sizeOf(vn), t: S.time }; return true;
 }
 const WATCH = 8;                                              // seconds you watch your own crater before the new ship
@@ -62,16 +66,15 @@ export function view(q, at) {
   const X = S.crash; if (!X) return false; if (!(S.dead > 0) || X.F !== S.F.b) { S.crash = null; return false; }
   const t = S.time - X.t, m = X.R / 1000; at.copy(X.p).addScaledVector(X.side, m * (4.2 + t * .55)).addScaledVector(X.up, m * (2 + t * .42)); M.lookQ(t1.copy(X.p).addScaledVector(X.up, m * (1.1 + Math.min(t, 4) * .25)).sub(at).normalize(), X.up, q); at.sub(S.pos); return true;   // the camera is placed from the ship
 }
-// somebody else's crash, or a hole made before I came
+// somebody else's crash. The hole comes from dig.js by itself
 export function remote(m) {
   const b = bodyOf(m.b); if (!b || !Array.isArray(m.p)) return; const p = new V(...m.p), o = mp.others.get(m.id), v = +m.v || 300;
-  strike(b, p, v, m.s | 0, m.d ?? 1, !m.old); if (m.old) return;
+  strike(b, p, v, m.d !== 0);
   if (o) { o.dead = performance.now() + (WATCH - .5) * 1000; hud.kill(o.name, o.c, 'crashed into', b.name, '#fff', `${F.num(Math.round(v * 3.6))} km/h`); }
   if (S.F.b === b && S.F.rot && p.distanceTo(S.mode === 'WALK' || S.mode === 'EVA' ? S.man.pos : S.pos) < 40) A.blowUp(p, o?.wq ? o.wq.clone().premultiply(b.qInv) : new Q(), new V());
 }
-function strike(b, p, vn, seed, depth, fresh) {
-  const size = C.sizeOf(vn); if (depth > 0) { const g = C.field.add(b.key, p, size, depth, seed || 1); for (const c of g.dropped) remove(c.id); }
-  if (!fresh || b.root !== S.F.b.root) return; blast(b, p, size, depth); noise(b, p, size);
+function strike(b, p, vn, ground) {
+  if (b.root !== S.F.b.root) return; const size = C.sizeOf(vn); blast(b, p, size, ground); noise(b, p, size);
 }
 function noise(b, p, size) {
   world.rel(b, S.F, M.camW, t1).add(t2.copy(p).applyQuaternion(b.q)); const d = t1.length() * 1000; if (d > 3e5) return;
@@ -80,8 +83,8 @@ function noise(b, p, size) {
 }
 
 // ------------------------------------------------------------------ the blast
-function blast(b, p, size, depth) {
-  const P = world.planets.get(b), up = p.clone().normalize(), at = up.clone().multiplyScalar(P ? P.bare(p) : p.length()), B = { b, at, ...basis(up), R: size, age: 0, soil: soil(b, p), g: clamp(b.g || 1, 2, 14), C: new V(), E: new V(), U: new V(), N: new V(), rocks: [], sink: -size * .22 * (depth || 0) };
+function blast(b, p, size, ground) {
+  const P = world.planets.get(b), up = p.clone().normalize(), at = up.clone().multiplyScalar(P ? Math.min(P.terrain(p), p.length()) : p.length()), B = { b, at, ...basis(up), R: size, age: 0, soil: soil(b, p), g: clamp(b.g || 1, 2, 14), C: new V(), E: new V(), U: new V(), N: new V(), rocks: [], sink: ground ? -size * .26 : 0 };
   blasts.push(B); if (blasts.length > 4) end(blasts.shift());
   const k = low ? .4 : 1, s = size, dust = B.soil.map(x => Math.min(.62, x * 1.7 + .03)), dark = B.soil.map(x => x * .65);
   const put = (n, fn) => { for (let i = 0; i < n * k || i < 1; i++) { if (parts.length >= CAP) parts.shift(); parts.push({ B, age: 0, seed: R(), drag: 1, buoy: 0, grav: 0, minA: 0, push: 0, x: 0, y: B.sink * .5, z: 0, vx: 0, vy: 0, vz: 0, floor: B.sink, ...fn(i) }); } };
@@ -99,7 +102,10 @@ function blast(b, p, size, depth) {
     const tint = .55 + R() * .7; mesh.instanceColor.setXYZ(i, B.soil[0] * tint, B.soil[1] * tint, B.soil[2] * tint);
   }
   B.mesh = mesh; group.add(mesh);
-  B.shock = new THREE.Mesh(new THREE.RingGeometry(.72, 1, 96, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { a: { value: 1 } }, vertexShader: `#include <common>
+  B.shock = shockRing(); group.add(B.shock);
+}
+function shockRing() {
+  const m = new THREE.Mesh(new THREE.RingGeometry(.72, 1, 96, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { a: { value: 1 } }, vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
 varying float r; void main(){ r = length(position.xy); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
 #include <logdepthbuf_vertex>
@@ -107,7 +113,7 @@ varying float r; void main(){ r = length(position.xy); gl_Position = projectionM
 #include <logdepthbuf_pars_fragment>
 varying float r; uniform float a; void main(){
 #include <logdepthbuf_fragment>
-float k = smoothstep(.72,.96,r)*smoothstep(1.,.96,r); gl_FragColor = vec4(vec3(1.6,1.35,1.05)*k*a, 1.); }` })); B.shock.frustumCulled = false; B.shock.renderOrder = 10; group.add(B.shock);
+float k = smoothstep(.72,.96,r)*smoothstep(1.,.96,r); gl_FragColor = vec4(vec3(1.6,1.35,1.05)*k*a, 1.); }` })); m.frustumCulled = false; m.renderOrder = 10; return m;
 }
 function end(B) { if (!B) return; group.remove(B.mesh, B.shock); B.mesh.dispose(); B.shock.geometry.dispose(); B.shock.material.dispose(); for (let i = parts.length - 1; i >= 0; i--) if (parts[i].B === B) parts.splice(i, 1); }
 const FIRE = [[0, 11, 8.5, 5], [.1, 8, 3.8, .8], [.28, 3.6, 1.05, .12], [.46, .95, .2, .035], [.64, .09, .065, .05], [1, .06, .05, .045]];
@@ -137,7 +143,7 @@ function update1(B, dt, i) {
   relM(B.b, B.at, B.C); B.E.copy(B.e).applyQuaternion(B.b.q); B.U.copy(B.up).applyQuaternion(B.b.q); B.N.copy(B.n).applyQuaternion(B.b.q); B.light = .08 + .95 * clamp(B.U.dot(world.sunDir) + .3, 0, 1) * world.lit;
   const near = B.C.length() < B.R * 900; B.mesh.visible = near; if (near) {
     for (let j = 0; j < B.rocks.length; j++) {
-      const r = B.rocks[j]; if (!r.rest) { r.vy -= B.g * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; r.spin += r.w * dt; const d = Math.hypot(r.x, r.z) / B.R, floor = (d < C.EDGE ? C.profile(d) * B.R * (B.sink < 0 ? 1 : 0) : 0) + r.size * .4; if (r.y < floor && r.vy < 0) { r.y = floor; r.rest = true; } if (!r.rest && (r.puff -= dt) <= 0 && B.age < 2.6 && parts.length < CAP) { r.puff = .11 + R() * .06; parts.push({ B, age: 0, seed: R(), kind: 'dust', life: 2.5 + R() * 3, x: r.x, y: r.y, z: r.z, vx: r.vx * .1, vy: r.vy * .1, vz: r.vz * .1, drag: 1.2, buoy: 0, grav: 0, minA: 0, push: 0, floor: B.sink, s0: r.size, s1: r.size * 4.5, col: B.soil, a: .55 }); } }
+      const r = B.rocks[j]; if (!r.rest) { r.vy -= B.g * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; r.spin += r.w * dt; const d = Math.hypot(r.x, r.z) / B.R, floor = (B.sink < 0 && d < 1 ? -C.DEPTH * (1 - d * d) * B.R : 0) + r.size * .4; if (r.y < floor && r.vy < 0) { r.y = floor; r.rest = true; } if (!r.rest && (r.puff -= dt) <= 0 && B.age < 2.6 && parts.length < CAP) { r.puff = .11 + R() * .06; parts.push({ B, age: 0, seed: R(), kind: 'dust', life: 2.5 + R() * 3, x: r.x, y: r.y, z: r.z, vx: r.vx * .1, vy: r.vy * .1, vz: r.vz * .1, drag: 1.2, buoy: 0, grav: 0, minA: 0, push: 0, floor: B.sink, s0: r.size, s1: r.size * 4.5, col: B.soil, a: .55 }); } }
       t1.copy(B.C).addScaledVector(B.E, r.x).addScaledVector(B.U, r.y).addScaledVector(B.N, r.z); m4.compose(t1, qa.setFromAxisAngle(r.ax, r.spin), t2.setScalar(r.size)); B.mesh.setMatrixAt(j, m4);
     }
     B.mesh.instanceMatrix.needsUpdate = true;
@@ -146,69 +152,8 @@ function update1(B, dt, i) {
   return true;
 }
 
-// ------------------------------------------------------------------ the holes
-const RINGS = [0, .1, .2, .3, .4, .5, .6, .68, .76, .83, .89, .94, .98, 1.02, 1.07, 1.14, 1.23, 1.34, 1.48, 1.65, 1.85, 2.02, 2.2];
-const NOISE = `float ih(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
-float iN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(ih(i),ih(i+vec3(1,0,0)),f.x),mix(ih(i+vec3(0,1,0)),ih(i+vec3(1,1,0)),f.x),f.y),mix(mix(ih(i+vec3(0,0,1)),ih(i+vec3(1,0,1)),f.x),mix(ih(i+vec3(0,1,1)),ih(i+vec3(1,1,1)),f.x),f.y),f.z); }
-`;
-function material(hot) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: .97, metalness: 0, envMapIntensity: .3 }); m.userData.hot = { value: hot };
-  m.onBeforeCompile = s => {
-    s.uniforms.uHot = m.userData.hot; s.vertexShader = 'attribute float aX; varying vec3 vLoc; varying float vX;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLoc = position; vX = aX;');
-    s.fragmentShader = 'uniform float uHot; varying vec3 vLoc; varying float vX;\n' + NOISE + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat g1 = iN(vLoc*.11), g2 = iN(vLoc*.55), g3 = iN(vLoc*2.4); diffuseColor.rgb *= .45 + .55*g1 + .4*g2 + .25*g3; diffuseColor.a *= clamp(1. - smoothstep(1.15, 2.15, vX + (g1-.5)*.8 + (g2-.5)*.3), 0., 1.);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat crack = smoothstep(.56,.8,iN(vLoc*.23)*.65+iN(vLoc*.9)*.35); totalEmissiveRadiance += vec3(3.4,.85,.1)*uHot*crack*smoothstep(.85,.15,vX);');
-  }; m.customProgramCacheKey = () => 'crater'; return m;
-}
-function shape(b, P, c, S0) {
-  const size = c.R, up = new V(c.x, c.y, c.z), { e, n } = basis(up), seg = low ? 48 : 96, W = seg + 1, nv = RINGS.length * W, pos = new Float32Array(nv * 3), colr = new Float32Array(nv * 4), aX = new Float32Array(nv), idx = [], p = new V(), sd = c.seed % 997;
-  const centre = up.clone().multiplyScalar(P.bare(t3.copy(up).multiplyScalar(b.R)));
-  for (let j = 0; j < RINGS.length; j++) for (let i = 0; i < W; i++) {
-    const x = RINGS[j], a = i / seg * 6.283185307, q = j * W + i, wob = Math.sin(a * 3 + sd) * .5 + Math.sin(a * 7 + sd * 2.3) * .3 + Math.sin(a * 17 + sd * 1.7 + x * 6) * .2, ray = Math.max(0, Math.sin(a * 11 + sd * 3.1) * .6 + Math.sin(a * 23 + sd) * .4);
-    p.copy(up).addScaledVector(e, Math.cos(a) * x * size / (b.R * 1000)).addScaledVector(n, Math.sin(a) * x * size / (b.R * 1000)).normalize();
-    const lumps = x > .72 && x < 1.6 ? 1 + wob * .28 : 1, rough = x > 0 && x < .8 ? Math.sin(a * 13 + x * 29 + sd) * Math.sin(a * 5 - x * 17) * .012 * sm(x, .15, .5) : 0, g = P.bare(t3.copy(p).multiplyScalar(b.R)), h = g + ((C.profile(x) * lumps + rough) * size * c.k + (x >= C.EDGE ? -.6 : .16)) / 1000;
-    p.multiplyScalar(h).sub(centre).multiplyScalar(1000); pos.set([p.x, p.y, p.z], q * 3); aX[q] = x;
-    // burnt black in the middle, dark fresh earth on the walls, paler soil on the rim and in the rays thrown out from it
-    const burnt = 1 - sm(x, .25, .85), rim = sm(x, .72, .98) * (1 - sm(x, 1.15, 1.5)), strata = x > .45 && x < .95 ? 1 + .35 * Math.sin(x * 47 + wob * 3) : 1, out = sm(x, 1.05, 1.5);
-    for (let k = 0; k < 3; k++) colr[q * 4 + k] = (S0[k] * (.75 * strata + rim * .75 + out * (ray * .9 - .25))) * (1 - burnt) + [.011, .009, .008][k] * burnt;
-    colr[q * 4 + 3] = x >= C.EDGE ? 0 : x > 1.2 ? clamp(.45 + ray * .8, 0, 1) : 1;
-  }
-  for (let j = 0; j < RINGS.length - 1; j++) for (let i = 0; i < seg; i++) { const a = j * W + i, b2 = a + W; idx.push(a, b2, a + 1, a + 1, b2, b2 + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(colr, 4)); g.setAttribute('aX', new THREE.BufferAttribute(aX, 1)); g.setIndex(idx); g.computeVertexNormals();
-  // whichever way round the triangles came out, their faces look up (read a few rings out: the middle point has no normal of its own)
-  let N = g.attributes.normal, facing = 0; for (let i = 0; i < seg; i++) { const q = 3 * W + i; facing += N.getX(q) * up.x + N.getY(q) * up.y + N.getZ(q) * up.z; }
-  if (facing < 0) { for (let i = 0; i < idx.length; i += 3) { const s = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = s; } g.setIndex(idx); g.computeVertexNormals(); N = g.attributes.normal; }
-  for (let i = 0; i < W; i++) N.setXYZ(i, up.x, up.y, up.z);
-  for (let j = 1; j < RINGS.length; j++) { const a = j * W, z = a + seg; t3.set(N.getX(a) + N.getX(z), N.getY(a) + N.getY(z), N.getZ(a) + N.getZ(z)).normalize(); N.setXYZ(a, t3.x, t3.y, t3.z); N.setXYZ(z, t3.x, t3.y, t3.z); }   // no seam where the ring closes
-  return { g, centre };
-}
-function rubble(b, P, c, centre, S0) {
-  const n = low ? 40 : 110, mesh = new THREE.InstancedMesh(rockGeo, rockMat, n), up = new V(c.x, c.y, c.z), { e, n: no } = basis(up); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); let s = c.seed % 2147483646 + 1; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, p = new V(), q = new Q(), ax = new V();
-  for (let i = 0; i < n; i++) { const x = .12 + rnd() * 1.85, a = rnd() * 6.2832, size = c.R * (.006 + rnd() ** 3 * .055); p.copy(up).addScaledVector(e, Math.cos(a) * x * c.R / (b.R * 1000)).addScaledVector(no, Math.sin(a) * x * c.R / (b.R * 1000)).normalize(); p.multiplyScalar(P.bare(t3.copy(p).multiplyScalar(b.R)) + (C.profile(x) * c.R * c.k + size * .3) / 1000).sub(centre).multiplyScalar(1000); q.setFromAxisAngle(ax.set(rnd() - .5, rnd() - .5, rnd() - .5).normalize(), rnd() * 6); mesh.setMatrixAt(i, m4.compose(p, q, ax.setScalar(size))); const t = .5 + rnd() * .7; mesh.instanceColor.setXYZ(i, S0[0] * t, S0[1] * t, S0[2] * t); }
-  return mesh;
-}
-// what the ground does at a few spots: when the streamed terrain sharpens, the hole is built again to fit
-const probe = (b, P, c) => { const u = new V(c.x, c.y, c.z), { e, n } = basis(u), r = c.R * 1.6 / (b.R * 1000); return [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, z]) => P.bare(t3.copy(u).addScaledVector(e, a * r).addScaledVector(n, z * r).normalize().multiplyScalar(b.R))); };
-function remove(id) { const o = shown.get(id); if (!o) return; group.remove(o.group); o.mesh.geometry.dispose(); o.mesh.material.dispose(); o.rocks.dispose(); shown.delete(id); }
-function craters(dt) {
-  const holes = new Map();
-  for (const [key, list] of C.field.map) {
-    const b = bodies[key]; const P = b && b.root === S.F.b.root && world.planets.get(b);
-    for (const c of list) {
-      let o = shown.get(c.id); if (!P || !P.group.visible || !P.tiles.visible || !P.ready) { if (o) o.group.visible = false; continue; }
-      const d = relM(b, t1.set(c.x, c.y, c.z).multiplyScalar(o ? o.centre.length() : b.R), t2).length(); if (d > c.R * 900) { if (o) o.group.visible = false; continue; }
-      if (o && S.time > o.check) { o.check = S.time + .5; const now = probe(b, P, c); if (now.some((h, i) => Math.abs(h - o.probe[i]) > .0003)) { remove(c.id); o = null; } }
-      if (!o) { const S0 = soil(b, t3.set(c.x, c.y, c.z)), { g, centre } = shape(b, P, c, S0), live = blasts.find(B => B.b === b && B.at.distanceTo(centre) < .03), grp = new THREE.Group(), mesh = new THREE.Mesh(g, material(0)), rocks = rubble(b, P, c, centre, S0); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.renderOrder = 2; grp.add(mesh, rocks); group.add(grp); o = { group: grp, mesh, rocks, centre, probe: probe(b, P, c), check: S.time + .5, born: live ? S.time - live.age : -999 }; shown.set(c.id, o); }
-      o.group.visible = true; relM(b, o.centre, o.group.position); o.group.quaternion.copy(b.q); o.mesh.material.userData.hot.value = Math.exp(-(S.time - o.born) / 18);
-      (holes.get(P) || holes.set(P, []).get(P)).push({ d: o.group.position.length(), o, c });
-    }
-  }
-  // cut the streamed terrain away inside each hole, or it would cover the bowl
-  for (const P of holed) if (!holes.has(P)) { for (const v of P.u.uCrater.value) v.w = 0; holed.delete(P); }
-  for (const [P, L] of holes) { L.sort((a, b) => a.d - b.d); holed.add(P); const rel = world.rel(P.b, S.F, M.camW, t1); P.u.uCrater.value.forEach((v, i) => { const h = L[i]; if (!h) return v.set(0, 0, 0, 0); t2.copy(h.o.centre).applyQuaternion(P.b.q).add(rel).divideScalar(P.b.R); v.set(t2.x, t2.y, t2.z, h.c.R / 1000 / P.b.R); }); }
-}
-
 export function update(dt) {
-  craters(dt); for (let i = blasts.length - 1; i >= 0; i--) if (!update1(blasts[i], dt, i)) end(blasts.splice(i, 1)[0]); particles(dt); TR.update(dt);
+  for (let i = blasts.length - 1; i >= 0; i--) if (!update1(blasts[i], dt, i)) end(blasts.splice(i, 1)[0]); particles(dt); TR.update(dt);
   const B = blasts[blasts.length - 1]; if (B && B.age < 3 && B.b.root === S.F.b.root) { light.position.copy(B.C).addScaledVector(B.U, B.R * .7); light.distance = B.R * 16; light.intensity = B.R ** 1.2 * 5 * Math.exp(-B.age * 2.2) * (.85 + .15 * R()); } else light.intensity = 0;
 }
-export const field = C.field; export const seen = () => ({ craters: [...C.field.map.values()].reduce((n, L) => n + L.length, 0), shown: [...shown.values()].filter(o => o.group.visible).length, blasts: blasts.length, puffs: puffs?.geometry.instanceCount || 0, trails: TR.seen() });          // for the play tests
+export const seen = () => ({ blasts: blasts.length, puffs: puffs?.geometry.instanceCount || 0, trails: TR.seen() });          // for the play tests

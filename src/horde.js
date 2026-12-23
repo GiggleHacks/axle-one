@@ -37,7 +37,7 @@ export async function init(h, world) {
   await loadHead();
   const drones = mpx.drones, dhit = mpx.dhit;                                  // to the guns, a head is one more thing that floats
   mpx.drones = () => { const d = drones(); return H.heads.length ? [...d, ...H.heads] : d; };
-  mpx.dhit = (o, w, n) => { if (!o.head) return dhit(o, w, n); damage(o, { 0: n, 2: 6 * n, 3: 2.5, 5: 2.5, 8: 4, 9: 2.2, 10: 2.2, 11: 5 * n, 12: 20 * n, 13: 4 * n, 14: 3 }[w] ?? n, 'you'); };
+  mpx.dhit = (o, w, n) => { if (!o.head) return dhit(o, w, n); damage(o, { 0: n, 2: 6 * n, 3: 2.5, 5: 2.5, 8: 4, 9: 2.2, 10: 2.2, 11: 5 * n, 12: 20 * n, 13: 4 * n, 14: 3, 15: 9, 16: 1.6, 17: 3 }[w] ?? n, 'you'); };
 }
 function dom() {
   const css = document.createElement('style'); css.textContent = `#horde{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:5;display:none;gap:14px;align-items:center;font:700 13px "JetBrains Mono",monospace;color:#eaf5fc;background:rgba(4,10,18,.72);border:1px solid #1f4a6b;border-radius:8px;padding:7px 14px;white-space:nowrap}
@@ -134,13 +134,13 @@ function draw(h, f) {
   const g = 1 + Math.sin(S.time * 17 + h.ph) * .025 * (h.angry ? 2 : 1), k = h.s * (h.flinch > 0 ? 1 + h.flinch : 1); h.m.scale.set(k / g, k * g, k);       // gargling: the whole head wobbles
 }
 function effects(dt, f) {
-  for (const g of gibs) {
-    const i = gibs.indexOf(g); if (g.t <= 0) continue; g.t -= dt; if (g.t <= 0) { gib.setMatrixAt(i, m4.makeScale(0, 0, 0)); continue; }
+  let live = 0; for (let i = 0; i < gibs.length; i++) { const g = gibs[i];
+    if (g.t <= 0) continue; live = 1; g.t -= dt; if (g.t <= 0) { gib.setMatrixAt(i, m4.makeScale(0, 0, 0)); continue; }
     const u = up(g.p); g.v.addScaledVector(u, -(S.F.b.g || 1) * dt); g.p.addScaledVector(g.v, dt / 1000); g.a += dt;
     const floor = M.groundAt(g.p) + g.s / 2000; if (g.p.length() < floor) { g.p.setLength(floor); const d = g.v.dot(u); g.v.addScaledVector(u, -d * 1.35).multiplyScalar(.55); g.r.multiplyScalar(.5); }
     const s = g.s * Math.min(1, g.t * 2); M.gun.toCam(g.p, t1); m4.makeRotationFromEuler(new THREE.Euler(g.r.x * g.a, g.r.y * g.a, g.r.z * g.a)); m4.scale(t2.set(s, s * .7, s * 1.2)); m4.setPosition(t1); gib.setMatrixAt(i, m4);
   }
-  gib.instanceMatrix.needsUpdate = true;
+  if (live) gib.instanceMatrix.needsUpdate = true;
   for (const x of flashes) { if (x.t >= .22) { x.m.visible = false; continue; } x.t += dt; const k = x.t / .22; x.m.visible = true; M.gun.toCam(x.p, x.m.position); x.m.scale.setScalar(x.s * (.35 + k)); x.m.material.opacity = Math.max(0, 1 - k) ** 1.5; }
   for (const x of rings) { if (x.t >= .45) { x.m.visible = false; continue; } x.t += dt; const k = x.t / .45; x.m.visible = true; M.gun.toCam(x.p, x.m.position); M.lookQ(t1.copy(S.man.h), up(x.p), x.m.quaternion); x.m.quaternion.premultiply(f); x.m.scale.setScalar(x.s * Math.sqrt(k)); x.m.material.opacity = Math.max(0, 1 - k) * .7; }
   if (light.intensity > 0) { light.intensity = Math.max(0, light.intensity - dt * 260); if (light.userData.p) M.gun.toCam(light.userData.p, light.position); }

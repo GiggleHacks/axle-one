@@ -33,6 +33,7 @@ float r = length(u); if(r>1.) discard; float core = exp(-r*r*90.), glow = exp(-r
 vec3 col = vec3(14.,12.5,9.)*core + vec3(3.2,2.2,.8)*glow + vec3(.9,.55,.16)*wide; gl_FragColor = vec4(col*uI, 1.); }` });
 
 export function init(scene) { group = new THREE.Group(); scene.add(group); quad = new THREE.PlaneGeometry(2, 2); return group; }
+export const spare = () => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), tail()), new THREE.Mesh(new THREE.PlaneGeometry(2, 2), head())); return g; };
 function make() {
   const g = new THREE.BufferGeometry(), uv = new Float32Array((N + 1) * 4), idx = []; for (let i = 0; i <= N; i++) uv.set([i / N, -1, i / N, 1], i * 4); for (let i = 0; i < N; i++) { const q = i * 2; idx.push(q, q + 1, q + 2, q + 2, q + 1, q + 3); }
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((N + 1) * 6), 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
