@@ -1,7 +1,7 @@
 // mp.js v1.2 - other people in the same universe. Sends where we are, draws where they are.
 import * as THREE from 'three';
 import { bodies, diff } from './ephem.js'; import * as snd from './audio.js'; import * as F from './fmt.js'; import { Pilot } from './pilot.js'; import { OtherShip, K, DIM } from './ship.js'; import { LY } from './data.js';
-import * as M from './main.js'; import * as A from './arena.js'; import { push } from './quake.js'; import { reset } from './cvar.js'; import { label } from './cmd.js'; import { bubble, sys } from './chat.js'; import { S, mpx, toF, toW, small, touch } from './main.js';
+import * as M from './main.js'; import * as A from './arena.js'; import { push } from './quake.js'; import * as DG from './dig.js'; import { reset } from './cvar.js'; import { label } from './cmd.js'; import { bubble, sys } from './chat.js'; import { S, mpx, toF, toW, small, touch } from './main.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, Y = new V(0, 1, 0), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new QU(), qid = new QU();
 const MODES = ['FLY', 'LANDED', 'WALK', 'EVA'], ST = ['sit', 'idle', 'walk', 'run', 'jump', 'swim', 'float', 'grab'], C = K / 1000;
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), url = (local && new URLSearchParams(location.search).get('mp')) || (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp';
@@ -23,7 +23,8 @@ const where = o => { const b = o.s && body(o.s[1]); return b ? (o.s[3] === 1 || 
 function got(m) {
   const now = performance.now(); switch (m.t) {
     case 'n': mp.n = m.n; onList(); break;
-    case 'you': if (!mp.me) snd.chime(); mp.me = m; mp.on = true; S.god = S.noclip = 0; reset(i => i.lock); for (const o of [...mp.others.values()]) drop(o); m.list.forEach(add); A.A.king = m.king || 0; A.A.best = m.best || {}; A.A.pts = 0; sys(m.list.length ? `You joined as ${m.name}. ${m.list.length} other pilot${m.list.length > 1 ? 's' : ''} out here.` : `You joined as ${m.name}. You are the first one out here.`, m.c); if (!m.list.length) sys(touch ? 'CHAT talks to everyone who joins.' : `Press ${label('messagemode')} to talk to everyone who joins.`); onList(); break;
+    case 'dig': case 'digs': DG.got(m); break;
+    case 'you': DG.fresh(); if (!mp.me) snd.chime(); mp.me = m; mp.on = true; S.god = S.noclip = 0; reset(i => i.lock); for (const o of [...mp.others.values()]) drop(o); m.list.forEach(add); A.A.king = m.king || 0; A.A.best = m.best || {}; A.A.pts = 0; sys(m.list.length ? `You joined as ${m.name}. ${m.list.length} other pilot${m.list.length > 1 ? 's' : ''} out here.` : `You joined as ${m.name}. You are the first one out here.`, m.c); if (!m.list.length) sys(touch ? 'CHAT talks to everyone who joins.' : `Press ${label('messagemode')} to talk to everyone who joins.`); onList(); break;
     case 'join': if (!mp.others.has(m.id)) add(m); sys(`${m.name} joined`, m.c); snd.chime(); onList(); break;
     case 'leave': { const o = mp.others.get(m.id); if (o) { sys(`${o.name} left`, o.c); snd.play('leave', .4); drop(o); } onList(); break; }
     
@@ -52,7 +53,7 @@ export function update(dt) {
 function place(o, b, now) {
   const a = o.a, s = o.b, t = now - o.off - Math.max(110, o.gap * 1.25), k = s[0] === a[0] ? 1 : Math.max(0, Math.min(1.35, (t - a[0]) / (s[0] - a[0]))), mix = (i, v) => v.set(a[i] + (s[i] - a[i]) * k, a[i + 1] + (s[i + 1] - a[i + 1]) * k, a[i + 2] + (s[i + 2] - a[i + 2]) * k), kq = Math.min(1, k), rq = (i, q) => { q.set(a[i], a[i + 1], a[i + 2], a[i + 3]); qa.set(s[i], s[i + 1], s[i + 2], s[i + 3]); return q.slerp(qa, kq).normalize(); };
   o.body = b; o.mode = s[3]; mix(4, o.pos); rq(7, o.q); mix(15, o.man); rq(18, o.mq); o.h = a[27] + (s[27] - a[27]) * k; const P = s[2] && world.planets.get(b);
-  if (P && b === S.nav && S.navAlt < 5) { const near = t1.copy(o.pos), g = P.ground(near); if (o.mode === 1) o.pos.setLength(g + C + Math.max(0, o.h) / 1000); else if (o.mode === 2 && Math.abs(o.pos.length() - g - C) < .02) o.pos.setLength(g + C); if (o.mode === 2) { const n2 = t1.copy(o.man); o.man.setLength(P.ground(n2) + (S.sea ? o.h : Math.max(0, o.h)) / 1000); } }   // stand on the ground we see, not the ground they see
+  if (P && b === S.nav && S.navAlt < 5) { const near = t1.copy(o.pos), g = P.ground(near, undefined, .0115); if (o.mode === 1) o.pos.setLength(g + C + Math.max(0, o.h) / 1000); else if (o.mode === 2 && Math.abs(o.pos.length() - g - C) < .02) o.pos.setLength(g + C); if (o.mode === 2) { const n2 = t1.copy(o.man); o.man.setLength(P.ground(n2) + (S.sea ? o.h : Math.max(0, o.h)) / 1000); } }   // stand on the ground we see, not the ground they see
   const base = diff(b, S.F.b, t2).sub(M.camW); const wq = s[2] ? b.q : qid; o.rel.copy(o.pos).applyQuaternion(wq).add(base); o.mrel.copy(o.man).applyQuaternion(wq).add(base); o.relS = o.pos.clone().applyQuaternion(wq); o.manS = o.man.clone().applyQuaternion(wq); o.out = o.mode >= 2; o.gal = b.root === bodies.sun ? null : diff(b, bodies.sun, new V()); o.wq = o.q.clone().premultiply(wq); o.mwq = o.mq.clone().premultiply(wq); o.d = o.rel.length(); o.md = Math.min(o.d, o.mrel.length()); o.near = o.mode >= 2 ? o.mrel : o.rel;
 }
 const hide = o => { if (o.ship) o.ship.root.visible = false; if (o.pilot) o.pilot.root.visible = false; };

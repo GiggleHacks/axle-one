@@ -76,7 +76,7 @@ gl_FragColor = vec4(mix(vec3(.75,.88,1.),vec3(1.5,.62,.2),s), uA*f*mix(.38,1.,s)
     const off = this.hide.filter(o => o.visible); off.forEach(o => o.visible = false); const sw = []; for (const p of this.planets.values()) if (p.group.visible && p.tiles.visible) { p.tiles.visible = false; p.base.visible = true; sw.push(p); } const bv = this.borders?.visible; if (this.borders) this.borders.visible = false;
     const n = this.envT ? 1 : 6; for (let i = 0; i < n; i++) { r.setRenderTarget(this.crt, this.face); r.clear(); r.render(this.scene, this.cc.children[this.face]); this.face = (this.face + 1) % 6; }
     off.forEach(o => o.visible = true); sw.forEach(p => { p.tiles.visible = true; p.base.visible = false; }); if (this.borders) this.borders.visible = bv;
-    if (this.face === 0) { const t = this.pm.fromCubemap(this.crt.texture, this.envT); this.envT = t; this.scene.environment = t.texture; this.scene.environmentIntensity = .95; } r.setRenderTarget(old);
+    if (this.face === 0) { const t = this.pm.fromCubemap(this.crt.texture, this.envT); this.envT = t; this.scene.environment = t.texture; this.scene.environmentIntensity = .95 * (this.envK ?? 1); } r.setRenderTarget(old);
   }
 }
 const dens1 = a => Math.exp(-Math.max(0, a) / 14);
