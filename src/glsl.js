@@ -61,7 +61,7 @@ void main(){
 export const SURF_F = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
-uniform sampler2D uMap, uNight, uTile, uDetT; uniform vec4 uTileT; uniform float uTileOn, uDetA, uTime, uAmb, uSea, uGas, uFade, uBump, uInv, uExp; uniform vec3 uTint, uNorth, uTileTint; uniform vec4 uRing, uLamp, uTileBT, uTorchP[4]; uniform vec3 uTorchD[4]; uniform float uMatch, uMatchL; uniform sampler2D uTileB; uniform vec2 uNite; uniform sampler2D uRingT;
+uniform mat4 uHole; uniform vec2 uHoleS; uniform sampler2D uMap, uNight, uTile, uDetT; uniform vec4 uTileT; uniform float uTileOn, uDetA, uTime, uAmb, uSea, uGas, uFade, uBump, uInv, uExp; uniform vec3 uTint, uNorth, uTileTint; uniform vec4 uRing, uLamp, uTileBT, uTorchP[4]; uniform vec3 uTorchD[4]; uniform float uMatch, uMatchL; uniform sampler2D uTileB; uniform vec2 uNite; uniform sampler2D uRingT;
 varying vec3 vRel, vN, vUp; varying vec2 vG, vUv, vDet; varying float vH;
 #ifdef CITY
 varying vec2 vP; flat varying vec4 vW; flat varying vec3 vC; uniform float uBrick; float h1(float x){ return fract(sin(x*127.1)*43758.5); } float h2(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5); }
@@ -73,6 +73,7 @@ ${VN}
 #endif
 void main(){
   #include <logdepthbuf_fragment>
+  if(uHoleS.x > 0.){ vec3 q = (uHole*vec4(vRel*6371000.,1.)).xyz; if(abs(q.x) < uHoleS.x && abs(q.y) < uHoleS.y && abs(q.z) < 900.) discard; }      // a hand made place brings its own ground
   float dist = length(vRel); vec3 rd = vRel/dist, pw = uCam + vRel, up = normalize(pw), N = normalize(vN);
   vec2 g = vG; 
   #ifdef GAS

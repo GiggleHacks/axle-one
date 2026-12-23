@@ -1,0 +1,20 @@
+// sites.js v1.0 - real places that were made by hand and stand in the globe where they belong. Shared by the ground, the online buildings and the maps themselves.
+const D = Math.PI / 180, R0 = 6371, MU = .0254;                 // MU: metres in one map unit (12 to a foot)
+// at: the map point that lies on lat, lon. z: the map height that is level with the land around it. up: metres above the sea. half: metres from the middle to the edges, for downtown as far as one can walk. hole: the ground under it is open. cut: online buildings inside make way
+export const PLACES = [
+  { key: 'downtown', name: 'Downtown Bakersfield', lat: 35.3766968, lon: -119.0205636, at: [-6360, -334], z: 0, up: 123.5, half: [194.7, 177.3], blend: 90, hole: 1, cut: 1 },
+  { key: 'sign', name: 'Bakersfield Sign', lat: 35.386142, lon: -119.04282, at: [0, 0], z: 0, up: 124.2, half: [9, 19], blend: 30 },
+  { key: 'clock', name: 'Beale Memorial Clock Tower', lat: 35.39308, lon: -119.01915, at: [0, 0], z: 0, up: 125.8, half: [9, 9], blend: 30, cut: 1 },
+];
+export const mx = lat => 2 * Math.PI * R0 * 1000 * Math.cos(lat * D) / 360, my = 2 * Math.PI * R0 * 1000 / 360;       // metres in a degree of longitude, of latitude
+export const off = (s, lat, lon) => [(lon - s.lon) * mx(s.lat), (lat - s.lat) * my];
+export const hides = (s, lat, lon) => { const [x, y] = off(s, lat, lon); return Math.abs(x) < s.half[0] && Math.abs(y) < s.half[1]; };
+// levels the land in an elevation tile to meet the places in it. d: metres, 256 x 256. radius(lat, lon): km to sea level. Gives back d itself where there is nothing to do
+export function level(d, z, x, y, radius) {
+  const n = 2 ** z, px = 40030174 / n / 256; let o = d; if (px > 90) return d; const lonAt = i => (x + (i + .5) / 256) / n * 360 - 180, latAt = j => Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + (j + .5) / 256) / n))) / D;
+  for (const s of PLACES) {
+    const m = 25 + s.blend, W = s.half[0] + m, H = s.half[1] + m, a = off(s, latAt(-1), lonAt(-1)), b = off(s, latAt(256), lonAt(256)); if (a[0] > W || b[0] < -W || b[1] > H || a[1] < -H) continue; if (o === d) o = Float32Array.from(d); const plane = radius(s.lat, s.lon) + (s.up - .06) / 1000;
+    for (let j = 0; j < 256; j++) { const la = latAt(j), v = Math.max(0, Math.abs((la - s.lat) * my) - s.half[1] - 25); if (v >= s.blend) continue; const want = (plane - radius(la, s.lon)) * 1000; for (let i = 0; i < 256; i++) { const u = Math.max(0, Math.abs((lonAt(i) - s.lon) * mx(s.lat)) - s.half[0] - 25), t = Math.min(1, Math.hypot(u, v) / s.blend), w = 1 - t * t * (3 - 2 * t); if (w > 0) o[j * 256 + i] += (want - o[j * 256 + i]) * w; } }
+  } return o;
+}
+export { MU };

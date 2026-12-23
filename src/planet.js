@@ -2,9 +2,9 @@
 import { TORCH } from './torchu.js';
 import * as THREE from 'three';
 import * as G from './glsl.js';
-import { baseRadius, latOf, lonOf, dirOf } from './ephem.js';
+import { baseRadius, latOf, lonOf, dirOf, bodies } from './ephem.js';
 import { relief, hills } from './noise.js';
-import { aerial, empty } from './aerial.js'; import { City } from './city.js';
+import { aerial, empty } from './aerial.js'; import { City } from './city.js'; import { level } from './sites.js';
 
 const D = Math.PI / 180, V = THREE.Vector3;
 export const Q = { steps: 14, sky: 18, maxTiles: 420, sse: 2.1, perFrame: 3, texMax: 8192, dir: 'tex/', imgPar: 8 };   // quality knobs, main.js lowers them on weak devices
@@ -68,11 +68,12 @@ function demTile(z, x, y) {
   const k = `${z}/${x}/${y}`; let t = dem.get(k); if (t) { t.used = performance.now(); return t; }
   t = { d: null, used: performance.now(), tries: 0 }; dem.set(k, t); demQ.push([t, k]); pumpDem(); return t;
 }
+const z13 = (k, o) => { const [z, x, y] = k.split('/').map(Number); return level(o, z, x, y, (la, lo) => baseRadius(bodies.earth, dirOf(la, lo))); };   // hand made places need flat land
 function pumpDem() {
   while (demBusy < 8 && demQ.length) {
     const [t, k] = demQ.pop(); demBusy++;
     fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${k}.png`).then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(b => {
-      cx.drawImage(b, 0, 0); b.close(); const p = cx.getImageData(0, 0, 256, 256).data, o = new Int16Array(65536); for (let i = 0; i < 65536; i++) o[i] = Math.max(-500, p[i * 4] * 256 + p[i * 4 + 1] + p[i * 4 + 2] / 256 - 32768); t.d = o;
+      cx.drawImage(b, 0, 0); b.close(); const p = cx.getImageData(0, 0, 256, 256).data, o = new Int16Array(65536); for (let i = 0; i < 65536; i++) o[i] = Math.max(-500, p[i * 4] * 256 + p[i * 4 + 1] + p[i * 4 + 2] / 256 - 32768); t.d = z13(k, o);
     }).catch(() => { if (t.tries++ < 2) setTimeout(() => { demQ.push([t, k]); pumpDem(); }, 1500); else t.d = new Int16Array(65536); }).finally(() => { demBusy--; pumpDem(); });
   }
   if (dem.size > 260) { const old = [...dem].filter(e => e[1].d).sort((a, b) => a[1].used - b[1].used).slice(0, 60); old.forEach(e => dem.delete(e[0])); }
@@ -101,7 +102,7 @@ export class Planet {
     this.u = {
       uSun: { value: new V(1, 0, 0) }, uCam: { value: new V() }, uInv: { value: 1 }, uMap: { value: d.tex ? tex(this.kind === 'sun' ? 'sun' : d.tex) : white() }, uNight: { value: k === 'earth' ? tex('earth_night') : white() }, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 0 }, uTileTint: { value: col(IMG[k]?.tint || [1, 1, 1]) },
       uDetT: { value: detTex }, uDetA: { value: 0 }, uBump: { value: k === 'earth' ? .35 : 1 }, uTime: { value: 0 }, uAmb: { value: .012 }, uSea: { value: k === 'earth' ? 1 : 0 }, uGas: { value: 0 }, uFade: { value: 1 }, uTint: { value: col((d.color || d.look || [1, 1, 1]).map(x => d.color ? x ** 2.2 * .3 : x)) }, uNorth: { value: new V(0, 1, 0) },
-      uRing: { value: new THREE.Vector4(1, 2, 0, 0) }, uRingT: { value: null }, uThin: { value: 0 }, uCol: { value: col(rich(b.T)) }, uSunSoft: { value: 0 }, uLamp: { value: new THREE.Vector4() }, ...TORCH, uNite: { value: new THREE.Vector2(1, 0) }, uExp: { value: k === 'earth' ? .92 : 1 },
+      uRing: { value: new THREE.Vector4(1, 2, 0, 0) }, uRingT: { value: null }, uThin: { value: 0 }, uCol: { value: col(rich(b.T)) }, uSunSoft: { value: 0 }, uHole: { value: new THREE.Matrix4() }, uHoleS: { value: new THREE.Vector2() }, uLamp: { value: new THREE.Vector4() }, ...TORCH, uNite: { value: new THREE.Vector2(1, 0) }, uExp: { value: k === 'earth' ? .92 : 1 },
       uBR: { value: a ? inv(a.r) : new V() }, uBM: { value: a ? inv(a.m) : new V() }, uBO: { value: a?.o ? inv(a.o) : new V() }, uAtm: { value: new THREE.Vector4(a ? 1 + a.top / R : 1, a ? a.H / R : 1, a ? a.HM / R : 1, a ? a.g : 0) }, uSunI: { value: a ? a.I : 0 }, uOz: { value: 0 }, uHz: { value: col(a?.hz || [1, 1, 1]) }, uOzCol: { value: new V(25 / R, 15 / R, 0) },
     };
     if (d.ring) { this.u.uRing.value.set(d.ring[0] / R, d.ring[1] / R, 0, 0); this.u.uRingT.value = tex('saturn_ring', true, 'png'); }
@@ -192,7 +193,7 @@ export class Planet {
   drop() { if (!this.roots) return; const f = n => { if (n.kids) n.kids.forEach(f); this.kill(n); }; this.roots.forEach(f); this.roots = null; this.drawn = null; this.ready = false; }
   // radius (km) of the visible ground under a body-fixed direction
   // (a full position, not just a direction, also lands on roofs)
-  ground(dir, from) { const g = this.terrain(dir); if (!this.city?.count) return g; const l = dir.length(); return l < this.b.R * .5 ? g : Math.max(g, this.city.roof(dir, l, from)); }
+  ground(dir, from) { const l = dir.length(), s = l > this.b.R * .5 && this.city?.sites.at(dir); if (s) return s.floor(dir, l, from); const g = this.terrain(dir); if (!this.city?.count) return g; return l < this.b.R * .5 ? g : Math.max(g, this.city.roof(dir, l, from)); }
   cityMat() { return new THREE.ShaderMaterial({ defines: { ...this.def, CITY: 1 }, uniforms: { ...this.u, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 4 }, uBrick: { value: .12 }, uCG: { value: new THREE.Vector4() }, uCD: { value: new THREE.Vector4() } }, vertexShader: G.SURF_V, fragmentShader: G.SURF_F }); }
   terrain(dir) {
     const lat = latOf(dir), lon = lonOf(dir), base = baseRadius(this.b, tmpA.copy(dir).normalize());

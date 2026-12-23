@@ -68,6 +68,18 @@ When you are killed, your ship blows up where it is and a new one puts you in sp
 
 What you build can be shot to pieces. Set the ship down on open sea on Earth, or hold `C` while floating, and you are under water: a sea bed made from noise around the place you went in, with fish to shoot. `F` by the ship goes back up. Flying into the Sun burns the ship up unless `F` lands it in time.
 
+## Downtown Bakersfield
+
+The map `bakersfielddowntown` from the BakersfieldQuake mod stands at its real place in California: search for Bakersfield, land in a street, go inside, upstairs and down into the cellar. It is loaded (12 MB) only when you come within 30 km. The Bakersfield Sign and the Beale Memorial Clock Tower stand where they are in town. After changing the map in the mod:
+
+```
+python tools/build_town.py downtown       # needs G:/Quake/Combat/BakersfieldQuake, only reads it
+python tools/build_landmarks.py           # the sign and the clock tower
+node test/play/bakersfield.mjs            # PICS=1 also takes pictures
+```
+
+`src/sites.js` lists the places: position, height above the sea, size. Pickups, launch pads, traffic and bots stay in Quake.
+
 ## Tests
 
 ```
@@ -94,6 +106,7 @@ node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 OR
 | `src/ship.js`, `pilot.js`, `models.js` | ship, cockpit, pilot, spacecraft |
 | `src/data.js` | facts and figures shown in the game |
 | `src/aerial.js`, `city.js`, `cityworker.js` | close-up aerial photos and buildings on Earth |
+| `src/sites.js`, `site.js`, `hull.js`, `townworker.js` | hand made places on the globe: the list, drawing them, walls and floors by Quake's rules, loading |
 | `src/debris.js` | what flies off an exploding ship or tree |
 | `src/creatures.js`, `calls.js` | the creatures, and their noises made on the spot |
 | `src/build.js`, `radar.js` | build mode, and the radar with its alarm |
@@ -125,6 +138,7 @@ Planets are calculated and never go stale. Satellite orbits drift after a week o
 ## What is real and what is not
 
 - Real: positions, sizes, spins, tilts, star map, satellite orbits, country borders, time zones, Earth terrain and imagery, Moon and Mars terrain.
+- Downtown Bakersfield is built by hand from the real streets and buildings. The height of its clock tower is an estimate.
 - Travel speed is a cheat. Nothing real goes faster than light.
 - Brightness is adjusted for each world so dark ones can be seen.
 - Exoplanet surfaces are artistic guesses. Parts of some moons and Pluto were never photographed, so they look plain.
@@ -137,4 +151,4 @@ Planets are calculated and never go stale. Satellite orbits drift after a week o
 
 NASA JPL Horizons, astronomy-engine, CelesTrak, Solar System Scope textures (CC BY 4.0), NASA/JPL/USGS maps, Sentinel-2 cloudless by EOX (contains modified Copernicus Sentinel data), AWS Terrain Tiles, MOLA, LOLA, HYG star database, Natural Earth, OpenStreetMap buildings by OpenFreeMap, national aerial photos (listed in the game's help), ElevenLabs for sound.
 
-Guns, their animations and sounds, and the blood, come from Brutal Doom v21 by Sergeant Mark IV and contributors. The Ripper comes from Brutal Duke Nukem 3D. Movement follows the published Quake source by id Software. Doom and Quake belong to id Software, Duke Nukem to Gearbox. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.
+Guns, their animations and sounds, and the blood, come from Brutal Doom v21 by Sergeant Mark IV and contributors. The Ripper comes from Brutal Duke Nukem 3D. Movement follows the published Quake source by id Software. Downtown Bakersfield comes from the BakersfieldQuake mod. Doom and Quake belong to id Software, Duke Nukem to Gearbox. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.
