@@ -1,7 +1,7 @@
 // mp.js v1.2 - other people in the same universe. Sends where we are, draws where they are.
 import * as THREE from 'three';
 import { bodies, diff } from './ephem.js'; import * as snd from './audio.js'; import * as F from './fmt.js'; import { Pilot } from './pilot.js'; import { OtherShip, K, DIM } from './ship.js'; import { LY } from './data.js';
-import * as M from './main.js'; import * as A from './arena.js'; import { push } from './quake.js'; import { reset } from './cvar.js'; import { label } from './cmd.js'; import { bubble, sys } from './chat.js'; import { S, mpx, toF, toW, small, touch } from './main.js';
+import * as M from './main.js'; import * as A from './arena.js'; import { push } from './quake.js'; import { reset } from './cvar.js'; import { label } from './cmd.js'; import { bubble, sys } from './chat.js'; import * as IM from './impact.js'; import { S, mpx, toF, toW, small, touch } from './main.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, Y = new V(0, 1, 0), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new QU(), qid = new QU();
 const MODES = ['FLY', 'LANDED', 'WALK', 'EVA'], ST = ['sit', 'idle', 'walk', 'run', 'jump', 'swim', 'float', 'grab'], C = K / 1000;
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), url = (local && new URLSearchParams(location.search).get('mp')) || (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp';
@@ -31,6 +31,7 @@ function got(m) {
     case 'fire': { const o = mp.others.get(m.id); if (!o || S.F.b.key !== o.s?.[1]) break; const p = new V(...m.p), d = new V(...m.d); if (S.F.rot !== !!o.s[2]) break; let from = null; if (m.w !== 8 && o.pilot?.root.parent && o.pilot.gun?.visible) { const g = o.pilot.gun; g.updateWorldMatrix(true, false); from = g.userData.hold.muzzle.clone().applyMatrix4(g.matrixWorld).multiplyScalar(.001); toF(from, from).add(M.camF); } M.gun.other(p, d, m.id, from, m.w | 0, m.r | 0, m.x | 0, m.v ? new V(...m.v) : null); break; }
     case 'hp': A.ouch(m.hp); if (m.k && S.mode === 'WALK' && !S.hop) push(S.man, t1.set(...m.k), S.F.b.g || 1); break;
     case 'ok': break;
+    case 'boom': IM.remote(m); break;
     default: A.got(m); if (m.t === 'tag') onList();
   }
 }

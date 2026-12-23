@@ -71,8 +71,20 @@ vec3 det(vec2 p){ return texture2D(uDetT,p).rgb; }
 #ifdef GAS
 ${VN}
 #endif
+#ifndef BASE
+uniform vec4 uCrater[6];   // craters: centre from the camera and radius, in planet radii. impact.js fills them in and draws the bowls
+#endif
 void main(){
   #include <logdepthbuf_fragment>
+  #ifndef BASE
+  for(int i=0;i<6;i++){ vec4 o = uCrater[i]; if(o.w<=0.) break; vec3 q = vRel-o.xyz, n = normalize(uCam+o.xyz); float h = dot(q,n);
+    #ifdef CITY
+    if(length(q-n*h)<o.w && h<o.w*.05 && h>-o.w) discard;
+    #else
+    if(length(q-n*h)<o.w && abs(h)<o.w*1.5) discard;
+    #endif
+  }
+  #endif
   float dist = length(vRel); vec3 rd = vRel/dist, pw = uCam + vRel, up = normalize(pw), N = normalize(vN);
   vec2 g = vG; 
   #ifdef GAS

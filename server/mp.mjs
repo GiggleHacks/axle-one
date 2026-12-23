@@ -50,6 +50,7 @@ function drones(dt) {
   }
 }
 const best = {}; for (const r of RACES) best[r[0]] = null;
+const holes = [], HOLE_MS = 600e3;                          // craters people left in the last ten minutes
 
 const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); r.end(JSON.stringify({ ok: true, flying: flying().length, open: P.size })); });
 const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MSG, perMessageDeflate: false });
@@ -70,6 +71,10 @@ const DO = {
   ow(p, m, now) { if (!(p.owed > 0) || now - (p.owT || 0) < 250) return; p.owed--; p.owT = now; hurt(p, 14, null, 9, 0); },     // a drone's bullet reached me. Only as many as were fired at me
   self(p, m) { const top = Number.isInteger(m.w) && SELF[m.w]; if (top && num(m.n) && m.n > 0 && foot(p)) hurt(p, Math.min(top, m.n), p, m.w, 0); },          // my own rocket, or a long fall
   kill(p, m, now) { if (!p.s || now - (p.killT || 0) < 2000) return; p.killT = now; kill(p, p, 21, foot(p) ? 'f' : 's'); },
+  boom(p, m, now) {                                         // I flew into the ground. Everyone hears of it, and whoever comes later finds the hole
+    if (!p.s || !p.s[M.rot] || p.s[M.b] !== m.b || foot(p) || !vec(m.p) || !num(m.v) || now < p.boomT + 4000 || dist(m.p, ship(p)) > 5) return; p.boomT = now; p.safe = now + 12000; p.ks = 0; p.sh = SHIP; p.hp = BODY;
+    const o = { t: 'boom', id: p.id, b: m.b, p: m.p, v: Math.round(Math.max(250, Math.min(5000, m.v))), s: m.s | 0, d: m.d === 0 || m.d === .35 ? m.d : 1 }; all(o, p); crown(); if (o.d) { holes.push({ ...o, id: 0, old: 1, at: now }); if (holes.length > 24) holes.shift(); }
+  },
   zone(p, m, now) { if (!vec(m.p) || !p.s) return (p.zone = null); const b = p.s[M.b]; p.zone = { b, p: m.p, at: now, since: p.zone && p.zone.b === b && now - p.zone.at < 9000 ? p.zone.since : now }; }, nozone(p) { p.zone = null; },
   steal(p, m, now) {                                         // swap: I drive off in yours, you are left with mine
     const v = P.get(m.id); if (!v || v === p || !v.on || !foot(p) || !foot(v) || !same(p, v) || !p.s[M.rot] || now < v.wreck || now < p.wreck || dist(at(p), ship(v)) > .025) return; const a = p.s.slice(4, 11), b = v.s.slice(4, 11); for (let i = 0; i < 7; i++) { p.s[4 + i] = b[i]; v.s[4 + i] = a[i]; } [p.sh, v.sh] = [v.sh, p.sh]; [p.shT, v.shT] = [v.shT, p.shT]; send(p, { t: 'stole', id: v.id, s: b }); send(v, { t: 'robbed', by: p.id, s: a }); all({ t: 'theft', id: v.id, by: p.id });
@@ -77,14 +82,14 @@ const DO = {
   race(p, m) { const r = RACES.find(x => x[0] === m.r); if (!r || !num(m.ms) || m.ms < 5000 || m.ms > 36e5) return; const b = best[r[0]], rec = !b || m.ms < b.ms; if (rec) best[r[0]] = { ms: Math.round(m.ms), name: p.name }; all({ t: 'race', id: p.id, r: r[0], ms: Math.round(m.ms), rec: rec ? 1 : 0, best }); },
 };
 function join(ws, ip) {
-  const p = { id: nid++, ws, ip, on: false, name: '', c: '', s: null, tags: 0, pts: 0, ks: 0, dr: 0, hp: BODY, hurt: 0, sh: SHIP, shT: 0, wreck: 0, safe: 0, shots: [], cred: [], zone: null, owed: 0, talk: 4, talkT: Date.now(), last: Date.now(), n: 0, nt: 0, alive: true }; P.set(p.id, p); send(p, { t: 'n', n: flying().length }); send(p, hotMsg());
+  const p = { id: nid++, ws, ip, on: false, name: '', c: '', s: null, tags: 0, pts: 0, ks: 0, dr: 0, hp: BODY, hurt: 0, sh: SHIP, shT: 0, wreck: 0, safe: 0, boomT: 0, shots: [], cred: [], zone: null, owed: 0, talk: 4, talkT: Date.now(), last: Date.now(), n: 0, nt: 0, alive: true }; P.set(p.id, p); send(p, { t: 'n', n: flying().length }); send(p, hotMsg());
   ws.on('pong', () => p.alive = true); ws.on('error', () => { }); ws.on('close', () => { P.delete(p.id); if (p.on) { all({ t: 'leave', id: p.id }); count(); crown(); } });
   ws.on('message', d => {
     const now = Date.now(); if (now - p.nt > 1000) { p.nt = now; p.n = 0; } if (++p.n > RATE) { if (p.n > RATE * 6) ws.terminate(); return; } let m; try { m = JSON.parse(d); } catch { return; } if (!m || typeof m !== 'object') return;
     if (m.t === 'hi') {
       let name = clean(m.name); if (!name) name = 'Pilot ' + p.id; const taken = n => flying().some(o => o !== p && o.name.toLowerCase() === n.toLowerCase()); if (taken(name)) { let i = 2; const b = name.slice(0, 13); while (taken(`${b} ${i}`)) i++; name = `${b} ${i}`; }
       if (p.on) return;                                       /* the name is picked on the start screen and stays for the whole visit */
-      const used = new Set(flying().map(o => o.c)); p.name = name; p.c = COLORS.find(c => !used.has(c)) || COLORS[p.id % COLORS.length]; p.on = true; p.last = now; send(p, { t: 'you', ...info(p), list: flying().filter(o => o !== p).map(info), king, best }); send(p, hotMsg()); for (const o of flying()) if (o !== p && o.s) send(p, { t: 'ss', s: { [o.id]: o.s } }); all({ t: 'join', ...info(p) }, p); count(); return;
+      const used = new Set(flying().map(o => o.c)); p.name = name; p.c = COLORS.find(c => !used.has(c)) || COLORS[p.id % COLORS.length]; p.on = true; p.last = now; send(p, { t: 'you', ...info(p), list: flying().filter(o => o !== p).map(info), king, best }); send(p, hotMsg()); for (const { at, ...h } of holes) if (now - at < HOLE_MS) send(p, h); for (const o of flying()) if (o !== p && o.s) send(p, { t: 'ss', s: { [o.id]: o.s } }); all({ t: 'join', ...info(p) }, p); count(); return;
     }
     if (p.on && Object.hasOwn(DO, m.t)) DO[m.t](p, m, now);
   });
