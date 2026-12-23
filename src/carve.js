@@ -2,6 +2,7 @@
 // No graphics and no page needed, so it can be tested. Positions and sizes are km, in the axes of the turning planet.
 import { sn } from './noise.js';
 const MM = 1e-6, Q4 = 4 / Math.PI;
+export const ROUND = 5e5;                                  // seeds from here up make a rounder ball. For crash craters: so shallow a cut shows every bump many times over
 // ---------------------------------------------------------------- one ball: a cube blown up to a sphere, every corner pushed in or out by noise
 export class Carve {
   constructor(x, y, z, r, seed = 1, n = 0) {
@@ -12,7 +13,7 @@ export class Carve {
     const M = this.M = new Float64Array(6 * N * N * 2 * 3); let o = 0; for (let f = 0; f < 6; f++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = (f * W * W + j * W + i) * 3, b = a + 3, c = a + W * 3, e = c + 3; o = this.plane(a, b, c, o); o = this.plane(e, c, b, o); }
   }
   dir(f, i, j, d) { const a = f >> 1, s = f & 1 ? -1 : 1, u = this.G[i], v = this.G[j], l = 1 / Math.sqrt(1 + u * u + v * v); d[a] = s * l; d[(a + 1) % 3] = u * l; d[(a + 2) % 3] = v * l; }
-  bump(x, y, z) { const s = this.seed % 1000 * 3.7 + 11; return 1 + .13 * sn(x * 1.3 + s, y * 1.3 - s, z * 1.3) + .08 * sn(x * 3.1 - s, y * 3.1, z * 3.1 + s) + .035 * sn(x * 7.3, y * 7.3 + s, z * 7.3 - s); }
+  bump(x, y, z) { const s = this.seed % 1000 * 3.7 + 11, k = this.seed >= ROUND ? .3 : 1; return 1 + k * (.13 * sn(x * 1.3 + s, y * 1.3 - s, z * 1.3) + .08 * sn(x * 3.1 - s, y * 3.1, z * 3.1 + s) + .035 * sn(x * 7.3, y * 7.3 + s, z * 7.3 - s)); }
   plane(a, b, c, o) { const P = this.P, M = this.M, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, k = nx * P[a] + ny * P[a + 1] + nz * P[a + 2]; M[o] = nx / k; M[o + 1] = ny / k; M[o + 2] = nz / k; return o + 3; }
   // which triangle a direction goes through: an index into M
   tri(x, y, z) {

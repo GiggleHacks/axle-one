@@ -1,6 +1,7 @@
 // audio.js v1.1 - soft, deep, never loud. Loops crossfade with themselves so there are no seams.
 let ac = null, master, bus = {}, buf = {}, have = new Set(), loops = {}, want = {}; // levels the player sets in the SOUND panel, 0 to 1, remembered on this device
 export const lev = { master: .8, music: .45, sfx: .85, amb: .85, voice: .3 }; try { const o = JSON.parse(localStorage.getItem('axle.snd') || '{}'); if (!o.v) delete o.voice; for (const k in lev) if (typeof o[k] === 'number') lev[k] = Math.max(0, Math.min(1, o[k])); } catch { }
+const VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0';
 const duck = { amb: 1, music: 1 }, lg = k => (k === 'voice' ? lev.voice : k in lev ? (lev[k] / { music: .8, sfx: .85, amb: .85, voice: .9, master: .8 }[k]) ** 1.7 : 1) * (duck[k] ?? 1);
 export function setLevel(k, v) { lev[k] = Math.max(0, Math.min(1, v)); try { localStorage.setItem('axle.snd', JSON.stringify({ ...lev, v: 2 })); } catch { } sync(); }
 const bg = (k, d, t) => { duck[k] = d; bus[k].gain.setTargetAtTime(lg(k), ac.currentTime, t); };
@@ -8,9 +9,9 @@ export const vol = { master: .75, voice: true, music: true, muted: false, narr: 
 export async function start() {
   if (ac) { ac.resume(); return; } ac = new (window.AudioContext || window.webkitAudioContext)(); const lim = ac.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 5; lim.release.value = .3; master = ac.createGain(); master.gain.value = 0; master.connect(lim); lim.connect(ac.destination); master.gain.linearRampToValueAtTime(vol.muted ? 0 : vol.master * lg('master'), ac.currentTime + 2.5);
   for (const k of ['sfx', 'amb', 'voice', 'music']) { bus[k] = ac.createGain(); bus[k].gain.value = lg(k); bus[k].connect(master); } bus.helm = ac.createBiquadFilter(); bus.helm.type = 'lowpass'; bus.helm.frequency.value = 20000; bus.helm.connect(bus.sfx);
-  try { have = new Set(await fetch('snd/index.json?v=1.9.0').then(r => r.json())); } catch { } for (const k of ['engine', 'cabin', 'space', 'boost', 'ignite', 'click', 'ping', 'lock', 'cut', 'join', 'leave', 'impact', 'bounce1', 'bounce2', 'bump', 'chirp', 'skid', 'burnout', 'spin', 'crumble', 'clang']) get(k);
+  try { have = new Set(await fetch('snd/index.json?v=' + VER).then(r => r.json())); } catch { } for (const k of ['engine', 'cabin', 'space', 'boost', 'ignite', 'click', 'ping', 'lock', 'cut', 'join', 'leave', 'impact', 'bounce1', 'bounce2', 'bump', 'chirp', 'skid', 'burnout', 'spin', 'crumble', 'clang', 'crash_boom', 'crash_far', 'boom_deep1']) get(k);
 }
-function get(n) { if (!have.has(n)) return null; if (buf[n] === undefined) { buf[n] = null; fetch(`snd/${n}.mp3?v=1.9.0`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(b => buf[n] = b).catch(() => { }); } return buf[n]; }
+function get(n) { if (!have.has(n)) return null; if (buf[n] === undefined) { buf[n] = null; fetch(`snd/${n}.mp3?v=${VER}`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(b => buf[n] = b).catch(() => { }); } return buf[n]; }
 export const sync = () => { if (!master) return; master.gain.setTargetAtTime(vol.muted ? 0 : vol.master * lg('master'), ac.currentTime, .15); for (const k of ['sfx', 'amb', 'voice', 'music']) bus[k].gain.setTargetAtTime(lg(k), ac.currentTime, .12); };
 export const preload = L => { if (ac) for (const n of L) get(n); };
 export function play(n, v = 1, rate = 1, b = 'sfx') { if (!ac) return; const x = get(n); if (!x) { if (have.has(n)) setTimeout(() => { if (buf[n]) play(n, v, rate, b); }, 350); return; } const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = x; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); g.connect(bus[b]); s.start(); return s; }
