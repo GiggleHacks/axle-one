@@ -62,13 +62,26 @@ On foot the game follows Quake 1: 320 units a second, friction 4, air control 30
 
 Harmless animals graze wherever you land. In the dark, things with red eyes creep up while you are not looking; a floodlight or campfire holds them off. Watchers, burrowers, wisps, visitors and three kinds of craft in the sky turn up now and then. Creatures are local: other players do not see yours. `?creatures` in the address lines up every kind, `?noaliens` turns them all off.
 
-`B` is build mode: wall, platform, floodlight, campfire, sentry gun. What you build is saved in the browser, per world.
+`B` is build mode: wall, platform, floodlight, campfire, sentry gun, roof, beacon, dome. What you build is saved in the browser, per world.
 
 `J` jumps out at any moment. In flight over a world you fall all the way down and the ship comes to you.
 
 When you are killed, your ship blows up where it is and a new one puts you in space beside another world. Your name is picked on the start screen and stays for the visit. `Z` and the FIGHT button ask for a second press before moving you. `Tab` opens the player list, and picking a player flies you up to them. On foot the flashlight comes on by itself when the sun is low; switching it by hand lasts until the light changes.
 
 What you build can be shot to pieces. Set the ship down on open sea on Earth, or hold `C` while floating, and you are under water: a sea bed made from noise around the place you went in, with fish to shoot. `F` by the ship goes back up. Flying into the Sun burns the ship up unless `F` lands it in time.
+
+## The quiet worlds
+
+Everywhere but Earth it is calm nearly all the time. What does happen is rare, starts slowly, and is never announced in words.
+
+- **Weather** (`src/weather.js`, timing in `src/climate.js`): dust storms on Mars, cold fog on the icy moons and Titan, ash on Io and Venus, a minute of small falling stones on worlds without air. One slot of time per world gives one storm or none, from the clock alone, so everybody on that world has the same weather. First come the signs, then the storm. A wall in the wind, a roof, a cave, a dome or the ship keeps it off you.
+- **A home** (`src/build.js`): a fire or lamp inside walls heals you slowly and quietens the storm. The dome keeps all weather and all creatures out. The beacon blinks, is a place on the star map you can fly back to, and is where you wake up if you die within 4 km of it.
+- **Shared outposts** (`src/outpost.js`, `server/mp.mjs`): the server keeps up to 3 beacons per player and world with 40 pieces around each, 40 beacons per world, for 30 days, in the same file as the holes. No names. Only whoever holds the beacon's secret word (in their browser) can change it.
+- **Signals** (`src/anomalies.js`, places from `src/poi.js`): probes, dead satellites, slabs, beacons, crystals and ramps lie at fixed places on every world. Near one there is a faint ping and a dot on the radar, no marker. Ice geysers (Europa, Enceladus, Triton) and lava plumes (Io) throw you up.
+- **Encounters** (`src/mystery.js`): one every 10 to 25 minutes on foot. A figure on the skyline that is gone if you run at it, something huge crossing the sky, a field of lights, a falling star that leaves a crater with a glowing stone.
+- **Creatures** (`src/creatures.js`): none hostile by day. At night one now and then, drawn by open light and heat; walls or a sentry keep them at the edge of the light.
+
+In the console: `weather dust`, `weather off`, `encounter meteor`.
 
 ## The streets of Earth
 
@@ -149,6 +162,9 @@ A new gun needs one row in each of three lists in `src/gunfx.js`: `SIDE` (its pi
 | `src/debris.js` | what flies off an exploding ship or tree |
 | `src/creatures.js`, `calls.js` | the creatures, and their noises made on the spot |
 | `src/build.js`, `radar.js` | build mode, and the radar with its alarm |
+| `src/weather.js`, `climate.js` | weather on the other worlds, and its timing and shelter rules |
+| `src/anomalies.js`, `poi.js`, `mystery.js` | things to find, geysers and plumes, rare encounters |
+| `src/outpost.js` | beacons and bases shared between players |
 | `src/sentry.js`, `horde.js` | the sentry gun (any world), and the head aliens (one at a time, rarely; more often on Uranus). The head is a real person's face: the user confirmed they agreed to it being public (2026-12-22). Set `ALIENS = false` in horde.js to take it out of the build. `public/horde/head.*` is not in git |
 | `src/torch.js`, `torchu.js` | your flashlight |
 | `src/wheels.js`, `map3d.js` | tyres, skids and burnouts, the 3D map |

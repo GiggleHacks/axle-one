@@ -175,7 +175,7 @@ export class Planet {
     const draw = [], maxZ = this.maxZ; let ok = true;
     const walk = n => {
       n.seen = now; const dx = cam.x - n.c.x, dy = cam.y - n.c.y, dz = cam.z - n.c.z, dc = Math.sqrt(dx * dx + dy * dy + dz * dz), d = Math.max(dc - n.rad, alt * .8);
-      if (!n.mesh) { this.queue.push([d / n.w, n]); return false; }
+      if (!n.mesh) { this.queue.push([d / n.w * 1e-6 - 1, n]); return false; }          // the big squares first: nothing is drawn until they are there, and after a fast landing the small near ones would push them back for ever
       const vis = d < hor && see(n.c, n.rad); if (!vis) { return true; }
       if (n.z < maxZ && !n.cap && d < n.w * Q.sse) {
         if (!n.kids) n.kids = [0, 1, 2, 3].map(i => this.node(n.z + 1, n.x * 2 + (i & 1), n.y * 2 + (i >> 1), n));

@@ -325,7 +325,7 @@ function update(n) {
     (MON.live.length || MON.wave) && clearAll();
     return;
   }
-  onBody !== t.key && (clearAll(), onBody = t.key, nextAt = S.time + 18 + R() * 25), !MON.wave && afoot() && S.time > nextAt && (wander(), nextAt = S.time + (LONELY.has(t.key) ? 180 : 48 + R() * 65)), waves(n);
+  onBody !== t.key && (clearAll(), onBody = t.key, nextAt = S.time + (t.key === 'earth' ? 18 + R() * 25 : 110 + R() * 160)), !MON.wave && afoot() && S.time > nextAt && (wander(), nextAt = S.time + (t.key === 'earth' ? 48 + R() * 65 : LONELY.has(t.key) ? 420 : 200 + R() * 260)), waves(n);
   let i = t.q, s = clamp(0.28 + 0.85 * world.lit * (0.25 + 0.75 * (world.day ?? 1)) + (S.torchOn ? 0.35 : 0), 0.32, 1.15);
   for (let o = MON.live.length - 1; o >= 0; o--) {
     let r = MON.live[o];

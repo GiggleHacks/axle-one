@@ -1,13 +1,13 @@
 // creatures.js v1.0 - what lives out there. Harmless animals that graze, small things that creep up in the dark with red eyes, and now and then something in the sky.
 // They are local to each player: nobody else online sees yours.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import { call } from './calls.js'; import * as snd from './audio.js'; import * as GO from './gore.js'; import { bleed } from './blood.js';
+import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import { call } from './calls.js'; import * as snd from './audio.js'; import * as GO from './gore.js'; import { bleed } from './blood.js'; import { hash, nights } from './climate.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, R = Math.random, rnd = a => (R() - .5) * 2 * a, pick = L => L[Math.floor(R() * L.length)];
 const t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new THREE.Quaternion(), idq = new THREE.Quaternion();
 const QUIET = /[?&]noaliens/.test(location.search), PARADE = /[?&]creatures\b/.test(location.search);
 export const C = { list: [], dark: false, landed: 0, kills: 0 };
-let grp, hud, veil, veilV = 0, clock = {}, herd = [], light = () => null, wall = () => null;
-export const hooks = o => { light = o.light || light; wall = o.wall || wall; };
+let grp, hud, veil, veilV = 0, clock = {}, herd = [], light = () => null, wall = () => null, near = () => ({});
+export const hooks = o => { light = o.light || light; wall = o.wall || wall; near = o.near || near; };
 
 // ---------------------------------------------------------------- building blocks. Everything faces -z, stands on y = 0, sizes in metres
 const G = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeometry(1, 14, 10), cyl: new THREE.CylinderGeometry(1, 1, 1, 8), cone: new THREE.ConeGeometry(1, 1, 8), ring: new THREE.TorusGeometry(1, .22, 6, 18), tube: new THREE.CapsuleGeometry(1, 6, 4, 12) };
@@ -108,7 +108,8 @@ function think(c, dt) {
     if (c.st <= 0) { c.st = 2 + R() * 7; c.state = R() < .5 ? 'idle' : 'walk'; flat(c.h.set(rnd(1), rnd(1), rnd(1)), up); }
     return c.state === 'walk' ? go(c.h.clone(), K.speed) : 0;
   }
-  const lamp = light(c.foot); if (lamp && K.foe && !c.angry) return go(flat(t3.copy(c.foot).sub(lamp), up).clone(), 3.5);                     // they do not care for your lights
+  const lamp = light(c.foot); if (lamp && K.foe && !c.angry) { c.lurk = S.time + 5 + R() * 9; return go(flat(t3.copy(c.foot).sub(lamp), up).clone(), 3.5); }                     // they do not care for your lights
+  if (S.time < c.lurk && K.foe && !c.angry && d > 5) { face(); return c.kind === 'stalker' ? go(flat(t3.crossVectors(to, up), up).multiplyScalar(c.ph > 3 ? 1 : -1).clone(), .45) : 0; }          // but they stay at the edge of them, and look
   switch (c.kind) {
     case 'stalker': {
       if (c.state === 'flee') { if (c.st <= 0) c.state = 'idle'; return go(c.side.clone(), 5); }
@@ -166,25 +167,28 @@ function draw(c, dt) {
 const due = (k, lo, hi) => { if (!clock[k]) clock[k] = S.time + lo + R() * (hi - lo); if (S.time < clock[k]) return false; clock[k] = S.time + lo * 1.6 + R() * (hi * 1.6 - lo * 1.6); return true; };
 const count = f => C.list.filter(f).length;
 function arrive() {                                            // a fresh landing: the quiet, then the noises, then the first of them
-  C.landed = S.time; C.at = ear().clone(); clock = { call: S.time + 2.5, foe: S.time + (C.dark ? 14 : 45), tame: S.time + 40 }; herd = [...TAME].sort(() => R() - .5).slice(0, 3); const spread = rnd(3.14);
+  C.landed = S.time; C.at = ear().clone(); clock = { call: S.time + 9, foe: S.time + (C.dark ? 55 + R() * 60 : 90), tame: S.time + 40 }; herd = [...TAME].sort(() => R() - .5).slice(0, 3); const spread = rnd(3.14);
   for (let i = 0, n = low ? 3 : 5; i < n; i++) spawn(i < 3 ? herd[i] : pick(herd), 28 + R() * 45, spread + rnd(1.3));
 }
 function director() {
   if (!walking()) { C.stepped = 0; clock.call = Math.max(clock.call, S.time + 2.5); }
-  else if (!C.stepped) { C.stepped = S.time; clock.foe = S.time + (C.dark ? 14 : 45); clock.call = S.time + 2.5; }                // the fear starts when your boots touch the ground
+  else if (!C.stepped) { C.stepped = S.time; clock.foe = S.time + (C.dark ? 55 + R() * 60 : 90); clock.call = S.time + 9; }                // the fear starts when your boots touch the ground
   const age = S.time - (C.stepped || S.time);
-  if (S.time > clock.call) { clock.call = S.time + (age < 60 ? 4 + R() * 6 : 14 + R() * 26) / (C.dark ? 1.6 : 1); const p = spot(60 + R() * 90, rnd(3.14)); hear(pick(C.dark ? ['howl', 'howl', 'hoot', 'clicks', 'growl', 'wail'] : ['howl', 'hoot', 'moo', 'baa', 'clicks']), p, 1, 70, .8 + R() * .3); }
+  if (S.time > clock.call) { clock.call = S.time + (age < 60 ? 14 + R() * 16 : 40 + R() * 70) / (C.dark ? 1.4 : 1); const p = spot(60 + R() * 90, rnd(3.14)); hear(pick(C.dark ? ['howl', 'howl', 'hoot', 'clicks', 'growl', 'wail'] : ['howl', 'hoot', 'moo', 'baa', 'clicks']), p, 1, 70, .8 + R() * .3); }
   if (S.time > clock.tame) { clock.tame = S.time + 25 + R() * 30; if (count(c => c.tame) < (low ? 3 : 5)) spawn(pick(herd), 60 + R() * 30, behind()); }
   if (!walking()) return;                                      // nothing hunts you while you are in your seat
-  if (S.time > clock.foe) { clock.foe = S.time + (C.dark ? 11 + R() * 14 : 55 + R() * 70); if (C.dark) { if (count(c => c.kind === 'stalker') < (low ? 3 : 4)) spawn(R() < .8 ? 'stalker' : 'skitter', 38 + R() * 20, behind()); } else if (!count(c => c.K.foe)) spawn(R() < .5 ? 'skitter' : 'stalker', 50 + R() * 20, behind()); }
-  if (due('watcher', C.dark ? 40 : 150, C.dark ? 110 : 320) && !count(c => c.kind === 'watcher')) spawn('watcher', 42 + R() * 18, rnd(1.2));
-  if (due('burrower', 60, 180)) spawn('burrower', 9 + R() * 14, rnd(1.2));
-  if (C.dark && due('wisp', 30, 90) && count(c => c.kind === 'wisp') < 2) spawn('wisp', 25 + R() * 20, rnd(2));
-  if (due('grey', 420, 900)) spawn('grey', 35 + R() * 15, behind());
-  if (due('saucer', 150, 330) && !count(c => c.ufo)) spawn('saucer', 260, rnd(1), { alt: 90 });
-  if (due('cigar', 260, 620) && !count(c => c.ufo)) { const c = spawn('cigar', 320, (R() < .5 ? -1 : 1) * 1.1, { alt: 75 }), u = c.foot.clone().normalize(); c.h.copy(flat(ear().clone().sub(c.foot), u)).applyAxisAngle(u, rnd(.25)); }
-  if (C.dark && due('orbs', 130, 380) && !count(c => c.ufo)) spawn('orbs', 90, rnd(1), { alt: 30 });
+  // the days are peaceful. In the dark one of them comes now and then, two in the dead of night, three on a bad night. A fire or a lamp in the open calls them; walls around it or a sentry keep them thinking
+  if (S.time > clock.foe) { const f = lure(), b = bold(), [lo, hi] = nights(C.dark, C.deep, b, f); clock.foe = S.time + lo + R() * (hi - lo); if (C.dark && count(c => c.K.foe) < (b ? 3 : C.deep ? 2 : 1)) spawn(R() < .8 ? 'stalker' : 'skitter', 46 + R() * 22, behind()); }
+  if (C.dark && due('watcher', 160, 420) && !count(c => c.kind === 'watcher')) spawn('watcher', 42 + R() * 18, rnd(1.2));
+  if (due('burrower', 240, 600)) spawn('burrower', 9 + R() * 14, rnd(1.2));
+  if (C.dark && due('wisp', 110, 300) && count(c => c.kind === 'wisp') < 2) spawn('wisp', 25 + R() * 20, rnd(2));
+  if (C.dark && due('grey', 700, 1500)) spawn('grey', 35 + R() * 15, behind());
+  if (due('saucer', 600, 1500) && !count(c => c.ufo)) spawn('saucer', 260, rnd(1), { alt: 90 });
+  if (due('cigar', 900, 2000) && !count(c => c.ufo)) { const c = spawn('cigar', 320, (R() < .5 ? -1 : 1) * 1.1, { alt: 75 }), u = c.foot.clone().normalize(); c.h.copy(flat(ear().clone().sub(c.foot), u)).applyAxisAngle(u, rnd(.25)); }
+  if (C.dark && due('orbs', 420, 1100) && !count(c => c.ufo)) spawn('orbs', 90, rnd(1), { alt: 30 });
 }
+const lure = () => { const e = ear(), L = near(e); return !L.light ? 'none' : L.shut ? 'shut' : 'open'; };
+export const bold = (ms = S.ms, k = S.F.b?.key || '') => hash(k + 'night', Math.floor(ms / 12e5)) < .1;          // one night in ten, twenty minutes long, the same for everybody on that world
 export function parade() { let i = 0; const L = Object.keys(KINDS).filter(k => !KINDS[k].ufo); for (const k of L) spawn(k, 7 + (i % 2) * 4, -.85 + 1.7 * i++ / (L.length - 1)); spawn('saucer', 60, 0, { alt: 20 }); }
 
 export function init(h, w) {
@@ -198,7 +202,7 @@ export function update(dt) {
   if (!grp) return; const ok = !QUIET && world_ok() && S.navAlt < 1.2;
   if (was !== S.F.b) { clear(); was = S.F.b; C.landed = 0; C.stepped = 0; }
   if (!ok) { if ((gone += dt) > 1) { clear(); C.landed = 0; } } else gone = 0;
-  if (ok) { const u = t1.copy(ear()).normalize(); if (S.F.rot) toW(u, u); C.dark = u.dot(M.world.sunDir) < .04; }
+  if (ok) { const u = t1.copy(ear()).normalize(); if (S.F.rot) toW(u, u); const h = u.dot(M.world.sunDir); C.dark = h < .04; C.deep = h < -.45; }
   if (ok && C.landed && C.at.distanceTo(ear()) > .6) { clear(); C.landed = 0; }               // somewhere else: it all starts again
   if (ok && grounded()) { if (PARADE) { if (!paraded && walking() && !S.hop) { paraded = true; C.landed = S.time; C.at = ear().clone(); parade(); } } else { if (!C.landed) arrive(); director(); } }
   const e = ear(); GO.update(dt);

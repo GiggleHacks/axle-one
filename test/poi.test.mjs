@@ -1,0 +1,17 @@
+// poi.test.mjs - the things to find, the vents and how a base is written down
+import test from 'node:test'; import assert from 'node:assert/strict'; import { spots, FIND, VENT, blow, toss, signal, pack, unpack, isBase, BASE } from '../src/poi.js';
+const dir = (la, lo) => { const D = Math.PI / 180; return { x: Math.cos(la * D) * Math.cos(lo * D), y: Math.sin(la * D), z: -Math.cos(la * D) * Math.sin(lo * D) }; };
+test('the same things for everybody, few and far apart', () => {
+  const a = spots('moon', 1737, dir(20, 30), FIND, 40), b = spots('moon', 1737, dir(20.2, 30.1), FIND, 40); assert.ok(a.length > 0 && a.length < 14, a.length); const B = new Map(b.map(x => [x.id, x])); let same = 0; for (const x of a) if (B.has(x.id)) { same++; assert.equal(B.get(x.id).x, x.x); assert.equal(B.get(x.id).kind, x.kind); } assert.ok(same > 0);
+  for (let i = 1; i < a.length; i++) { assert.ok(a[i].km >= a[i - 1].km); for (let j = 0; j < i; j++) assert.ok(Math.acos(a[i].x * a[j].x + a[i].y * a[j].y + a[i].z * a[j].z) * 1737 > 5, 'too close'); }
+});
+test('wherever you land there is something within reach of the ship, on most of a world', () => { let n = 0; for (let i = 0; i < 300; i++) if (spots('mars', 3389, dir(-60 + (i * 37 % 120), i * 53 % 360), FIND, 30).length) n++; assert.ok(n > 270, n); });
+test('no trouble at the poles and at the date line', () => { for (const [la, lo] of [[90, 0], [-90, 0], [89.9, 12], [0, 180], [0, -180], [0, 0]]) for (const s of spots('europa', 1560, dir(la, lo), VENT, 8, 'v')) assert.ok(Math.abs(s.x ** 2 + s.y ** 2 + s.z ** 2 - 1) < 1e-9 && s.kind === 'ice'); });
+test('vents blow now and then, and say so first', () => { let on = 0, soon = 0, n = 0; for (let t = 0; t < 600e3; t += 250) { const b = blow(.37, t); assert.ok(b.k >= 0 && b.k <= 1 && !(b.k && b.soon)); on += b.k > 0; soon += b.soon > 0; n++; } assert.ok(on / n > .12 && on / n < .5, on / n); assert.ok(soon > 0); });
+test('a vent throws you high, and you come down within a minute and a half', () => { for (const g of [.113, .78, 1.31, 1.8]) { const v = toss(g), h = v * v / 2 / g, t = 2 * v / g; assert.ok(h > 60 && h < 240, h); assert.ok(t < 95, t); } });
+test('a signal is quiet far off, louder near, loudest when you face it', () => { assert.equal(signal(20, 1, 1).v, 0); assert.equal(signal(5, 1, 0).v, 0); assert.ok(signal(1, 1, 1).v > signal(10, 1, 1).v); assert.ok(signal(5, 1, 1).v > signal(5, -1, 1).v); assert.ok(signal(1, 0, 1).every < signal(12, 0, 1).every); });
+test('a base goes over the wire and comes back within a centimetre', () => {
+  const p = { x: 1234.567891, y: -88.123456, z: 1220.5 }, near = [{ k: 'wall', p: { x: p.x + .0123, y: p.y - .004, z: p.z }, h: { x: 0, y: 1, z: 0 } }, { k: 'dome', p: { x: p.x, y: p.y + .02, z: p.z }, h: { x: .6, y: 0, z: .8 } }, { k: 'sentry', p, h: { x: 1, y: 0, z: 0 } }], m = JSON.parse(JSON.stringify(pack(p, { x: 1, y: 0, z: 0 }, near))); assert.ok(isBase(m)); const u = unpack(m); assert.equal(u.length, 2); assert.equal(u[1].k, 'dome'); assert.ok(Math.abs(u[0].p[0] - p.x - .0123) < 1.2e-5);
+  for (const bad of [null, {}, { ...m, p: [1, 2] }, { ...m, L: [[99, 0, 0, 0, 0, 0, 0]] }, { ...m, L: [[0, 1e7, 0, 0, 0, 0, 0]] }, { ...m, L: Array(BASE.pieces + 1).fill([0, 0, 0, 0, 0, 0, 0]) }, { ...m, p: [NaN, 0, 0] }]) assert.equal(isBase(bad), false);
+  assert.ok(JSON.stringify(pack(p, { x: 1, y: 0, z: 0 }, Array(60).fill(near[0]))).length < 2200);
+});
