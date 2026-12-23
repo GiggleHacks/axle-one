@@ -26,6 +26,8 @@ const head = () => new THREE.ShaderMaterial({ ...add, uniforms: { uI: { value: 0
 #include <logdepthbuf_vertex>
 #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
 vFragDepth = 1. + gl_Position.w - min(gl_Position.w*.5, uS*.4);
+#elif defined(USE_REVERSED_DEPTH_BUFFER)
+gl_Position.z = min(gl_Position.w, gl_Position.z*gl_Position.w/(gl_Position.w - min(gl_Position.w*.5, uS*.4)));
 #endif
 }`, fragmentShader: LOG_F + `varying vec2 u; uniform float uI; void main(){
 #include <logdepthbuf_fragment>
@@ -63,7 +65,8 @@ export function update(dt) {
     const k = S.view === 1 && !S.stand ? 0 : C.trailK(S.speed, S.navAlt, n.R); e.copy(S.vel); M.toW(e, d); M.toW(a.copy(S.pos).sub(M.camF), b).multiplyScalar(1000); const p = b.clone(), v = d.clone(); W.rel(n, S.F, M.camW, c).multiplyScalar(1000); set(0, dt, p, v, k, c.clone(), n.R * 1000, true);
   }
   for (const o of mp.others.values()) {
-    const s = o.b, q = o.a, body = o.body; if (!s || !q || !world(body) || body.root !== S.F.b.root) continue; let k = 0, v = null;
+    const B = o.T.B, s = B[B.length - 1], q = B[B.length - 2], body = o.body; if (!s || !q || s.jump ||          // the last two reports, net.js
+      !world(body) || body.root !== S.F.b.root) continue; let k = 0, v = null;
     const gap = (s[0] - q[0]) / 1000; if (gap > 0 && s[1] === q[1] && s[2] === q[2] && o.mode === 0 && !(o.dead > now) && !o.away) {
       v = new V(s[4] - q[4], s[5] - q[5], s[6] - q[6]).divideScalar(gap); const speed = v.length(); if (s[2]) v.applyQuaternion(body.q); const alt = Math.hypot(s[4], s[5], s[6]) - body.R; k = C.trailK(speed, s[2] ? alt : o.pos.length() - body.R, body.R);
     }
