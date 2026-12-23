@@ -63,6 +63,9 @@ vec4 t = texture2D(map,u); t.rgb *= cc; float a = t.a*k.x; if(a<.004) discard; g
 // ---------------------------------------------------------------- the side view of each gun, given thickness pixel by pixel. Origin in the grip, barrel along -z
 const SIDE = [S1[0], S1[1], S1[2], S1[3], SIDE2[0], S1[5], SIDE2[1], SIDE2[2], SIDE2[4]];        // one per gun, in gun.js order
 export const HOLD = [[17, 9, 46, 9, 64, 5, .0145], [8, 12, 40, 21, 88, 14, .0125], [26, 15, 39, 13, 61, 8, .0155], [6, 12, 27, 11, 54, 7, .0145], [16, 10, 32, 8, 53, 4, .0155], [29, 21, 46, 23, 63, 16, .0165], [20, 8, 36, 4, 53, 2, .0165], [8, 10, 20, 12, 46, 14, .017], [14, 16, 26, 10, 41, 6, .0155]].map(([gx, gy, fx, fy, mx, my, s]) => ({ gx, gy, s, fore: new V(0, (gy - fy) * s, -(fx - gx) * s), muzzle: new V(0, (gy - my) * s, -(mx - gx) * s - .02) }));
+// how the player moves when it goes off, in the same order: the names of his frames in Quake
+export const FIRE = ['shotatt', 'nailatt', 'rockatt', 'nailatt', 'nailatt', 'rockatt', 'shotatt', 'nailatt', 'light'];
+export const MADE = SIDE.length;                           // a new gun needs a row in SIDE, HOLD and FIRE. test/look.test.mjs fails until it has all three
 let geos = null, mat = null; const lin = c => { c /= 255; return Math.max(.012, c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); };
 function build(i) {
   const [w, h, b] = SIDE[i], d = Uint8Array.from(atob(b), c => c.charCodeAt(0)), { gx, gy, s } = HOLD[i], on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[(y * w + x) * 4 + 3] > 128, T = [0, .9, 1.7, 2.3, 2.6], th = (x, y) => { if (!on(x, y)) return 0; let r = 1; for (; r < 4; r++) for (let a = -r; a <= r; a++) if (!on(x + a, y - r) || !on(x + a, y + r) || !on(x - r, y + a) || !on(x + r, y + a)) return T[r]; return T[4]; };
