@@ -30,6 +30,11 @@ const V = {
   whale: (p, t) => { p(t, { f0: 210, f1: 96, len: 2.6, v: .5, wob: [3, 14] }); p(t + 2.2, { f0: 120, f1: 330, len: 1.9, v: .38, wob: [5, 10] }); p(t + .3, { type: 'triangle', f0: 420, f1: 190, len: 2.2, v: .1 }); p(t + 4, { f0: 300, f1: 150, len: 2.8, v: .34, wob: [2, 20] }); },
   groan: (p, t) => p(t, { type: 'sawtooth', f0: 90, f1: 42, len: 1.3, v: .5, lp: 260, wob: [6, 6] }),
   ping: (p, t) => { for (const [i, v] of [[0, .3], [.22, .11], [.44, .045]]) { p(t + i, { f0: 1320, f1: 1180, len: .2, v }); p(t + i, { f0: 660, f1: 590, len: .2, v: v * .6 }); } p(t + .02, { f0: 88, f1: 70, len: .7, v: .35 }); },
+  // the street
+  horn: (p, t) => { for (const f of [392, 494]) p(t, { type: 'sawtooth', f0: f, f1: f * .995, len: .42, v: .3, lp: 2100 }); },
+  glass: (p, t) => { p(t, { hissy: 1, len: .12, v: .6, bp: 5200, q: 1.2 }); for (let i = 0; i < 7; i++) p(t + .02 + R() * .22, { f0: 2600 + R() * 3600, f1: 2400 + R() * 3000, len: .05 + R() * .09, v: .1 }); },
+  whoosh: (p, t) => { p(t, { hissy: 1, len: .7, v: .8, bp: 420, q: .7 }); p(t + .05, { hissy: 1, len: .5, v: .3, bp: 1700, q: .8, flutter: 17 }); },
+  crackle: (p, t) => { for (let i = 0; i < 6; i++) p(t + R() * .5, { hissy: 1, len: .02 + R() * .03, v: .5, bp: 900 + R() * 2400, q: 3 }); },
   tick: (p, t) => p(t, { f0: 1560, f1: 1440, len: .07, v: .14 }),
   heart: (p, t) => { p(t, { f0: 78, f1: 44, len: .16, v: .75 }); p(t + .22, { f0: 68, f1: 40, len: .2, v: .55 }); },
 };

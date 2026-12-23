@@ -3,9 +3,11 @@ import { S, touch, near } from './main.js'; import { label as any, keysFor, show
 const label = (c, none = '') => { const k = c === '+attack' ? null : keysFor(c).find(k => !/^m(ouse|wheel)/.test(k)); return k ? show(k) : any(c, none); };          // the keyboard key first, if there is one
 const FOOT = [
   [() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'walk'], ['+jump', 'jump, hold to keep hopping, again in the air: jetpack'], ['+jet', 'hold: fly with the jetpack'], ['+attack', 'shoot'], [() => '0-9', 'choose a gun'], ['reload', 'reload'], ['kick', 'kick'],
-  ['use', 'get in the ship'], ['callship', 'call the ship to you'], ['build', 'build walls, lights, a sentry gun'], ['torch', 'flashlight'], ['view', 'see yourself, or not'],
+  ['use', 'get in the ship, or into a car'], ['callship', 'call the ship to you'], ['build', 'build walls, lights, a sentry gun'], ['torch', 'flashlight'], ['view', 'see yourself, or not'],
 ], DRIVE = [
   [() => ['+forward', '+back'].map(c => label(c)).join(' '), 'drive, reverse'], [() => ['+moveleft', '+moveright'].map(c => label(c)).join(' '), 'steer'], ['+speed', 'hold: go faster'], ['+attack', 'fire the lasers'], ['+jump', 'take off'], ['use', 'get out and walk'], ['eva', 'jump out'], ['impulse 1', 'stand up and shoot'], ['view', 'inside or outside'], ['map', 'star map'],
+], CAR = [
+  [() => ['+forward', '+back'].map(c => label(c)).join(' '), 'drive, reverse'], [() => ['+moveleft', '+moveright'].map(c => label(c)).join(' '), 'steer'], ['+jump', 'handbrake'], ['+speed', 'hold: floor it'], ['help', 'horn'], ['radio', 'radio'], ['torch', 'headlights'], ['+attack', 'shoot out of the window'], ['use', 'get out, moving or not'], ['view', 'inside or outside'],
 ], SWIM = [
   [() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'swim where you look'], ['+jump', 'up'], ['+movedown', 'down'], ['+speed', 'hold: swim faster'], ['+attack', 'shoot'], [() => '0-9', 'choose a gun'], ['torch', 'flashlight'], ['use', 'back to the ship, or call it'],
 ];
@@ -18,8 +20,8 @@ export function init() {
 @media(max-height:620px){#keys{line-height:1.45;font-size:10px}}`; document.head.append(css); e = Object.assign(document.createElement('div'), { id: 'keys' }); document.body.append(e);
 }
 export function toggle() { open = !open; was = ''; try { localStorage.setItem('axle.keys', open ? '1' : '0'); } catch { } }
-export const list = () => S.sea ? SWIM : S.mode === 'WALK' ? S.hop ? null : near.sea ? FLOAT : FOOT : S.mode === 'LANDED' && !S.stand ? DRIVE : null;
+export const list = () => S.sea ? SWIM : S.mode === 'WALK' ? S.car ? CAR : S.hop ? null : near.sea ? FLOAT : FOOT : S.mode === 'LANDED' && !S.stand ? DRIVE : null;
 export function update() {
-  if (!e || touch) return; const L = S.ui && !S.dead && !B.on && !S.racing ? list() : null, k = L ? `${open}${L === FOOT ? 'f' : L === SWIM ? 's' : L === FLOAT ? 'w' : 'd'}` : ''; if (k === was) return; was = k; e.style.display = L ? 'block' : 'none'; if (!L) return;
+  if (!e || touch) return; const L = S.ui && !S.dead && !B.on && !S.racing ? list() : null, k = L ? `${open}${L === FOOT ? 'f' : L === CAR ? 'c' : L === SWIM ? 's' : L === FLOAT ? 'w' : 'd'}` : ''; if (k === was) return; was = k; e.style.display = L ? 'block' : 'none'; if (!L) return;
   const K = label('keys', '/'); e.innerHTML = open ? L.map(([c, t]) => [typeof c === 'function' ? c() : label(c), t]).filter(x => x[0]).map(([a, t]) => `<div><b>${a}</b>${t}</div>`).join('') + `<p>${K} hides this, ${label('help')} shows every key</p>` : `<p>${K} shows the keys</p>`;
 }
