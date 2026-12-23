@@ -1,4 +1,4 @@
-// gun.js v4.0 - the nine guns John carries. Eight from Brutal Doom v21 by Sergeant Mark IV, the Ripper from Brutal Duke Nukem 3D: same frames, same timing (35 steps a second), same sounds.
+// gun.js v4.0 - the nine guns you carry. Eight from Brutal Doom v21 by Sergeant Mark IV, the Ripper from Brutal Duke Nukem 3D: same frames, same timing (35 steps a second), same sounds.
 import { BL, BLS } from './blooddata.js'; import { bleed, RED } from './blood.js';
 import * as THREE from 'three'; import { G as G1 } from './gundata.js'; import { G2 } from './gundata2.js'; import { Sprites, gunMesh } from './gunfx.js'; import * as snd from './audio.js'; import { I } from './input.js'; import * as Q1 from './quake.js'; import { cv } from './cvar.js'; import { KICK } from './kickdata.js'; import * as DB from './debris.js';
 import { S, cam, near, toW, camF, emit, groundAt, marks, mpx, pilot, world, small, solid, hud, touch } from './main.js'; export { gunMesh };
@@ -219,7 +219,7 @@ export class Gun {
   }
   toCam(p, o) { return toW(t2.copy(p).sub(camF), o).multiplyScalar(1000); }
   // ---- Duke's Mighty Boot
-  stomp() { if (!((S.mode === 'WALK' && !S.hop) || S.stand) || S.dead || S.time - this.kickAt < .65) return; this.kickAt = S.time; this.kicked = 0; snd.play('bd_kickswing', .5); }
+  stomp() { if (!((S.mode === 'WALK' && !S.hop) || S.stand) || S.dead || S.time - this.kickAt < .65) return; this.kickAt = S.time; this.kicked = 0; pilot.chop(); snd.play('bd_kickswing', .5); }
   strike() {                                                 // two and a half metres in front of your face
     const d = new V(0, 0, -1).applyQuaternion(cam.quaternion); if (S.F.rot) d.applyQuaternion(S.F.b.qInv); d.normalize(); const eye = S.view === 1 ? camF.clone() : S.man.pos.clone().addScaledVector(t1.copy(S.man.pos).normalize(), .0012), q = eye.clone().addScaledVector(d, .0025); mpx.fire(eye, d, 14, 0);
     const [b, k] = this.near(eye, q, true); if (!b) return; if (b.wall) mpx.struck(b.wall, eye.clone().lerp(q, k), d, 7); const p = eye.clone().lerp(q, Math.min(1, k)), up = p.clone().normalize(); snd.play('bd_kickhit', .7); this.S.puff(p, up); S.shake = Math.max(S.shake, .7); if (b.rock) this.rock(b.rock, 40, up, true); else this.credit(b, 14, 1, d);
