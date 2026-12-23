@@ -80,7 +80,7 @@ function remove(c) { c.dead = 1; c.m.removeFromParent(); const i = C.list.indexO
 export function clear() { for (const c of [...C.list]) remove(c); GO.clear(); }
 const bits = (p, col, n, sp) => { const u = t1.copy(p).normalize().clone(); for (let i = 0; i < n; i++) M.emit(p, t2.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(sp).addScaledVector(u, sp * R()), .12 + R() * .35, .6 + R() * .9, col); };
 
-export const power = (w, n) => ({ 0: n, 2: 10 * n, 3: 4, 5: 4, 8: 7, 9: 1, 10: n, 12: 40 * n, 13: 5 * n, 14: 6, 15: 14 * n, 16: 2.5, 17: 5, 23: .7, 99: 100 })[w] ?? n;
+export const power = (w, n) => ({ 0: n, 2: 10 * n, 3: 4, 5: 4, 8: 7, 9: 1, 10: n, 12: 40 * n, 13: 5 * n, 14: 6, 15: 14 * n, 16: 2.5, 17: 5, 23: .7, 24: n / 10, 99: 100 })[w] ?? n;
 export function damage(c, w, n = 1) {
   if (c.dead) return; const d = power(w, n); if (!(d > 0)) return; c.hp -= d; c.hurtT = .22; const col = c.K.blood || c.K.col, big = w === 2 || w === 12 || w === 13 || w === 8 || w === 15 || w === 99, dir = flat(t3.copy(c.p).sub(ear()), t4.copy(c.p).normalize().clone()).clone(); if (c.ufo) bits(c.p, col, big ? 12 : 6, .0045); else { bits(c.p, col, big ? 5 : 2, .0045); if (!S.sea) bleed(c.p, col, dir, big ? 1.5 : 1); }
   if (!c.ufo) (c.kv ||= new V()).addScaledVector(dir, Math.min(7, 1 + d * .7) / (.4 + c.r));      // a hit shoves it

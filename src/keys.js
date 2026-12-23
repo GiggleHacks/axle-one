@@ -2,7 +2,7 @@
 import { S, touch, near } from './main.js'; import { label as any, keysFor, show } from './cmd.js'; import { B } from './build.js';
 const label = (c, none = '') => { const k = c === '+attack' ? null : keysFor(c).find(k => !/^m(ouse|wheel)/.test(k)); return k ? show(k) : any(c, none); };          // the keyboard key first, if there is one
 const FOOT = [
-  [() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'walk'], ['+jump', 'jump, hold to keep hopping, again in the air: jetpack'], ['+jet', 'hold: fly with the jetpack'], ['+attack', 'shoot'], [() => '0-9', 'choose a gun'], ['reload', 'reload'], ['kick', 'kick'],
+  [() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'walk'], ['+jump', 'jump, hold to keep hopping, again in the air: jetpack'], ['+jet', 'hold: fly with the jetpack'], ['+attack', 'shoot'], [() => '1-6', 'your guns (I: the ones you found)'], [() => 'G', 'drop a found gun'], ['reload', 'reload'], ['kick', 'kick'],
   ['use', 'get in the ship, or into a car'], ['callship', 'call the ship to you'], ['build', 'build walls, lights, a sentry gun'], ['torch', 'flashlight'], ['view', 'see yourself, or not'],
 ], CITY = FOOT0 => [...FOOT0.slice(0, 7), ['grapple', 'grappling hook, jump lets go'], ...FOOT0.slice(7)], FLY = [
   ['+jump', 'up'], ['+movedown', 'down'], [() => ['+forward', '+back'].map(c => label(c)).join(' '), 'forward, back'], [() => ['+moveleft', '+moveright'].map(c => label(c)).join(' '), 'turn'], ['+speed', 'hold: faster'], ['+attack', 'shoot'], ['use', 'jump out, with a parachute'], ['view', 'inside or outside'],
@@ -13,7 +13,7 @@ const FOOT = [
 ], CAR = [
   [() => ['+forward', '+back'].map(c => label(c)).join(' '), 'drive, reverse'], [() => ['+moveleft', '+moveright'].map(c => label(c)).join(' '), 'steer'], ['+jump', 'handbrake'], ['+speed', 'hold: floor it'], ['help', 'horn'], ['radio', 'radio'], ['torch', 'headlights'], ['+attack', 'shoot out of the window'], ['use', 'get out, moving or not'], ['view', 'inside or outside'],
 ], SWIM = [
-  [() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'swim where you look'], ['+jump', 'up'], ['+movedown', 'down'], ['+speed', 'hold: swim faster'], ['+attack', 'shoot'], [() => '0-9', 'choose a gun'], ['torch', 'flashlight'], ['use', 'back to the ship, or call it'],
+  [() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'swim where you look'], ['+jump', 'up'], ['+movedown', 'down'], ['+speed', 'hold: swim faster'], ['+attack', 'shoot'], [() => '1-6', 'choose a gun'], ['torch', 'flashlight'], ['use', 'back to the ship, or call it'],
 ];
 const FLOAT = [[() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'swim'], ['+movedown', 'dive: a whole world is down there'], ['use', 'back to the ship, or call it'], ['view', 'see yourself, or not']];
 const TOWN = CITY(FOOT); let e, was = '', open = true;

@@ -27,7 +27,7 @@ vec4 t = texture2D(map,u); t.rgb *= cc; float a = t.a*k.x; if(a<.004) discard; g
   }
   // f frames, t tics a frame, p place (km, body axes), v speed (m/s, body axes), s Doom scale, a alpha, k alpha lost per tic, m 0 lit by the world / 1 glowing / 2 added light, w wait in tics, g gravity, life in tics
   add(o) { const f = o.f; if (this.L.length > this.N * .92) this.L.shift(); this.L.push({ t: 1, s: 1, a: 1, k: 0, m: 0, w: 0, g: 0, r: 0, sx: 1, age: 0, ...o, p: o.p.clone(), v: o.v ? o.v.clone() : null, end: o.life || f.length * (o.t || 1) }); }
-  put(f, p, s, a, m, r = 0, sx = 1, sy = 1) { this.now.push([f, p.x, p.y, p.z, s, a, m, r, sx, sy]); }           // only for this frame, p in metres from the camera
+  put(f, p, s, a, m, r = 0, sx = 1, sy = 1, c = null) { this.now.push([f, p.x, p.y, p.z, s, a, m, r, sx, sy, c]); }           // only for this frame, p in metres from the camera
   smoke(p, n = 1, s = .7, a = .4, t = 1, v = 1.1) { for (let i = 0; i < n; i++) this.add({ f: F.smo, t, p, v: dir().multiplyScalar(v), s, a, sx: R() < .5 ? -1 : 1 }); }
   trail(p) { this.add({ f: F.smk, t: 2, p, v: dir().multiplyScalar(1.1), s: .2, a: .7, w: 1 }); if (!this.low) this.add({ f: F.smk, t: 2, p, v: dir().multiplyScalar(1.1), s: .2, a: .7, w: 2 }); }
   fume(p, s = 1, a = .5, v = 1.6) { this.add({ f: F.smo, t: 4, p, v: dir().multiplyScalar(v), s, a, sx: R() < .5 ? -1 : 1 }); }           // the smoke a hurt ship drags behind it
@@ -69,10 +69,10 @@ const AN = 26; export class Arc {
   }
 }
 // ---------------------------------------------------------------- the side view of each gun, given thickness pixel by pixel. Origin in the grip, barrel along -z
-const SIDE = [S1[0], SIDE3[0], S1[2], S1[3], SIDE2[0], S1[5], SIDE2[1], SIDE2[2], SIDE2[4], SIDE3[1], SIDE3[2]];        // one per gun, in gun.js order
-export const HOLD = [[17, 9, 46, 9, 64, 5, .0145], [16, 13, 44, 10, 79, 8, .0155], [26, 15, 39, 13, 61, 8, .0155], [6, 12, 27, 11, 54, 7, .0145], [16, 10, 32, 8, 53, 4, .0155], [29, 21, 46, 23, 63, 16, .0165], [20, 8, 36, 4, 53, 2, .0165], [8, 10, 20, 12, 46, 14, .017], [14, 16, 26, 10, 41, 6, .0155], [16, 18, 31, 24, 69, 8, .0155], [10, 22, 16, 28, 50, 19, .012]].map(([gx, gy, fx, fy, mx, my, s]) => ({ gx, gy, s, fore: new V(0, (gy - fy) * s, -(fx - gx) * s), muzzle: new V(0, (gy - my) * s, -(mx - gx) * s - .02) }));
+const SIDE = [SIDE2[1], SIDE3[0], S1[2], S1[3], S1[5], SIDE3[2]];        // one per gun, in gun.js order
+export const HOLD = [[20, 8, 36, 4, 53, 2, .0165], [16, 13, 44, 10, 79, 8, .0155], [26, 15, 39, 13, 61, 8, .0155], [6, 12, 27, 11, 54, 7, .0145], [29, 21, 46, 23, 63, 16, .0165], [10, 22, 16, 28, 50, 19, .012]].map(([gx, gy, fx, fy, mx, my, s]) => ({ gx, gy, s, fore: new V(0, (gy - fy) * s, -(fx - gx) * s), muzzle: new V(0, (gy - my) * s, -(mx - gx) * s - .02) }));
 // how the player moves when it goes off, in the same order: the names of his frames in Quake
-export const FIRE = ['shotatt', 'shotatt', 'rockatt', 'nailatt', 'nailatt', 'rockatt', 'shotatt', 'nailatt', 'light', 'light', 'nailatt'];
+export const FIRE = ['shotatt', 'shotatt', 'rockatt', 'nailatt', 'rockatt', 'nailatt'];
 export const MADE = SIDE.length;                           // a new gun needs a row in SIDE, HOLD and FIRE. test/look.test.mjs fails until it has all three
 let geos = null, mat = null; const lin = c => { c /= 255; return Math.max(.012, c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); };
 function build(i) {
