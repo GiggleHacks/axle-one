@@ -1,5 +1,5 @@
-// pilot.js v1.1 - loads the sculpted pilot, dresses him, and animates walking, swimming, sitting
-import * as THREE from 'three';
+// pilot.js v1.2 - loads the sculpted pilot, dresses him, and animates walking, swimming, sitting
+import * as THREE from 'three'; import { PILOTS, Ranger, ready } from './ranger.js';
 const V = THREE.Vector3, E = THREE.Euler, QU = THREE.Quaternion; let raw = null, buf = null;
 export async function loadPilot() { buf = await fetch('data/pilot.bin').then(r => r.arrayBuffer()); const n = new DataView(buf).getUint32(0, true); raw = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); raw.base = 4 + n; }
 const gc = new Map(); function geo(p, skin) { const k = p.o + p.n + skin; let g = gc.get(k); if (!g) gc.set(k, g = geo0(p, skin)); return g; }   // every pilot shares the same meshes
@@ -18,10 +18,13 @@ export class Pilot {
     raw.parents.forEach((p, i) => { const b = this.bones[i]; this.B[raw.bones[i]] = b; b.position.set(...J[i]); if (p >= 0) { b.position.sub(new V(...J[p])); this.bones[p].add(b); } else this.root.add(b); });
     this.root.updateMatrixWorld(true); this.skel = new THREE.Skeleton(this.bones); this.sets = { 0: [], 1: [], 2: [] };
     for (const p of raw.parts) if (p.o < 3) { const m = new THREE.SkinnedMesh(geo(p, true), p.n === 'tie' ? tieMat() : mat(p)); m.bind(this.skel, new THREE.Matrix4()); m.frustumCulled = false; this.root.add(m); this.sets[p.o].push(m); }
-    const glass = new THREE.Mesh(new THREE.SphereGeometry(.158, 40, 28), new THREE.MeshPhysicalMaterial({ color: 0xcfe6ff, roughness: .04, metalness: 0, transparent: true, opacity: .17, envMapIntensity: 1.6, depthWrite: false })); glass.scale.set(1, 1.12, 1.04); glass.position.set(0, .085, .0); this.B.head.add(glass); this.sets[2].push(glass); glass.renderOrder = 9;
+    const glass = new THREE.Mesh(new THREE.SphereGeometry(.158, 40, 28), new THREE.MeshPhysicalMaterial({ color: 0xcfe6ff, roughness: .04, metalness: 0, transparent: true, opacity: .17, envMapIntensity: 1.6, depthWrite: false })); glass.scale.set(1, 1.12, 1.04); glass.position.set(0, .085, .0); this.B.head.add(glass); this.sets[2].push(glass); glass.renderOrder = 9; this.glass = glass; this.body = 0; this.q = null;
     this.hipY = J[0][1]; this.t = 0; this.pose = {}; this.cur = {}; for (const n of raw.bones) { this.pose[n] = [0, 0, 0]; this.cur[n] = new QU(); } this.off = new V(); this.offT = new V(); this.wear('suit'); this.step = 0; this.onStep = null;
   }
-  wear(w) { this.outfit = w; for (const m of this.sets[1]) m.visible = w === 'suit'; for (const m of this.sets[2]) m.visible = w === 'space'; }
+  wear(w) { this.outfit = w; const j = !this.q; for (const m of this.sets[0]) m.visible = j; for (const m of this.sets[1]) m.visible = j && w === 'suit'; for (const m of this.sets[2]) m.visible = j && w === 'space'; if (this.q) this.q.glass.visible = w === 'space'; }
+  setBody(k) {                                               // 0 John, the others are Quake's Ranger, who brings his own gun
+    if (k && (!PILOTS[k] || !ready())) k = 0; if (k === this.body) return; this.body = k; if (k && !this.q) { this.q = new Ranger(this.glass); this.root.add(this.q.root); } else if (!k && this.q) { this.q.dispose(); this.q = null; } this.q?.skin(k); this.wear(this.outfit);
+  }
   // state: idle | walk | run | jump | swim | float | sit | grab. speed scales the cycle.
   update(dt, st, o = {}) {
     const P = this.pose, s = Math.sin, c = Math.cos; for (const n in P) P[n][0] = P[n][1] = P[n][2] = 0; this.offT.set(0, 0, 0); const sp = o.speed ?? 1; const both = (n, f) => { P[n + 'L'] = f(1); P[n + 'R'] = f(-1); }; let k = 10; const down = .52; // arms hang from the A-pose
@@ -44,7 +47,8 @@ export class Pilot {
     const f = 1 - Math.exp(-dt * k); for (const n in P) { this.cur[n].slerp(q1.setFromEuler(e1.set(P[n][0], P[n][1], P[n][2], 'YXZ')), f); this.B[n].quaternion.copy(this.cur[n]); } this.off.lerp(this.offT, f); this.B.hips.position.set(this.off.x, this.hipY + this.off.y, this.off.z);
     this.ik = (this.ik || 0) + ((aim || st === 'sit' ? 1 : 0) - (this.ik || 0)) * (1 - Math.exp(-dt * 12)); if (st === 'sit') { const y = (o.yaw || 0) * .8, z = .345; for (const q of [1, -1]) this.reach(q, a6.set(q * .135 * c(y), 1.262 - q * .135 * s(y), z), a5.set(q * .9, -1, -.1)); }
     else if (aim) { const h = this.gunAt(o.aim, o.kick || 0); const f = this.gun?.userData.hold?.fore, k = f ? -f.z : 0; this.reach(-1, a6.copy(h).add(a4.set(.0, -.035, -.055)), a5.set(-.8, -1, 0)); this.reach(1, a6.copy(h).add(a4.set(.035, (f ? f.y : 0) - .045 + Math.sin(o.aim) * k, Math.cos(o.aim) * k - .03)), a5.set(.9, -1, 0)); }
-    if (this.gun) { this.gun.visible = aim; if (aim) { this.gun.position.copy(this.gunAt(o.aim, o.kick || 0)); this.gun.rotation.set(o.aim + (o.kick || 0) * .07, Math.PI, 0, 'YXZ'); } }
+    if (this.q) this.q.update(dt, st, o, this.t / (Math.PI * 2), this.hipY);
+    if (this.gun) { const l = this.q ? 31 : 0; if (this.gunL !== l) { this.gunL = l; this.gun.traverse(m => m.layers.set(l)); }          /* still there, so shots leave from the right place, but no camera sees it */ this.gun.visible = aim; if (aim) { this.gun.position.copy(this.gunAt(o.aim, o.kick || 0)); this.gun.rotation.set(o.aim + (o.kick || 0) * .07, Math.PI, 0, 'YXZ'); } }
   }
   gunAt(p, kick) { const l = GRIP.z - kick * .05; return a1.set(GRIP.x, GRIP.y + Math.sin(p) * l + this.off.y, Math.cos(p) * l + .02); }
   // bend one arm so the wrist lands on a point (root space). side: 1 left, -1 right. pole: which way the elbow points
