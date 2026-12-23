@@ -45,6 +45,7 @@ export class City {
   town(p) { if (!this.count) return 0; const U = uOf(lonOf(p)), W = vOf(latOf(p)), t = this.t.get(Math.floor(U) + '/' + Math.floor(W)); if (!t?.cs) return 0; const i = (U - t.x) * G | 0, j = (W - t.y) * G | 0; let n = 0; for (let y = Math.max(0, j - 3); y <= Math.min(G - 1, j + 3); y++) n += t.cs[y * G + Math.min(G - 1, i + 3) + 1] - t.cs[y * G + Math.max(0, i - 3)]; return n; }
   // the highest roof under a point (km from the centre), 0 if none. from: how high the mover was a moment ago
   roof(p, len, from = len, min = 0) { const m = Math.max(len, from) + .001; let r = C.ru?.floor(p, m, min) || 0; this.each(p, 0, (t, i) => { if (t.ru?.has(i)) return; const h = t.top[i]; if (h <= m && h > r) r = h; }); return r; }
+  by(p, r) { let y = false; if (this.count) this.each(p, r, () => { y = true; }); return y; }
   inside(p) { const l = p.length(); let r = !!C.ru?.solid(p); if (!r) this.each(p, 0, (t, i) => { if (!t.ru?.has(i) && l < t.top[i] && l > t.bot[i]) r = true; }); return r; }
   // pushes a point out of walls. pad: radius in metres, lo/hi: body extent below/above in km. Returns the outward direction or null
   wall(p, pad, lo, hi) {

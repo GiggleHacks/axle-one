@@ -2,7 +2,7 @@
 // No graphics and no page needed, so it can be tested. Metres: x east, y north, z up from the ground at the middle of the building.
 import earcut from 'earcut'; import { Carve, cut, fine } from './carve.js'; import { sn } from './noise.js';
 const S5 = 5, WT = .32, FT = .28, REACH = 4, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), sm = (v, a, b) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }, h1 = (a, b = 0) => { const x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return x - Math.floor(x); };       // S5: numbers per corner: x y z and two for the pattern. WT, FT: thickness of walls and floors. REACH: how many parts something can stick out sideways
-const areaOf = V => { let s = 0; for (let t = 0; t < V.length; t += 15) { const ux = V[t + 5] - V[t], uy = V[t + 6] - V[t + 1], uz = V[t + 7] - V[t + 2], vx = V[t + 10] - V[t], vy = V[t + 11] - V[t + 1], vz = V[t + 12] - V[t + 2]; s += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2; } return s; };
+const areaOf = (V, lo = -1e9) => { let s = 0; for (let t = 0; t < V.length; t += 15) { if (V[t + 2] + V[t + 7] + V[t + 12] < 3 * lo) continue; const ux = V[t + 5] - V[t], uy = V[t + 6] - V[t + 1], uz = V[t + 7] - V[t + 2], vx = V[t + 10] - V[t], vy = V[t + 11] - V[t + 1], vz = V[t + 12] - V[t + 2]; s += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2; } return s; };
 export class Building {
   // rings: outline first, then courtyards, each a flat list x, y. H: height, z0: where the walls start (below zero: foundations), seed 0 to 1
   constructor({ rings, H, z0, seed }) {
@@ -18,8 +18,14 @@ export class Building {
     this.C = L.map((z, k) => { const m = new Map(); if (k === 0 && z0 > 0) { /* a part of a building that starts in the air still has a floor */ } for (const [key, a] of plan) { const V = []; for (const p of a) V.push(p[0], p[1], k ? z : z + .03, p[0], p[1]); const gx = key % this.nx, gy = key / this.nx | 0; m.set(key, this.part({ t: 'floor', k, key, V, n: [0, 0, 1], th: FT, box: [x0 + (gx + .5) * cs, y0 + (gy + .5) * cs, z, cs * .72 + FT] })); } return m; });
     // columns inside, where the building is big enough to need them
     this.K = Array.from({ length: nS }, () => []); if (nS > 1 && area > 110) { const st = Math.max(7, Math.sqrt(area / 70)), pts = []; for (let y = y0 + st / 2; y < y1; y += st) for (let x = x0 + st / 2; x < x1; x += st) if (this.edge(x, y) > 1.6) pts.push([x, y]); this.nc = pts.length; for (let k = 0; k < nS; k++) pts.forEach(([x, y], c) => this.K[k].push(this.part({ t: 'column', k, c, x, y, z: L[k], h: L[k + 1] - L[k] - FT, box: [x, y, (L[k] + L[k + 1]) / 2, (L[k + 1] - L[k]) / 2 + .4] }))); } else this.nc = 0;
-    for (const p of this.parts) if (p.V) p.full = p.area = areaOf(p.V);
+    // the street floor holds with what is above the ground, however deep the foundations go
+    for (const p of this.parts) if (p.V) { p.lo = p.t === 'wall' && !p.k ? -.15 : -1e9; if (p.lo > -1e9 && z0 < -.15) p.V = this.at0(p); p.full = p.area = areaOf(p.V, p.lo); }
+    // what is drawn in one go: blocks of 4 storeys by about 20 metres, so a hit only redraws what is around it
+    this.bx = Math.max(1, Math.round((x1 - x0) / 20)); this.by = Math.max(1, Math.round((y1 - y0) / 20)); this.blocks = Array.from({ length: this.bx * this.by * Math.ceil(nS / 4) }, () => []); for (const p of this.parts) this.blocks[p.bl = this.block(p.box[0], p.box[1], p.k)].push(p);
   }
+  block(x, y, k) { const [x0, y0, x1, y1] = this.box, i = clamp(Math.floor((x - x0) / (x1 - x0) * this.bx), 0, this.bx - 1), j = clamp(Math.floor((y - y0) / (y1 - y0) * this.by), 0, this.by - 1); return ((clamp(k, 0, this.nS - 1) >> 2) * this.by + j) * this.bx + i; }
+  around(p, set) { const [x, y] = p.box, c = this.cs * .7; for (const k of [p.k - 1, p.k, p.k + 1]) for (const [a, b] of [[0, 0], [c, 0], [-c, 0], [0, c], [0, -c]]) set.add(this.block(x + a, y + b, k)); }          // the blocks to draw again when a part changes: its own, and those that now show a bare edge
+  at0({ s, V }) { const a = V[2], b = V[V.length - 3 + 0], c = (u, z) => [s.x + s.ex * u, s.y + s.ey * u, z, s.w + u, z], q = (l, h) => [...c(0, l), ...c(s.l, l), ...c(s.l, h), ...c(0, l), ...c(s.l, h), ...c(0, h)]; return [...q(a, -.15), ...q(-.15, b)]; }          // a street wall in two: below ground and above
   part(p) { p.on = true; p.cut = false; this.parts.push(p); return p; }
   inset(r, d) { const n = r.length / 2, o = []; for (let i = 0; i < n; i++) { const a = (i + n - 1) % n, b = (i + 1) % n, e = (p, q) => { const x = r[q * 2] - r[p * 2], y = r[q * 2 + 1] - r[p * 2 + 1], l = Math.hypot(x, y) || 1; return [y / l, -x / l]; }, [ax, ay] = e(a, i), [bx, by] = e(i, b), k = d / Math.max(.4, 1 + ax * bx + ay * by); o.push(r[i * 2] + (ax + bx) * k, r[i * 2 + 1] + (ay + by) * k); } return o; }
   // metres to the nearest outer wall, above zero inside the plan
@@ -28,10 +34,10 @@ export class Building {
   open(x, y, z) { for (let i = this.cuts.length - 1; i >= 0; i--) { const c = this.cuts[i], X = x - c.x, Y = y - c.y, Z = z - c.z; if (X * X + Y * Y + Z * Z < c.R * c.R && c.c.sd(X / 1000, Y / 1000, Z / 1000) > 0) return true; } return false; }       // blown away here?
   // ---------------------------------------------------------------- a blast. Returns { fell: parts that came loose, down: storey it gives way at, or -1 }
   hit(x, y, z, r, seed) {
-    const out = { fell: [], broke: 0, down: -1 }; if (r > 60) r = 60; const c = new Carve(0, 0, 0, r / 1000, seed), q = { x, y, z, R: c.R * 1000, c }; this.cuts.push(q); if (this.down) return out; const f = (a, b, d) => c.sd((a - x) / 1000, (b - y) / 1000, (d - z) / 1000) * 1000;
-    for (const p of this.parts) { if (!p.on) continue; const b = p.box, d = Math.hypot(b[0] - x, b[1] - y, b[2] - z); if (d > b[3] + q.R) continue; if (p.t === 'column') { let on = true; for (let i = 0; i <= 4 && on; i++) if (f(p.x, p.y, p.z + p.h * i / 4) > -.15) on = false; if (!on) { p.on = false; out.broke++; out.fell.push(p); } continue; }
-      const V = cut(fine(p.V, S5, x, y, z, q.R, Math.max(.45, r * .16)), S5, f); if (V === p.V) continue; p.V = V; p.cut = true; p.area = areaOf(V); out.broke++; if (p.area < p.full * .22) { p.on = false; if (p.area > .2) out.fell.push(p); } }
-    if (!out.broke) return out; for (const p of this.hang()) { p.on = false; out.fell.push(p); } const k = this.weak(); if (k >= 0) { out.down = k; this.down = true; } return out;
+    const out = { fell: [], hit: [], broke: 0, down: -1 }; if (r > 60) r = 60; const c = new Carve(0, 0, 0, r / 1000, seed), q = { x, y, z, R: c.R * 1000, c }; this.cuts.push(q); if (this.down) return out; const f = (a, b, d) => c.sd((a - x) / 1000, (b - y) / 1000, (d - z) / 1000) * 1000;
+    for (const p of this.parts) { if (!p.on) continue; const b = p.box, d = Math.hypot(b[0] - x, b[1] - y, b[2] - z); if (d > b[3] + q.R) continue; if (p.t === 'column') { let on = true; for (let i = 0; i <= 4 && on; i++) if (f(p.x, p.y, p.z + p.h * i / 4) > -.15) on = false; if (!on) { p.on = false; out.broke++; out.fell.push(p); out.hit.push(p); } continue; }
+      const V = cut(fine(p.V, S5, x, y, z, q.R, Math.max(.6, r * .22)), S5, f); if (V === p.V) continue; p.V = V; p.cut = true; p.area = areaOf(V, p.lo); out.broke++; out.hit.push(p); if (p.area < p.full * .22) { p.on = false; if (p.area > .2) out.fell.push(p); } }
+    if (!out.broke) return out; for (const p of this.hang()) { p.on = false; out.fell.push(p); out.hit.push(p); } const k = this.weak(); if (k >= 0) { out.down = k; this.down = true; } return out;
   }
   // everything that no longer leads to the ground
   hang() {
@@ -59,10 +65,9 @@ export class Building {
   get pile() { return clamp(.6 + this.H * .1 * Math.min(1, Math.sqrt(this.area) / 14), .7, 11); }
   heap(x, y) { const d = this.edge(x, y), h = this.pile, w = Math.min(7, h * 1.7 + 1), s = this.seed * 97; if (d < -h * .9 - 1) return -1; const z = h * sm(d, -h * .9 - .6, w) * (.72 + .38 * sn(x * .19 + s, y * .19, s) + .2 * sn(x * .55, y * .55 + s, 3)) - .12; return z > 0 && this.cuts.length && this.open(x, y, z - .05) ? -1 : z; }
   // ---------------------------------------------------------------- what you see. Loose triangles, 11 numbers a corner: x y z, normal, pattern u v, shade, kind (0 roof, 1 facade, 2 plaster, 3 broken concrete, 4 floor, 5 ceiling)
-  bands() { return Math.ceil(this.nS / 4); }
-  soup(band) {
+  soup(bl) {
     const out = [], tri = (a, b, c, nx, ny, nz, sh, ty) => { const X = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), Y = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), Z = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (X * nx + Y * ny + Z * nz < 0) { const t = b; b = c; c = t; } for (const p of [a, b, c]) out.push(p[0], p[1], p[2], nx, ny, nz, p[3], p[4], sh, ty); };
-    for (const p of this.parts) { if (!p.on || Math.min(this.nS - 1, p.k) >> 2 !== band) continue; const sd = this.seed;
+    for (const p of this.blocks[bl]) { if (!p.on) continue; const sd = this.seed;
       if (p.t === 'column') { const a = .25, [x, y, z] = [p.x, p.y, p.z], h = p.h; for (const [nx, ny] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = (s, t) => [x + nx * a - ny * a * s, y + ny * a + nx * a * s, z + h * t, s * a + p.c, z + h * t]; tri(q(-1, 0), q(1, 0), q(1, 1), nx, ny, 0, .8, 3); tri(q(-1, 0), q(1, 1), q(-1, 1), nx, ny, 0, .8, 3); } continue; }
       const V = p.V, [nx, ny, nz] = p.n, th = p.th, at = i => [V[i], V[i + 1], V[i + 2], V[i + 3], V[i + 4]], bk = q => [q[0] - nx * th, q[1] - ny * th, q[2] - nz * th, q[3], q[4]], wall = p.t === 'wall', front = wall ? 1 : p.k === this.nS ? 0 : 4, back = wall ? 2 : 5; const rim = p.cut || this.bare(p), E = rim ? new Map() : null;
       for (let t = 0; t < V.length; t += 15) { const a = at(t), b = at(t + 5), c = at(t + 10); tri(a, b, c, nx, ny, nz, sd, front); if (!(p.k === 0 && !wall)) tri(bk(a), bk(b), bk(c), -nx, -ny, -nz, sd, back); if (rim) for (const [q, r] of [[a, b], [b, c], [c, a]]) { const ka = id(q), kb = id(r), k = ka < kb ? ka + kb : kb + ka; if (E.has(k)) E.set(k, null); else E.set(k, [q, r, ka === id(a) && kb === id(b) ? c : ka === id(b) ? a : b]); } }
