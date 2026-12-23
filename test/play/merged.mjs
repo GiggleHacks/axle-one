@@ -5,7 +5,7 @@ ok('on the Moon', await land(p) === 'WALK'); await E(() => AX.SG.build()); await
 await p.keyboard.press('b'); await W(500); ok('B is build mode now', await E(() => AX.BD.B.on)); await p.keyboard.press('b'); await W(300);
 const b0 = await E(() => AX.S.borders); await p.keyboard.press('i'); await W(200); ok('I is borders now', await E(() => AX.S.borders) !== b0, b0);
 const moon = await jetRise(['moon', 20, 30]); ok('jetpack flies on the Moon', moon > 8, moon);
-await E(() => { AX.S.mode = 'FLY'; }); const jup = await jetRise(['jupiter', 5, 10]); ok('but cannot lift you on Jupiter', jup !== null && jup < 5, jup); await p.snap('jupiter');
+await E(() => { AX.S.mode = 'FLY'; }); const jup = await jetRise(['jupiter', 5, 10]); ok('and lifts you on Jupiter too, or a hole there would be a grave', jup > 8, jup); await p.snap('jupiter');
 await p.goto(p.url() + '&uranus'); await p.waitForFunction(() => window.AX && AX.S.mode === 'WALK' && AX.S.F.b.key === 'uranus', null, { timeout: 30000 }).catch(() => { }); await W(3000); ok('?uranus lands on Uranus', await E(() => AX.S.mode === 'WALK' && AX.S.F.b.key === 'uranus'), await E(() => [AX.S.mode, AX.S.F.b.key])); await p.snap('uranus');
 const heads = () => E(() => AX.M.mpx.drones().filter(o => o.head).length), popped = () => E(() => AX.HO.H.kills);
 await E(() => { AX.S.god = 1; }); await p.waitForFunction(() => AX.HO.H.heads.length > 0, null, { timeout: 40000 }).catch(() => { }); await W(3000); ok('one head comes to visit, not a crowd', await heads() === 1 && seen.some(u => /head\.bin/.test(u)), await heads());
