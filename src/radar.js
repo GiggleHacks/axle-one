@@ -14,7 +14,7 @@ body.touch #radar{right:auto;left:50%;transform:translateX(-50%);bottom:auto;top
 }
 // everything that could be out there: [key, position km, kind]. kind 0 harmless, 1 something, 2 a person
 function contacts() {
-  const L = []; for (const o of mpx.drones()) if (!o.dead && !o.fish && !o.jel) L.push([o, o.foot || o.p, o.tame ? 0 : 1]);
+  const L = []; for (const o of mpx.drones()) if (!o.dead && !o.fish && !o.jel && !(o.person && !o.person.cop) && !o.dog && !o.skull) L.push([o, o.foot || o.p, o.tame ? 0 : 1]);
   for (const o of mpx.foot(null)) L.push(['p' + o.id, o.p, 2]); for (const h of mpx.hulls()) if (h.id && !h.me) L.push(['s' + h.id, h.p, 2]); return L;
 }
 const where = (x, y) => { const a = Math.atan2(x, y), k = Math.abs(a); return k < .8 ? 'AHEAD' : k > 2.35 ? 'BEHIND YOU' : a > 0 ? 'TO YOUR RIGHT' : 'TO YOUR LEFT'; };
