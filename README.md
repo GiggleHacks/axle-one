@@ -72,7 +72,8 @@ What you build can be shot to pieces. Set the ship down on open sea on Earth, or
 
 ```
 npm test                                  # movement rules and command line
-sh test/play/server.sh                    # multiplayer server
+sh test/play/server.sh                    # multiplayer server, and how smoothly others move
+node test/play/bench.mjs street,fight     # frames a second, scene by scene, needs: node tools/build.mjs --dev
 node test/play/move.mjs                   # also guns, console, touch: the real game in hidden Chrome, run node tools/build.mjs first
 node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 ORIGINS=* FAST=1 node server/mp.mjs
 ```
@@ -100,6 +101,8 @@ node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 OR
 | `src/sentry.js`, `horde.js` | the sentry gun (any world), and the head aliens (one at a time, rarely; more often on Uranus). The head is a real person's face: the user confirmed they agreed to it being public (2026-12-22). Set `ALIENS = false` in horde.js to take it out of the build. `public/horde/head.*` is not in git |
 | `src/torch.js`, `torchu.js` | John's flashlight |
 | `src/wheels.js`, `map3d.js` | tyres, skids and burnouts, the 3D map |
+| `src/net.js` | plays other people back from a short buffer, so a late or lost report does not show |
+| `src/frame.js`, `warm.js` | what keeps the frame rate up: depth, drawing order, a fixed number of lights, sharpness that follows the graphics card; shaders learned on the title screen |
 | `src/mp.js`, `server/mp.mjs` | multiplayer: browser side and server (server decides hits and damage) |
 | `src/quake.js` | Quake 1 movement and blast rules |
 | `src/cmd.js`, `cvar.js`, `console.js` | commands and binds, settings, the console window |
@@ -109,7 +112,7 @@ node test/play/duel.mjs ws://127.0.0.1:8971   # two players, needs: PORT=8971 OR
 | `tools/build_guns.py` | `python -I tools/build_guns.py raw/brutal/pk3 <duke folder>` rebuilds gun pictures and sounds from an unpacked Brutal Doom v21 and Brutal Duke Nukem 3D |
 | `tools/make_sounds.mjs` | regenerates sounds, needs `ELEVENLABS_API_KEY` in the environment |
 
-Web address options for testing: `?at=lat,lon`, `alt=km`, `t=2026-12-22T05:00:00Z`, `low`, `high`, `touch`, `scale=0.7`.
+Web address options for testing: `?at=lat,lon`, `alt=km`, `t=2026-12-22T05:00:00Z`, `low`, `high`, `touch`, `scale=0.7`, `logz` (the old depth buffer), `cold` (no shader warm-up).
 
 ## Refreshing the live data
 

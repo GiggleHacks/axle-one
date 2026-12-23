@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 export const FAR = '\n#ifdef USE_REVERSED_DEPTH_BUFFER\ngl_Position.z = 0.;\n#else\ngl_Position.z = gl_Position.w*.9999998;\n#endif\n';          // for the sky: behind everything, on either kind of depth buffer
 // Depth. From 5 cm to a galaxy needs either a logarithm in every pixel, which stops the graphics card from skipping what is hidden, or a reversed float depth buffer, which does not. The second where there is one
-export function renderer(canvas, old) {
+export const GPU = { R: null }; export function renderer(canvas, old) {
   const a = { alpha: true, depth: false, stencil: false, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false }, context = canvas.getContext('webgl2', a) || undefined, rev = !old && !!context?.getExtension('EXT_clip_control');
-  const R = new THREE.WebGLRenderer({ canvas, context, antialias: false, depth: false, reversedDepthBuffer: rev, logarithmicDepthBuffer: !rev, powerPreference: 'high-performance' }); R.setOpaqueSort(order); return R;
+  const R = new THREE.WebGLRenderer({ canvas, context, antialias: false, depth: false, reversedDepthBuffer: rev, logarithmicDepthBuffer: !rev, powerPreference: 'high-performance' }); R.setOpaqueSort(order); return GPU.R = R;
 }
 export const deep = (R, rt, cube) => { if (R.capabilities.reversedDepthBuffer) rt.depthTexture = cube ? new THREE.CubeDepthTexture(rt.width, THREE.FloatType) : new THREE.DepthTexture(rt.width, rt.height, THREE.FloatType); rt.resolveDepthBuffer = false; return rt; };
 // near things first, so that the expensive ground is only worked out where it shows. Small ready-made materials stay sorted by kind
@@ -34,4 +34,10 @@ const MOST = 13, LEAST = 8.5, AIM = 10.5; export class Pace {
     if (this.bad > .7 && env.pr > .56) { if (this.since < 8) this.wait = Math.min(60, this.wait * 2); this.since = 99; set(env.pr * (t ? Math.min(.92, Math.max(.7, Math.sqrt(AIM / g))) : .85)); if (low && env.pr < .8) env.bloom.enabled = false; }          // sharper did not work out: try again much later
     else if (this.good > this.wait && env.pr < env.prMax - .01) { this.since = 0; set(env.pr * (t ? Math.min(1.15, Math.sqrt(AIM / g)) : 1.1)); }
   }
+}
+// One big picture made of n x n small ones, each put on the graphics card by itself as it arrives. Sending it all at once held the game up
+let one = null; const at = new THREE.Vector2(); export class Mosaic extends THREE.DataTexture {
+  constructor(n) { super(null, n * 256, n * 256); this.source.dataReady = false; this.generateMipmaps = true; this.minFilter = THREE.LinearMipmapLinearFilter; this.magFilter = THREE.LinearFilter; this.unpackAlignment = 4; this.mipmapsAutoUpdate = false; }
+  put(b, i, j) { let im = b; if (b.width !== 256 || b.height !== 256) { one ||= Object.assign(document.createElement('canvas'), { width: 256, height: 256 }); one.getContext('2d').drawImage(b, 0, 0, 256, 256); im = one; } const s = new THREE.Texture(im); GPU.R.copyTextureToTexture(s, this, null, at.set(i * 256, j * 256)); }
+  finish() { const R = GPU.R, gl = R.getContext(); R.initTexture(this); R.state.activeTexture(gl.TEXTURE0); R.state.bindTexture(gl.TEXTURE_2D, R.properties.get(this).__webglTexture); gl.generateMipmap(gl.TEXTURE_2D); R.state.unbindTexture(); }
 }

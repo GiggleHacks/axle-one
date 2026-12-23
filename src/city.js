@@ -1,7 +1,7 @@
 // city.js v1.1 - the real buildings of the world (OpenStreetMap), around the player only: drawing, roofs and walls
 import * as THREE from 'three';
 import { latOf, lonOf } from './ephem.js';
-import { aerial, empty } from './aerial.js'; import { country } from './geo.js';
+import { aerial, empty } from './aerial.js'; import { country } from './geo.js'; import { still, Mosaic } from './frame.js';
 const BRICK = { US: .3, CA: .3, GB: .55, IE: .5, NL: .6, BE: .45, DK: .5, DE: .22, CO: .4, FR: .04, ES: .1, IT: .06, JP: .05, TW: .06, TH: .04, GR: 0, AE: 0, EG: .1 };
 const now = () => performance.now(), V = THREE.Vector3, D = Math.PI / 180, E = 4096, N = 16384, G = 32, SRC = 'https://tiles.openfreemap.org/planet';
 const uOf = lon => (lon + 180) / 360 * N, vOf = lat => (1 - Math.asinh(Math.tan(lat * D)) / Math.PI) / 2 * N, opt = { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
@@ -20,15 +20,15 @@ export class City {
     t.st = 2; if (!d.n) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2)); g.setAttribute('aW', new THREE.BufferAttribute(d.aW, 4)); g.setAttribute('aC', new THREE.BufferAttribute(d.aC, 3)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere();
     for (const a of [...Object.values(g.attributes), g.index]) a.onUpload(function () { this.array = null; });                 // the graphics card has it now
     const P = this.P, m = P.cityMat(), u = m.uniforms, la = i => 90 - Math.atan(Math.sinh(Math.PI * (1 - 2 * i / N))) / D; u.uCG.value.set(t.x / N, la(t.y) / 180, 1 / N, (la(t.y + 1) - la(t.y)) / 180); u.uCD.value.set((t.x % 64) * E * d.mu, -(t.y % 64) * E * d.mu, E * d.mu, -E * d.mu);
-    t.mesh = new THREE.Mesh(g, m); t.mesh.position.set(...d.c); t.mesh.renderOrder = 1; P.group.add(t.mesh); t.ring = d.ring; t.start = d.start; t.top = d.top; t.bot = d.bot; t.cs = d.cs; t.ci = d.ci; t.mu = d.mu; t.n = d.n; t.lat = 90 - la(t.y + .5); t.lon = (t.x + .5) / N * 360 - 180; this.count += d.n; u.uBrick.value = BRICK[country(t.lat, t.lon)?.i] ?? .12; this.roofs(t);
+    t.mesh = new THREE.Mesh(g, m); t.mesh.position.set(...d.c); still(t.mesh); t.mesh.renderOrder = 1; P.group.add(t.mesh); t.ring = d.ring; t.start = d.start; t.top = d.top; t.bot = d.bot; t.cs = d.cs; t.ci = d.ci; t.mu = d.mu; t.n = d.n; t.lat = 90 - la(t.y + .5); t.lon = (t.x + .5) / N * 360 - 180; this.count += d.n; u.uBrick.value = BRICK[country(t.lat, t.lon)?.i] ?? .12; this.roofs(t);
   }
   // roof colours: first the satellite map, then a mosaic of aerial photos, finer for the tiles close by
   roofs(t) {
     if (!t.sat) { t.sat = 1; this.pic(this.P.img.url(14, t.x, t.y)).then(b => { if (t.dead || !t.mesh) return b.close?.(); const x = new THREE.Texture(b); this.tune(x); t.satT = x; const u = t.mesh.material.uniforms; u.uTileB.value = x; if (!t.pz) { u.uTile.value = x; u.uTileOn.value = 1; } }).catch(() => { }); }
     if (this.imgs || now() < (t.pw || 0)) return; const s = t.src === undefined ? t.src = aerial(t.lat, t.lon) : t.src; if (!s) return; const z = Math.min(s.max, t.d < C.near && t.pz ? 17 : 16); if (z <= (t.pz || 0)) return; this.imgs = 1;
-    const n = 2 ** (z - 14), c = document.createElement('canvas'); c.width = c.height = n * 256; const x = c.getContext('2d'); let ok = 0, left = n * n; const q = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) q.push([i, j]);
-    const done = () => { this.imgs = 0; if (ok < n * n * .6 && !t.dead && (t.fail = (t.fail || 0) + 1) < 3) { t.pw = now() + 6000; return; } t.pz = z; if (t.dead || !t.mesh || ok < n * n * .6) return; const u = t.mesh.material.uniforms, T = new THREE.CanvasTexture(c); this.tune(T); t.big?.dispose(); t.big = T; u.uTile.value = T; u.uTileOn.value = 1; u.uMatch.value = t.satT ? 1 : 0; u.uMatchL.value = Math.log2(16384 / c.width); };
-    const next = () => { const a = q.pop(); if (!a) return; if (t.dead) { q.length = 0; this.imgs = 0; return; } this.pic(s.u(z, t.x * n + a[0], t.y * n + a[1])).then(b => { if (!empty(b)) { x.drawImage(b, a[0] * 256, a[1] * 256, 256, 256); ok++; } b.close?.(); }).catch(() => { }).finally(() => { if (--left === 0) done(); else next(); }); }; for (let i = 0; i < 5; i++) next();
+    const n = 2 ** (z - 14), T = new Mosaic(n); this.tune(T); let ok = 0, left = n * n; const q = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) q.push([i, j]);
+    const done = () => { this.imgs = 0; if (ok < n * n * .6 && !t.dead && (t.fail = (t.fail || 0) + 1) < 3) { t.pw = now() + 6000; T.dispose(); return; } t.pz = z; if (t.dead || !t.mesh || ok < n * n * .6) return T.dispose(); const u = t.mesh.material.uniforms; T.finish(); t.big?.dispose(); t.big = T; u.uTile.value = T; u.uTileOn.value = 1; u.uMatch.value = t.satT ? 1 : 0; u.uMatchL.value = Math.log2(16384 / T.image.width); };
+    const next = () => { const a = q.pop(); if (!a) return; if (t.dead) { q.length = 0; this.imgs = 0; T.dispose(); return; } this.pic(s.u(z, t.x * n + a[0], t.y * n + a[1])).then(b => { if (!empty(b)) { if (!t.dead) T.put(b, a[0], a[1]); ok++; } b.close?.(); }).catch(() => { }).finally(() => { if (--left === 0) done(); else next(); }); }; for (let i = 0; i < 5; i++) next();
   }
   tune(x) { x.flipY = false; x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 4; x.needsUpdate = true; }
   pic(u) { return fetch(u).then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(b => createImageBitmap(b, opt)); }
