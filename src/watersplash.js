@@ -1,4 +1,4 @@
-// watersplash.js - massive nuclear-like ocean impact wave explosion: blinding flash, towering geyser column, mushroom spray crown, concentric wave rings, ballistic water droplets
+// watersplash.js - massive nuclear-like ocean impact wave explosion with procedural GLSL turbulent foam/steam shaders
 import * as THREE from 'three';
 import { S, low, toW, camF } from './main.js';
 import * as snd from './audio.js';
@@ -10,23 +10,122 @@ const t1 = new V(), t2 = new V();
 let world = null, grp = null;
 const blasts = [];
 const MAX_BLASTS = 3;
-const MAX_DROPS = low ? 260 : 620;
+const MAX_DROPS = low ? 340 : 780;
+
+const NOISE = `
+float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x), mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x), f.y); }
+float fbm(vec2 p){ float v = 0., a = .5; for(int i=0;i<4;i++){ v += a*vn(p); p *= 2.07; a *= .5; } return v; }
+`;
 
 const sprayTex = (() => {
   const c = document.createElement('canvas');
-  c.width = c.height = 128;
+  c.width = c.height = 64;
   const x = c.getContext('2d');
-  const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.32, 'rgba(218,246,255,0.88)');
-  g.addColorStop(0.68, 'rgba(130,210,240,0.34)');
+  g.addColorStop(0.28, 'rgba(220,245,255,0.82)');
+  g.addColorStop(0.65, 'rgba(135,205,235,0.22)');
   g.addColorStop(1, 'rgba(80,175,215,0)');
   x.fillStyle = g;
-  x.fillRect(0, 0, 128, 128);
+  x.fillRect(0, 0, 64, 64);
   const t = new THREE.CanvasTexture(c);
   t.needsUpdate = true;
   return t;
 })();
+
+function makeColumnMat(u) {
+  return new THREE.ShaderMaterial({
+    uniforms: u,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: `${NOISE}
+      uniform float uTime;
+      varying vec2 vUv; varying vec3 vN; varying float vDisp;
+      void main(){
+        vUv = uv;
+        float flare = 1. + pow(uv.y, 2.2) * .72 + pow(max(0., .35 - uv.y), 2.) * 2.8;
+        float n = fbm(vec2(uv.x * 7., uv.y * 5. - uTime * 1.45));
+        float billow = (n - .35) * (.28 + .42 * sin(uv.y * 3.14159));
+        vec3 p = position;
+        p.xz *= max(.15, flare + billow);
+        vDisp = n;
+        vN = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+      }`,
+    fragmentShader: `${NOISE}
+      uniform float uTime, uFade;
+      varying vec2 vUv; varying vec3 vN; varying float vDisp;
+      void main(){
+        float n1 = fbm(vec2(vUv.x * 9., vUv.y * 7. - uTime * 2.2));
+        float n2 = fbm(vec2(vUv.x * 16. + 3.1, vUv.y * 12. - uTime * 3.1));
+        float streak = smoothstep(.18, .85, n1 * .65 + n2 * .55);
+        float topFade = smoothstep(1.0, 0.72, vUv.y);
+        float botFade = smoothstep(0.0, 0.08, vUv.y);
+        vec3 deep = vec3(.22, .52, .72);
+        vec3 foam = vec3(.90, .97, 1.0);
+        vec3 col = mix(deep, foam, streak * (.55 + .45 * vUv.y) + .18 * vDisp);
+        float alpha = clamp((.38 + .72 * streak) * topFade * botFade * uFade, 0., .96);
+        gl_FragColor = vec4(col, alpha);
+      }`,
+  });
+}
+
+function makeCrownMat(u) {
+  return new THREE.ShaderMaterial({
+    uniforms: u,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: `${NOISE}
+      uniform float uTime;
+      varying vec2 vUv; varying float vN;
+      void main(){
+        vUv = uv;
+        float n = fbm(vec2(uv.x * 6. + uTime * .25, uv.y * 5. - uTime * .4));
+        vec3 p = position + normal * (n - .4) * .48;
+        vN = n;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+      }`,
+    fragmentShader: `${NOISE}
+      uniform float uTime, uFade, uShow;
+      varying vec2 vUv; varying float vN;
+      void main(){
+        float n = fbm(vec2(vUv.x * 10. - uTime * .35, vUv.y * 8. + uTime * .45));
+        float shade = smoothstep(.15, .88, n * .7 + vN * .45);
+        vec3 shadow = vec3(.42, .62, .76);
+        vec3 bright = vec3(.96, .99, 1.0);
+        vec3 col = mix(shadow, bright, shade);
+        float edge = smoothstep(0., .22, vUv.y) * smoothstep(1., .65, vUv.y);
+        gl_FragColor = vec4(col, clamp((.45 + .55 * shade) * edge * uFade * uShow, 0., .92));
+      }`,
+  });
+}
+
+function makeRingMat(u, delay, speed, maxR) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: u.uTime, uFade: u.uFade, uDelay: { value: delay }, uOp: { value: 1.0 } },
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: `varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `${NOISE}
+      uniform float uTime, uFade, uOp;
+      varying vec2 vP;
+      void main(){
+        float r = length(vP);
+        float a = atan(vP.y, vP.x);
+        float n = fbm(vec2(a * 8., r * 14. - uTime * 2.5));
+        float crest = smoothstep(.62, .92, r + (n - .5) * .16) * smoothstep(1.02, .82, r + (n - .5) * .14);
+        float wake = smoothstep(.35, .85, r) * (.32 + .68 * n) * (1. - smoothstep(.9, 1.05, r));
+        vec3 col = mix(vec3(.45, .78, .95), vec3(.96, .99, 1.0), crest);
+        float alpha = clamp((crest * .95 + wake * .55) * uOp * uFade, 0., .94);
+        if (alpha < .02) discard;
+        gl_FragColor = vec4(col, alpha);
+      }`,
+  });
+}
 
 export function init(w) {
   world = w;
@@ -36,149 +135,81 @@ export function init(w) {
   w.hide?.push(grp);
 }
 
-// power: impact speed m/s (e.g. 5 to 600+)
 export function trigger(posKm, upDir, power = 120) {
   if (!grp || !world) return null;
   const b = S.F.b;
   if (!b) return null;
 
-  // Dramatic nuclear-scale water explosion even for moderate ocean slams
-  const scale = clamp(0.65 + Math.sqrt(Math.max(4, power)) * 0.11, 0.75, 2.8);
+  const scale = clamp(0.68 + Math.sqrt(Math.max(4, power)) * 0.11, 0.78, 2.8);
   const root = new THREE.Group();
   const up = upDir.clone().normalize();
   const qLocal = new QU().setFromUnitVectors(Y, up);
+  const u = { uTime: { value: 0 }, uFade: { value: 1 }, uShow: { value: 0 } };
 
-  // 1. Blinding steam/flash dome
-  const flashMat = new THREE.MeshBasicMaterial({
-    color: 0xe8fbff,
-    transparent: true,
-    opacity: 0.95,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const flash = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), flashMat);
-  flash.scale.setScalar(18 * scale);
+  // 1. Blinding hydro-flash dome
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    new THREE.MeshBasicMaterial({ color: 0xeefcff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+  );
   root.add(flash);
 
-  // 2. Towering central vertical water column / geyser plume
-  const colGeo = new THREE.CylinderGeometry(0.45, 1.35, 1, 24, 10, true);
-  colGeo.translate(0, 0.5, 0);
-  const colMat = new THREE.MeshLambertMaterial({
-    color: 0xcbeeff,
-    emissive: 0x3b7fa0,
-    emissiveIntensity: 0.55,
-    transparent: true,
-    opacity: 0.92,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const column = new THREE.Mesh(colGeo, colMat);
+  // 2. Turbulent boiling central water column (segmented for vertex billowing!)
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.25, 1, 36, 20, true).translate(0, 0.5, 0), makeColumnMat(u));
   root.add(column);
 
-  // Inner bright core jet
-  const coreGeo = new THREE.CylinderGeometry(0.24, 0.72, 1, 18, 6, true);
-  coreGeo.translate(0, 0.5, 0);
-  const coreMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.82,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const core = new THREE.Mesh(coreGeo, coreMat);
+  // Inner bright pressurized water core
+  const core = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.58, 1, 20, 8, true).translate(0, 0.5, 0),
+    new THREE.MeshBasicMaterial({ color: 0xf4fcff, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
+  );
   root.add(core);
 
-  // 3. Flaring mushroom spray crown at top of column
-  const crownGeo = new THREE.TorusGeometry(1, 0.48, 16, 36);
-  crownGeo.rotateX(Math.PI / 2);
-  const crownMat = new THREE.MeshLambertMaterial({
-    color: 0xeaf8ff,
-    emissive: 0x5ca8cc,
-    emissiveIntensity: 0.5,
-    transparent: true,
-    opacity: 0.9,
-    depthWrite: false,
-  });
-  const crown = new THREE.Mesh(crownGeo, crownMat);
+  // 3. Billowing mushroom spray crown & vapor cap
+  const crown = new THREE.Mesh(new THREE.TorusGeometry(1, 0.52, 20, 44).rotateX(Math.PI / 2), makeCrownMat(u));
   root.add(crown);
 
-  // Wide billowing vapor cap dome
-  const capGeo = new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.55);
-  const capMat = new THREE.MeshLambertMaterial({
-    color: 0xf4fcff,
-    emissive: 0x70bce0,
-    emissiveIntensity: 0.42,
-    transparent: true,
-    opacity: 0.86,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const cap = new THREE.Mesh(capGeo, capMat);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 18, 0, Math.PI * 2, 0, Math.PI * 0.62), makeCrownMat(u));
   root.add(cap);
 
-  // 4. Multiple expanding concentric shock/wave foam rings racing outward
+  // 4. Multiple ragged foaming concentric tsunami shockwave rings
   const rings = [];
   for (let i = 0; i < 4; i++) {
-    const rGeo = new THREE.RingGeometry(0.76, 1.0, 48);
-    rGeo.rotateX(-Math.PI / 2);
-    const rMat = new THREE.MeshBasicMaterial({
-      color: i === 0 ? 0xffffff : 0xbceeff,
-      transparent: true,
-      opacity: 0.9,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      blending: i === 0 ? THREE.AdditiveBlending : THREE.NormalBlending,
-    });
-    const ring = new THREE.Mesh(rGeo, rMat);
-    ring.position.y = 1.2 + i * 0.4;
+    const rMat = makeRingMat(u, i * 0.35, (118 + i * 38) * scale, (440 + i * 210) * scale);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.32, 1.0, 64, 4).rotateX(-Math.PI / 2), rMat);
+    ring.position.y = 1.4 + i * 0.5;
     root.add(ring);
-    rings.push({ m: ring, delay: i * 0.36, speed: (120 + i * 40) * scale, maxR: (420 + i * 190) * scale });
+    rings.push({ m: ring, delay: i * 0.35, speed: (118 + i * 38) * scale, maxR: (440 + i * 210) * scale });
   }
 
-  // 5. Standing wave wall skirt rushing outward
-  const wallGeo = new THREE.CylinderGeometry(1.06, 0.94, 1, 44, 1, true);
-  wallGeo.translate(0, 0.5, 0);
-  const wallMat = new THREE.MeshLambertMaterial({
-    color: 0x86d6f5,
-    emissive: 0x2f7ea6,
-    emissiveIntensity: 0.45,
-    transparent: true,
-    opacity: 0.78,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const wall = new THREE.Mesh(wallGeo, wallMat);
+  // 5. Standing foaming tsunami wave wall
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 0.92, 1, 48, 8, true).translate(0, 0.5, 0), makeColumnMat(u));
   root.add(wall);
 
-  // 6. Ballistic water spray droplets & billowing mist puffs
+  // 6. Crisp high-velocity ballistic water spray droplets
   const n = MAX_DROPS;
   const dPos = new Float32Array(n * 3);
   const dVel = new Float32Array(n * 3);
   const dLife = new Float32Array(n);
-  const dMax = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const a = R() * Math.PI * 2;
-    const isPlume = i < n * 0.55;
-    const r0 = (isPlume ? R() * 20 : 12 + R() * 44) * scale;
+    const isPlume = i < n * 0.6;
+    const r0 = (isPlume ? R() * 18 : 16 + R() * 48) * scale;
     dPos[i * 3] = Math.cos(a) * r0;
-    dPos[i * 3 + 1] = 2 + R() * 14 * scale;
+    dPos[i * 3 + 1] = 2 + R() * 16 * scale;
     dPos[i * 3 + 2] = Math.sin(a) * r0;
-    const outSp = (isPlume ? 18 + R() * 68 : 48 + R() * 145) * scale;
-    const upSp = (isPlume ? 65 + R() * 135 : 22 + R() * 68) * scale;
+    const outSp = (isPlume ? 24 + R() * 78 : 58 + R() * 165) * scale;
+    const upSp = (isPlume ? 80 + R() * 155 : 28 + R() * 78) * scale;
     dVel[i * 3] = Math.cos(a) * outSp;
     dVel[i * 3 + 1] = upSp;
     dVel[i * 3 + 2] = Math.sin(a) * outSp;
-    dMax[i] = 3.2 + R() * 6.5;
-    dLife[i] = dMax[i];
+    dLife[i] = 2.8 + R() * 6.2;
   }
   const dropGeo = new THREE.BufferGeometry();
   dropGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
   const dropMat = new THREE.PointsMaterial({
     map: sprayTex,
-    color: 0xe6f8ff,
-    size: 26 * scale,
+    color: 0xeaf9ff,
+    size: 7.5 * scale,
     sizeAttenuation: true,
     transparent: true,
     opacity: 0.9,
@@ -188,44 +219,20 @@ export function trigger(posKm, upDir, power = 120) {
   drops.frustumCulled = false;
   root.add(drops);
 
-  // Local point light flash
-  const light = new THREE.PointLight(0xb8ecff, 220 * scale, 1200 * scale, 1.2);
+  const light = new THREE.PointLight(0xc2f0ff, 190 * scale, 1200 * scale, 1.2);
   light.position.set(0, 45 * scale, 0);
   root.add(light);
 
   grp.add(root);
-  const entry = {
-    b,
-    at: posKm.clone(),
-    qLocal,
-    root,
-    flash,
-    column,
-    core,
-    crown,
-    cap,
-    rings,
-    wall,
-    drops,
-    dPos,
-    dVel,
-    dLife,
-    dMax,
-    light,
-    scale,
-    age: 0,
-    dur: 12.5,
-  };
+  const entry = { b, at: posKm.clone(), qLocal, root, u, flash, column, core, crown, cap, rings, wall, drops, dPos, dVel, dLife, light, scale, age: 0, dur: 12.5 };
   blasts.push(entry);
   while (blasts.length > MAX_BLASTS) dispose(blasts.shift());
 
-  // Hydro-nuclear audio & screen shake
   S.shake = Math.max(S.shake, clamp(2.2 + scale * 1.1, 2.2, 4.5));
   snd.play('boom_deep1', 1.0, 0.42);
   snd.play('crash_boom', 0.95, 0.58);
   setTimeout(() => snd.play('boom_deep2', 0.9, 0.36), 140);
   setTimeout(() => snd.play('h_splat', 0.95, 0.28), 220);
-
   return entry;
 }
 
@@ -244,55 +251,44 @@ export function update(dt) {
   for (let i = blasts.length - 1; i >= 0; i--) {
     const e = blasts[i];
     e.age += dt;
-    if (e.age >= e.dur || e.b !== S.F.b) {
-      dispose(e);
-      blasts.splice(i, 1);
-      continue;
-    }
+    if (e.age >= e.dur || e.b !== S.F.b) { dispose(e); blasts.splice(i, 1); continue; }
 
-    const t = e.age;
-    const s = e.scale;
-    const fade = 1 - sm(t, e.dur * 0.55, e.dur);
+    const t = e.age, s = e.scale, fade = 1 - sm(t, e.dur * 0.55, e.dur);
+    e.u.uTime.value = t;
+    e.u.uFade.value = fade;
 
-    // Anchor relative to camera (metres)
     toW(t1.copy(e.at).sub(camF), t2).multiplyScalar(1000);
     e.root.position.copy(t2);
     if (fq) e.root.quaternion.copy(fq).multiply(e.qLocal);
     else e.root.quaternion.copy(e.qLocal);
 
-    // 1. Initial blinding flash
-    const fk = 1 - sm(t, 0, 1.1);
+    const fk = 1 - sm(t, 0, 0.95);
     e.flash.visible = fk > 0.01;
     if (e.flash.visible) {
-      e.flash.scale.setScalar((18 + t * 210) * s);
-      e.flash.material.opacity = fk * 0.92;
+      e.flash.scale.setScalar((18 + t * 220) * s);
+      e.flash.material.opacity = fk * 0.85;
     }
-    e.light.intensity = 240 * s * fk * fk;
+    e.light.intensity = 210 * s * fk * fk;
 
-    // 2. Towering central column rising fast and widening as it falls back
-    const colH = (22 + 250 * (1 - Math.exp(-t * 1.15)) - Math.max(0, t - 4.2) * 18) * s;
+    const colH = (24 + 260 * (1 - Math.exp(-t * 1.15)) - Math.max(0, t - 4.2) * 18) * s;
     const colW = (24 + t * 14) * s;
     e.column.scale.set(colW, Math.max(6, colH), colW);
-    e.column.material.opacity = 0.92 * fade;
 
-    e.core.scale.set(colW * 0.55, Math.max(6, colH * 1.06), colW * 0.55);
-    e.core.material.opacity = 0.8 * Math.max(0, 1 - sm(t, 0.5, 4.8));
+    e.core.scale.set(colW * 0.5, Math.max(6, colH * 1.04), colW * 0.5);
+    e.core.material.opacity = 0.65 * Math.max(0, 1 - sm(t, 0.4, 4.4));
 
-    // 3. Mushroom spray crown & vapor cap
-    const crownT = sm(t, 0.25, 1.4);
-    const crownR = (16 + Math.pow(t, 0.72) * 115) * s;
+    const crownT = sm(t, 0.22, 1.25);
+    e.u.uShow.value = crownT;
+    const crownR = (18 + Math.pow(t, 0.72) * 118) * s;
     const crownY = Math.max(12, colH * 0.9);
     e.crown.visible = crownT > 0.01;
     e.crown.position.y = crownY;
-    e.crown.scale.set(crownR, (18 + t * 12) * s, crownR);
-    e.crown.material.opacity = 0.88 * fade * crownT;
+    e.crown.scale.set(crownR, (20 + t * 14) * s, crownR);
 
     e.cap.visible = crownT > 0.01;
-    e.cap.position.y = crownY * 0.94;
-    e.cap.scale.set(crownR * 1.12, (28 + t * 24) * s, crownR * 1.12);
-    e.cap.material.opacity = 0.82 * fade * crownT;
+    e.cap.position.y = crownY * 0.92;
+    e.cap.scale.set(crownR * 1.15, (28 + t * 26) * s, crownR * 1.15);
 
-    // 4. Concentric expanding wave / shock rings
     for (const r of e.rings) {
       const rt = t - r.delay;
       if (rt <= 0) { r.m.visible = false; continue; }
@@ -300,33 +296,26 @@ export function update(dt) {
       const rad = (20 * s) + rt * r.speed;
       const k = 1 - sm(rad, r.maxR * 0.35, r.maxR);
       r.m.scale.setScalar(rad);
-      r.m.material.opacity = k * 0.9 * fade;
+      r.m.material.uniforms.uOp.value = k;
       if (k <= 0.01) r.m.visible = false;
     }
 
-    // 5. Standing tsunami wall skirt rushing outward
     const wRad = (24 + t * 105) * s;
-    const wH = Math.max(1, (38 + 42 * Math.exp(-t * 0.45)) * s * (1 - sm(t, 3.5, 10.5)));
+    const wH = Math.max(1, (36 + 44 * Math.exp(-t * 0.45)) * s * (1 - sm(t, 3.5, 10.5)));
     e.wall.scale.set(wRad, wH, wRad);
-    e.wall.material.opacity = 0.76 * (1 - sm(t, 2.5, 10.0));
 
-    // 6. Ballistic water spray droplets
-    const g = 30;
-    const p = e.dPos, v = e.dVel, L = e.dLife, M = e.dMax;
+    const g = 34, p = e.dPos, v = e.dVel, L = e.dLife;
     for (let j = 0; j < L.length; j++) {
       L[j] -= dt;
-      if (L[j] <= 0) {
-        p[j * 3 + 1] = -9999;
-        continue;
-      }
+      if (L[j] <= 0) { p[j * 3 + 1] = -9999; continue; }
       const k = j * 3;
-      v[k] *= 1 - dt * 0.14;
-      v[k + 2] *= 1 - dt * 0.14;
+      v[k] *= 1 - dt * 0.12;
+      v[k + 2] *= 1 - dt * 0.12;
       v[k + 1] -= g * dt;
       p[k] += v[k] * dt;
       p[k + 1] += v[k + 1] * dt;
       p[k + 2] += v[k + 2] * dt;
-      if (p[k + 1] < 0) { p[k + 1] = 0; v[k + 1] = 0; v[k] *= 0.6; v[k + 2] *= 0.6; }
+      if (p[k + 1] < 0) { p[k + 1] = 0; v[k + 1] = 0; v[k] *= 0.55; v[k + 2] *= 0.55; }
     }
     e.drops.geometry.attributes.position.needsUpdate = true;
     e.drops.material.opacity = 0.88 * fade;

@@ -23,7 +23,7 @@ function show(t, p, d, lens, beam) {                         // lens: how much o
 }
 const drop = t => { grp.remove(t.beam, t.glow); t.beam.material.dispose(); t.glow.material.dispose(); };
 function cone(i, p, d, k) { TORCH.uTorchP.value[i].set(p.x, p.y, p.z, k); TORCH.uTorchD.value[i].copy(d); }
-export function init(h, w) { hud = h; world = w; grp = new THREE.Group(); w.scene.add(grp); w.hide.push(grp); spot = new THREE.SpotLight(0xfff0d8, 0, 90, .42, .6, 1.3); w.scene.add(spot, spot.target); mine = make(); mine.beam.visible = mine.glow.visible = false; lamps = [make(), make()]; for (const t of lamps) { t.beam.scale.set(2.4, 2.4, 4.5); t.beam.visible = t.glow.visible = false; } }
+export function init(h, w) { hud = h; world = w; grp = new THREE.Group(); w.scene.add(grp); w.hide.push(grp); spot = new THREE.SpotLight(0xfff0d8, 0, 150, .52, .72, 1.3); w.scene.add(spot, spot.target); mine = make(); mine.beam.visible = mine.glow.visible = false; lamps = [make(), make()]; for (const t of lamps) { t.beam.scale.set(2.4, 2.4, 4.5); t.beam.visible = t.glow.visible = false; } }
 let was = null, wasLow = null; export function toggle() { if (S.mode === 'WALK') S.torch = !S.torchOn; else if (S.mode === 'FLY' || S.mode === 'LANDED') S.beams = !S.beamsOn; else return; snd.play('click', 1); }
 export function update() {
   if (!grp) return; const walk = S.mode === 'WALK' && !S.dead, low = !S.dead && (S.mode === 'LANDED' || S.mode === 'FLY' && S.navAlt < 3); let dark = false, black = 0; if (walk || low) { up.copy(walk ? S.man.pos : S.pos).normalize(); if (S.F.rot) toW(up, up); const at = { sun: up.dot(world.sunDir), lit: world.lit, under: walk ? S.under : 0, alt: walk ? 0 : S.navAlt }; dark = torchDark(at); black = darkness(at); } S.dark = (S.dark || 0) + (black - (S.dark || 0)) * Math.min(1, (S.dt || .016) * 4); NV.update(walk || low);
@@ -33,9 +33,9 @@ export function update() {
   if (!low || (wasLow != null && wasLow !== dark)) S.beams = null; wasLow = low ? dark : null;          // the same for the switch in the ship
   S.beamsOn = low && (S.beams ?? (black > .5 && !TORCH.lit)); for (const t of lamps) t.beam.visible = t.glow.visible = false;
   if (S.torchOn) {
-    const m = S.man, first = S.view === 1; fw.copy(m.h); if (S.F.rot) toW(fw, fw); fw.addScaledVector(up, -fw.dot(up)).normalize(); side.crossVectors(fw, up).normalize(); dir.copy(fw).multiplyScalar(Math.cos(m.pitch)).addScaledVector(up, Math.sin(m.pitch));
-    if (first) head.set(0, 0, 0).addScaledVector(up, -.28); else pilot.root.getWorldPosition(head).addScaledVector(up, 1.22); head.addScaledVector(side, .22).addScaledVector(dir, .3);
-    spot.intensity = 70; spot.angle = .42; spot.distance = 90; spot.position.copy(head); spot.target.position.copy(head).addScaledVector(dir, 10); spot.target.updateMatrixWorld(); cone(0, head, dir, 3.1); show(mine, head, dir, first ? 0 : .55, !first);
+    const m = S.man, first = S.view === 1, deep = S.under > 3; fw.copy(m.h); if (S.F.rot) toW(fw, fw); fw.addScaledVector(up, -fw.dot(up)).normalize(); side.crossVectors(fw, up).normalize(); dir.copy(fw).multiplyScalar(Math.cos(m.pitch)).addScaledVector(up, Math.sin(m.pitch));
+    if (first) head.set(0, 0, 0).addScaledVector(up, deep ? -.12 : -.28); else pilot.root.getWorldPosition(head).addScaledVector(up, 1.22); head.addScaledVector(side, deep ? .1 : .22).addScaledVector(dir, deep ? .06 : .3);
+    spot.intensity = deep ? 220 : 120; spot.angle = deep ? .68 : .52; spot.penumbra = .72; spot.distance = deep ? 150 : 110; spot.position.copy(head); spot.target.position.copy(head).addScaledVector(dir, 10); spot.target.updateMatrixWorld(); cone(0, head, dir, deep ? 5.6 : 4.2); show(mine, head, dir, first ? 0 : .55, !first);
   } else { spot.intensity = 0; TORCH.uTorchP.value[0].w = 0; mine.beam.visible = mine.glow.visible = false; }
   let i = 1;
   if (S.beamsOn) {                                            // two big lamps in the nose, like a submarine's: far on the ground, and the light itself hangs in the dark

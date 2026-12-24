@@ -31,7 +31,7 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix
 const FRAG = `#include <common>
 #include <logdepthbuf_pars_fragment>
 uniform vec3 uC, uVeinC, uHeart, uUp, uHeartC, uAmb, uFog, uSplitN, uSplitP, uHot, uCold, uTorchD[4]; uniform vec4 uTorchP[4];
-uniform float uHeartI, uReach, uDens, uPulse, uTime, uFill, uGlow, uGrain, uVein, uLit, uSplit, uAlpha; varying vec3 vW, vN, vC, vL;
+uniform float uHeartI, uReach, uDens, uPulse, uTime, uFill, uGlow, uGrain, uVein, uLit, uSplit, uAlpha, uNV; varying vec3 vW, vN, vC, vL;
 ${NOISE}
 void main(){
 #include <logdepthbuf_fragment>
@@ -39,7 +39,8 @@ void main(){
   float g = uGrain > 0. ? (vn(vL*.45)*.6 + vn(vL*2.3)*.4*(1.-smoothstep(30.,90.,dm))) - .45 : 0.; vec3 col = uC*vC*(1. + g*uGrain);
   vec3 L = uAmb*(.75 + .25*dot(N,uUp)); vec3 h = uHeart - vW; float hd = length(h); L += uHeartC*uHeartI*(max(dot(N,h/hd),0.)*.75+.25)/(1.+hd*hd/(uReach*uReach));
   L += vec3(1.,.93,.82)*uFill*(max(dot(N,-rd),0.)*.7+.3)/(1.+dm*dm*.004);
-  for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 k = uTorchP[i].xyz - vW; float ld = length(k); k /= ld; float r = uTorchP[i].w - step(6., uTorchP[i].w)*6.; L += vec3(1.,.94,.82)*r*(smoothstep(.885,.975,dot(-k,uTorchD[i]))+.05)*max(dot(N,k)*.7+.3,0.)/(1.+ld*ld*.0012); }
+  for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 k = uTorchP[i].xyz - vW; float ld = length(k); k /= ld; float r = uTorchP[i].w - step(6., uTorchP[i].w)*6.; L += vec3(1.,.94,.82)*r*1.8*(smoothstep(.74,.95,dot(-k,uTorchD[i]))+.16)*max(dot(N,k)*.75+.25,0.)/(1.+ld*ld*.00045); }
+  if(uNV > .01){ L += uNV*(vec3(.085,.095,.09) + vec3(.32,.34,.32)*(max(dot(N,-rd),0.)*.6+.4)/(1.+dm*dm*.00018)); }
   vec3 more = vec3(0.); if(uSplit > 0.){ float s = smoothstep(-3.,3.,dot(vW-uSplitP,uSplitN)); vec3 tint = mix(uCold,uHot,s); L = L*.45 + L*tint*1.4; more = tint*col*mix(.06,.45,s); }
   vec3 o = col*L*uPulse + more + col*uGlow*(.75+.25*sin(uTime*1.7+vL.x*.3+vL.y*.21))*uPulse;
   if(uVein > 0.){ float w = vn(vL*.11)*.7 + vn(vL*.37)*.3; o += uVeinC*uVein*(1.-smoothstep(.005,.035,abs(w-.5)))*(.45+.55*sin(uTime*.8+vL.y*.15))*(1.+uLit*3.); }

@@ -1,8 +1,7 @@
-// gun.js v6.0 - the six guns you always carry, and the hands for the found ones (specials.js, arsenal.js). Four from Brutal Doom v21 by Sergeant Mark IV, the sniper rifle and gauntlet from Quake Champions: Doom Edition: same frames, same timing (35 steps a second), same sounds.
+// gun.js v7.0 - all 10 default loadout weapons and all 209 discoverable arsenal weapons are 3D non-Doom models rendered via VM3D.
 import { BL, BLS } from './blooddata.js'; import { bleed, RED } from './blood.js';
-import * as THREE from 'three'; import { G as G1 } from './gundata.js'; import { G2 } from './gundata2.js'; import { G3 } from './gundata3.js'; import { Sprites, gunMesh, Arc } from './gunfx.js'; import { VM3D } from './vm3d.js'; import { RealFire } from './flames.js'; import * as snd from './audio.js'; import { I } from './input.js'; import * as Q1 from './quake.js'; import { cv } from './cvar.js'; import * as SR from './streets.js'; import * as DB from './debris.js'; import * as DG from './dig.js'; import * as RU from './ruin.js'; import { cast } from './sight.js'; import * as EA from './earth.js'; import * as AR from './arsenal.js'; import { SPECIAL } from './specials.js';
+import * as THREE from 'three'; import { Sprites, gunMesh, Arc } from './gunfx.js'; import { VM3D } from './vm3d.js'; import { RealFire } from './flames.js'; import * as snd from './audio.js'; import { I } from './input.js'; import * as Q1 from './quake.js'; import { cv } from './cvar.js'; import * as SR from './streets.js'; import * as DB from './debris.js'; import * as DG from './dig.js'; import * as RU from './ruin.js'; import { cast } from './sight.js'; import * as EA from './earth.js'; import * as AR from './arsenal.js'; import { SPECIAL } from './specials.js';
 import { S, cam, near, toW, camF, emit, groundAt, marks, mpx, pilot, world, small, solid, hud, touch } from './main.js'; export { gunMesh };
-const G = { ...G1, ...G2, ...G3 };                              // frames on the second and third sheet carry a seventh number
 const V = THREE.Vector3, QU = THREE.Quaternion, Z = new V(0, 0, 1), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), TIC = 1 / 35, U = 1 / 32, RAD = Math.PI / 180, R = Math.random, clamp = THREE.MathUtils.clamp;
 const rng = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const segDist = (a, b, c) => { t1.copy(b).sub(a); const l = t1.lengthSq(), k = l ? Math.max(0, Math.min(1, t2.copy(c).sub(a).dot(t1) / l)) : 0; return [t2.copy(a).addScaledVector(t1, k).distanceTo(c) * 1000, k]; };
@@ -10,13 +9,12 @@ const segDist = (a, b, c) => { t1.copy(b).sub(a); const l = t1.lengthSq(), k = l
 const K = { 2: { v: 54.7, life: 9 }, 3: { v: 65.6, life: 5 }, 5: { v: 65.6, life: 5 }, 10: { v: 125, life: 2.4 }, 12: { v: 27.3, life: 20 }, 26: { v: 29, life: 3.4 } };
 // what blows up: r how far it reaches others (metres), me Quake's damage for the one who fired it (half of it counts, and it throws him), z how big it looks
 const BOOM = { 2: { r: 150 * U, me: 120, z: 1 }, 12: { r: 400 * U, me: 200, z: 1 }, 26: { r: 215 * U, me: 145, z: 1.5 }, 29: { r: 176 * U, me: 140, z: 1.65 } }, RAYS = 50, REACH = 32, FARSHOT = 1.8, BEAM = .034;     // how far the AWP and a found beam reach, km
-export const NAMES = ['LMG', 'AWP', 'ROCKET LAUNCHER', 'PLASMA GUN', 'BFG 9000', 'GAUNTLET', 'GRENADE LAUNCHER', 'FLAMETHROWER', 'AK-47', 'LASER MINE'], MAG = [60, 10, 6, 50, 100, Infinity, 6, 120, 30, 5];
-const VM_IDS = { 0: 'lmg', 1: 'awp', 6: 'gl', 7: 'flame', 8: 'ak47', 9: 'mine' };
+export const NAMES = ['LMG', 'AWP', 'RPG-7', 'PLASMA GUN', 'BFG10K', 'GAUNTLET', 'GRENADE LAUNCHER', 'FLAMETHROWER', 'AK-47', 'LASER MINE'], MAG = [60, 10, 6, 50, 100, Infinity, 6, 120, 30, 5];
+const VM_IDS = { 0: 'lmg', 1: 'awp', 2: 'arsenal/models/cod4_viewmodel_rpg7.json', 3: 'arsenal/models/oa_plasma.json', 4: 'arsenal/models/oa_bfg.json', 5: 'arsenal/models/oa_gauntlet.json', 6: 'gl', 7: 'flame', 8: 'ak47', 9: 'mine' };
 // what a bullet (kind 10) is, by the number fired with it: how far it strays (degrees), how hard it hits, how fast and how long it flies
-const SHOT = { 20: { a: .45, pow: 1, v: 200 }, 27: { a: .14, pow: 1, v: 245 }, 28: { a: .7, pow: 2, v: 240 }, 21: { a: 2.6, pow: 1 }, 22: { a: .35, pow: 2 }, 23: { a: 9, pow: 1, v: 24, life: .55, flame: 1, n: 2 }, 25: { a: 14, pow: 2, v: 22, life: .82, flame: 2, n: 5 } }, FIRE = ['EXPLA', 'EXPLB', 'EXPLC', 'EXPLD', 'EXPLE'];
+const SHOT = { 20: { a: .45, pow: 1, v: 200 }, 27: { a: .14, pow: 1, v: 245 }, 28: { a: .7, pow: 2, v: 240 }, 21: { a: 2.6, pow: 1 }, 22: { a: .35, pow: 2 }, 23: { a: 9, pow: 1, v: 24, life: .55, flame: 1, n: 2 }, 25: { a: 2.6, pow: 2, v: 34, life: .62, flame: 2, n: 3 } }, FIRE = ['EXPLA', 'EXPLB', 'EXPLC', 'EXPLD', 'EXPLE'];
 // ---------------------------------------------------------------- the animations. Each step: [picture, tics, glowing, x, y]. F runs a string of frames
-const F = function* (s, f, t = 1, b = 0, each) { for (const c of f) { each?.(); yield [s + c, t, b, 0, 0]; } }, no = t => [null, t, 0, 0, 0];
-function* scopeOut(g) { g.zoomed = 0; g.z = 1; yield* F('MIAI', 'EDBA'); }
+const no = t => [null, t, 0, 0, 0];
 const W = [{
   ready: 'VM3D', zoom: null,                                 // NS1 LMG: fast 60-round 3D viewmodel, pinpoint accurate, right-click super zoom scope!
   *select(g) { g.vmDip = 1; g.ns('lmg_draw', .85); yield ['VM3D', 4, 0, 0, 0]; g.vmDip = 0; },
@@ -59,38 +57,65 @@ const W = [{
     g.vmDip = 0; g.ns('awp_bolt', .85); yield ['VM3D', 14, 0, 0, 0];
   }
 }, {
-  ready: 'RLNGA', zoom: 'SNIPA', bright: 1,
-  *select(g) { yield no(1); g.snd('rlandraw'); yield no(2); yield* F('MISS', 'ABCD'); }, *deselect() { yield* F('MISS', 'DCBA'); yield no(1); },
+  ready: 'VM3D', zoom: null,                                // CoD 4 RPG-7: 3D rocket launcher with right-click tracker!
+  *select(g) { g.vmDip = 1; snd.play('draw', .65, .85); yield ['VM3D', 6, 0, 0, 0]; g.vmDip = 0; yield ['VM3D', 4, 0, 0, 0]; },
+  *deselect(g) { g.vmDip = 1; yield ['VM3D', 4, 0, 0, 0]; },
   *fire(g) {
-    if (!g.n[2]) return yield* this.reload(g); g.can = 0; const z = g.zoomed, s = z ? 'SNIP' : 'RLNG'; yield* F(s, 'A', 1, z); g.snd('dsrfire', .6); g.z = z ? 2.9 : .98; if (z) yield* F('SNIP', 'A', 1, 1); else yield* F('RLNF', 'A', 1, 1); g.shoot(2); g.snd('dsrlaun', .4); g.n[2]--; g.z = z ? 3 : 1;
-    if (z) { yield* F('SNIP', 'A', 1, 1); g.tilt(.6); yield* F('SNIP', 'AAA', 1, 1); yield* F('SNIP', 'AAAAAA', 1, 1, () => g.tilt(-.1)); yield* F('SNIP', 'AAA', 2, 1); g.can = 1; return yield* F('SNIP', 'A', 1, 1); }
-    yield* F('RLNF', 'B', 1, 1); yield* F('RLNF', 'CDEFGH'); g.can = 1; yield* F('RLNG', 'AAA'); yield* F('RLNG', 'BCD', 2); yield* F('RLNG', 'A');
+    if (!g.n[2]) return yield* this.reload(g);
+    g.can = 0; g.n[2]--; snd.play('s_missile1', .85); g.shoot(2);
+    g.vm.kick(1.35, 0xff9933, 22); g.tilt(3.8); S.shake = Math.max(S.shake, .6);
+    yield ['VM3D', 10, 1, 0, 0]; yield ['VM3D', 18, 0, 0, 0]; g.can = 1;
+    if (!g.n[2]) yield* this.reload(g);
   },
-  *reload(g) { g.can = 1; if (g.zoomed) yield* scopeOut(g); yield ['RLNGA', 1, 0, 0, 0]; g.snd('reload'); yield* F('MISR', 'ABCDEEFGGGHIJJJJKLMMNOPONMQR'); yield* F('RLNG', 'BCD', 2); yield* F('RLNG', 'A'); g.n[2] = 6; },
-  *alt() { yield ['RLNGA', 1, 0, 0, 0]; }                    // right button: the tracker, see track()
+  *reload(g) {
+    g.can = 1; g.vmDip = .9; g.ns('gg_start', .75); yield ['VM3D', 18, 0, 0, 0];
+    g.ns('gg_insert', .8); yield ['VM3D', 16, 0, 0, 0]; g.n[2] = MAG[2];
+    g.vmDip = 0; snd.play('draw', .6, .9); yield ['VM3D', 10, 0, 0, 0];
+  },
+  *alt() { yield ['VM3D', 1, 0, 0, 0]; }                    // right button: the tracker, see track()
 }, {
-  ready: 'PLSNA',
-  *select(g) { yield no(1); g.snd('plsdraw'); yield* F('PLS9', 'ABC'); }, *deselect() { yield* F('PLS9', 'CBA'); yield no(1); },
-  *fire(g) { if (!g.n[3]) return yield* this.reload(g); g.can = 0; g.n[3]--; g.snd('plsm9', .42); g.shoot(3); g.z = .99; yield* F('PLST', 'A', 1, 1); g.z = 1; yield* F('PLST', 'B', 1, 1); yield* F('PLST', 'CD'); },
+  ready: 'VM3D', zoom: null,                                // OpenArena Plasma Gun: 3D rapid energy rifle + charged alt burst
+  *select(g) { g.vmDip = 1; snd.play('draw', .55, 1.15); yield ['VM3D', 4, 0, 0, 0]; g.vmDip = 0; },
+  *deselect(g) { g.vmDip = 1; yield ['VM3D', 3, 0, 0, 0]; },
+  *fire(g) {
+    if (!g.n[3]) return yield* this.reload(g);
+    g.can = 0; g.n[3]--; snd.play('laser1', .48, 1.05 + R() * .1); g.shoot(3);
+    g.vm.kick(.32, 0x33ddff, 12); yield ['VM3D', 2, 1, 0, 0]; yield ['VM3D', 2, 0, 0, 0]; g.can = 1;
+  },
   *alt(g) {
-    if (g.n[3] < 11) return yield* this.reload(g); g.can = 0; g.snd('plscharg'); for (let i = 0; i < 9; i++) { g.n[3] -= i ? 1 : 2; yield* F('PLSA', 'ABCD', 1, 1); if (!g.on) return; } g.can = 1; let t = 0; while (g.alt() && g.on) { if (t++ % 14 === 0) { g.quiet(); g.loop = g.snd('plsfull', .5); } for (const [c, x, y] of [['A', 0, 0], ['C', 0, 1], ['A', 1, 0], ['C', -1, 0]]) yield ['PLFA' + c, 1, 1, x, y]; } g.can = 0; g.quiet();
-    g.snd('plsaltfr', .6); yield* F('PLST', 'A'); g.z = .9; yield* F('PLST', 'B', 2, 1); g.z = 1; g.shoot(5); yield* F('PLSN', 'KLKJ'); g.tilt(8); yield* F('PLSN', 'BCD'); g.can = 1; yield* F('PLSN', 'EEEEEEEEEEEE', 3, 0, () => g.tilt(-8 / 12)); yield* F('PLSN', 'DCB'); g.snd('bepbep', .4);
+    if (g.n[3] < 11) return yield* this.reload(g);
+    g.can = 0; g.n[3] -= 10; snd.play('laser2', .75, .7); g.shoot(5);
+    g.vm.kick(1.2, 0x44eeff, 20); g.tilt(3.2); S.shake = Math.max(S.shake, .38);
+    yield ['VM3D', 14, 1, 0, 0]; g.can = 1; yield ['VM3D', 10, 0, 0, 0];
   },
-  *reload(g) { g.can = 1; g.snd('plready'); yield* F('PLSR', 'ABCDEEEEEEEEEEEEEEEFGHHIIIJJJJJJJJIKLBAAAAA'); g.n[3] = 50; }
+  *reload(g) {
+    g.can = 1; g.vmDip = .85; g.ns('lmg_clipout', .7); yield ['VM3D', 16, 0, 0, 0];
+    g.ns('lmg_clipin', .75); yield ['VM3D', 16, 0, 0, 0]; g.n[3] = MAG[3];
+    g.vmDip = 0; snd.play('draw', .55, 1.2); yield ['VM3D', 8, 0, 0, 0];
+  }
 }, {
-  ready: 'BFGNA',                                            // 50 cells a shot. The cells fill up again by themselves
-  *select(g) { g.snd('bfgready'); yield* F('BFGS', 'ABCDE'); }, *deselect() { yield* F('BFGS', 'EDCBA'); yield no(1); },
-  *fire(g) { if (g.n[4] < 50) { g.snd('dryfire', .5); return yield ['BFGNA', 12, 0, 0, 0]; } g.can = 0; g.snd('bfgcharg', .7); for (let i = 0; i < 7; i++) { yield* F('BFGC', 'ABCD', 1, 1); if (!g.on) return g.quiet(); } yield ['BFGAA', 2, 1, 0, 0]; g.n[4] -= 50; g.snd('bfgfire', .7); g.shoot(12); g.z = .9; yield ['BFGAB', 2, 1, 0, 0]; g.z = 1; yield* F('BFGA', 'CDCB', 2, 1); yield ['BFGNA', 9, 0, 0, 0]; },
-  *alt() { yield ['BFGNA', 1, 0, 0, 0]; }, *reload() { yield ['BFGNA', 1, 0, 0, 0]; }
-}, {
-  ready: 'Q2G1A',                                            // the gauntlet: hold it against something
-  *select(g) { yield no(2); g.snd('gaunthit', .3); for (const y of [60, 38, 20, 8]) yield ['Q2G1A', 1, 0, 0, y]; }, *deselect() { for (const y of [8, 20, 38, 60]) yield ['Q2G1A', 1, 0, 0, y]; yield no(1); },
+  ready: 'VM3D', zoom: null,                                // OpenArena BFG10K: 3D heavy energy cannon (50 cells a shot, recharges)
+  *select(g) { g.vmDip = 1; snd.play('draw', .65, .75); yield ['VM3D', 6, 0, 0, 0]; g.vmDip = 0; },
+  *deselect(g) { g.vmDip = 1; yield ['VM3D', 4, 0, 0, 0]; },
   *fire(g) {
-    g.can = 0; g.quiet(); g.loop = g.snd('gauntloop', .55, .35); yield* F('Q2G1', 'EF'); let i = 0;
-    do { if (i % 5 === 0) g.bite(); yield ['Q2G1' + 'CD'[i % 2], 1, 0, i++ % 3 - 1, 0]; } while ((i < 12 || g.trig()) && g.want === g.w && g.on);
-    g.quiet(); g.snd('gauntend', .45); g.can = 1; yield* F('Q2G1', 'FEBB');
+    if (g.n[4] < 50) { snd.play('click', .5, .7); return yield ['VM3D', 12, 0, 0, 0]; }
+    g.can = 0; snd.play('ns_mine_charge', .75, .85);
+    g.vm.kick(.2, 0x33ff77, 10); yield ['VM3D', 18, 1, 0, 0];
+    g.n[4] -= 50; snd.play('bfg_boom', .78, 1.15); g.shoot(12);
+    g.vm.kick(1.5, 0x33ff77, 28); g.tilt(4.5); S.shake = Math.max(S.shake, .85);
+    yield ['VM3D', 16, 1, 0, 0]; yield ['VM3D', 12, 0, 0, 0]; g.can = 1;
   },
-  *alt() { yield ['Q2G1A', 1, 0, 0, 0]; }, *reload() { yield ['Q2G1A', 1, 0, 0, 0]; }
+  *alt() { yield ['VM3D', 1, 0, 0, 0]; }, *reload() { yield ['VM3D', 1, 0, 0, 0]; }
+}, {
+  ready: 'VM3D', zoom: null,                                // OpenArena Gauntlet: 3D close-quarters melee grinder
+  *select(g) { g.vmDip = 1; snd.play('clang', .4, 1.2); yield ['VM3D', 4, 0, 0, 0]; g.vmDip = 0; },
+  *deselect(g) { g.vmDip = 1; yield ['VM3D', 3, 0, 0, 0]; },
+  *fire(g) {
+    g.can = 0; g.quiet(); let i = 0;
+    do { if (i % 5 === 0) { g.bite(); g.vm.kick(.35, 0x66ccff, 6); } yield ['VM3D', 1, 0, 0, 0]; i++; } while ((i < 12 || g.trig()) && g.want === g.w && g.on);
+    g.quiet(); g.can = 1; yield ['VM3D', 4, 0, 0, 0];
+  },
+  *alt() { yield ['VM3D', 1, 0, 0, 0]; }, *reload() { yield ['VM3D', 1, 0, 0, 0]; }
 }, {
   ready: 'VM3D',                                             // NS1 Grenade Launcher: arcing bouncing rounds that carve floors & wreck environments!
   *select(g) { g.vmDip = 1; g.ns('gg_draw', .85); yield ['VM3D', 5, 0, 0, 0]; g.vmDip = 0; },
@@ -118,7 +143,7 @@ const W = [{
     if (!g.n[7]) return yield* this.reload(g);
     g.can = 0; g.flHot = 1;
     if (S.time - (g.flSndT || 0) > .38) { g.flSndT = S.time; g.ns(R() < .5 ? 'fl_fire1' : 'fl_fire2', .72); }
-    g.n[7]--; g.shoot(10, 25); g.vm.kick(.22, 0xff6618, 10); S.shake = Math.max(S.shake, .12);
+    g.n[7]--; g.shoot(10, 25, 1); g.vm.kick(.22, 0xff6618, 10); S.shake = Math.max(S.shake, .12);
     yield ['VM3D', 2, 1, 0, 0];
     if (!g.trig()) { g.flHot = 0; g.ns('fl_end', .55); }
     g.can = 1;
@@ -163,7 +188,7 @@ export class Gun {
     this.scene = scene; this.low = low; this.w = this.want = clamp(+(localStorage.getItem('axle.gun') || 0) | 0, 0, NAMES.length - 1); this.sp = -1; this.spAnim = null; this.spCool = 0; this.n = [...MAG];          /* sp: which found weapon is in the hands, by its place in the inventory; -1 none */  this.cell = 0; this.mineT = 0; this.mines = []; this.zl = 10; this.arcs = new Map(); this.kick = 0; this.zs = this.z = 1; this.acc = 0; this.wait = 0; this.at = { fire: -9, alt: -9 }; this.rl = 0; this.bob = 0; this.B = []; this.CB = []; this.fires = []; this.vm = new VM3D(); this.RF = new RealFire(scene, low); this.vmDip = 0; this.flHot = 0; this.heat = this.jam = this.gap = 0; this.S = new Sprites(scene, low); this.BL = new Sprites(scene, low, 'tex/blood.png?v=1.9.0', BL, BLS);      // the second: blood
     const bg = new THREE.CylinderGeometry(.012, .012, 1, 6, 1); bg.rotateX(Math.PI / 2); const bm = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.3, .9), transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false }); this.tr = Array.from({ length: low ? 20 : 48 }, () => { const m = new THREE.Mesh(bg, bm.clone()); m.visible = false; m.renderOrder = 10; scene.add(m); return { m, t: 0, p: new V(), d: new V(), l: 0 }; }); this.ti = 0;          // every trail its own colour
     pil.gun = gunMesh(); pil.gun.traverse(o => { if (o.isMesh) o.castShadow = true; }); pil.root.add(pil.gun); this.gen = this.run();
-    const c = this.cv = document.createElement('canvas'); c.id = 'gv'; c.width = 560; c.height = 230; document.querySelector('#ov').before(c); this.cx = c.getContext('2d', { willReadFrequently: true }); this.img = new Image(); this.img.onload = () => { this.sheet = this.lift(this.img); this.key = ''; }; this.img.src = 'tex/guns.png?v=1.5.0'; this.img2 = new Image(); this.img2.onload = () => { this.sheet2 = this.lift(this.img2); this.key = ''; }; this.img2.src = 'tex/guns2.png?v=1.9.0'; this.img3 = new Image(); this.img3.onload = () => { this.sheet3 = this.lift(this.img3, .78); this.key = ''; }; this.img3.src = 'tex/guns3.webp?v=1.10.0'; this.sc = Object.assign(document.createElement('div'), { id: 'scope', innerHTML: '<b></b>' }); document.querySelector('#ov').before(this.sc);
+    const c = this.cv = document.createElement('canvas'); c.id = 'gv'; c.width = 560; c.height = 230; document.querySelector('#ov').before(c); this.cx = c.getContext('2d', { willReadFrequently: true }); this.sc = Object.assign(document.createElement('div'), { id: 'scope', innerHTML: '<b></b>' }); document.querySelector('#ov').before(this.sc);
     this.mk = Object.assign(document.createElement('div'), { id: 'lock' }); document.body.append(this.mk); this.tgt = null; this.tlock = 0; this.key = '';
   }
   // Doom drew these guns to be seen in lit corridors: lift the dark half of every picture once, so they stand out in space
@@ -174,7 +199,7 @@ export class Gun {
   // ---- the found weapons
   get curSpecial() { return this.sp >= 0 && AR.AR.inv[this.sp] ? AR.AR.by[AR.AR.inv[this.sp].idx] : null; } get curSlot() { return this.sp >= 0 ? AR.AR.inv[this.sp] : null; }
   get visIdx() { const w = this.curSpecial; return w ? AR.visModel(w) : this.w; }          // which of the solid guns others see you holding
-  pickSpecial(i) { if (i < 0 || i >= AR.AR.inv.length) return; const w = AR.AR.by[AR.AR.inv[i].idx]; if (!w) return; this.zoomed = 0; this.z = 1; this.quiet(); this.sp = i; this.spAnim = null; this.spCool = 0; this.key = ''; AR.getSprite(w.idx); snd.warmUrl(w.snd); snd.play('draw', .45, 1.05); }
+  pickSpecial(i) { if (i < 0 || i >= AR.AR.inv.length) return; const w = AR.AR.by[AR.AR.inv[i].idx]; if (!w) return; this.zoomed = 0; this.z = 1; this.quiet(); this.sp = i; this.spAnim = null; this.spCool = 0; this.key = ''; if (w.model) this.vm.load(w.model); else AR.getSprite(w.idx); snd.warmUrl(w.snd); snd.play('draw', .45, 1.05); }
   // ---- the state machine: one step is one Doom tic
   *run(skip) {
     for (;;) {
@@ -184,7 +209,7 @@ export class Gun {
     }
   }
   trig() { return I.lmb || I.hold.fire || S.time - this.at.fire < .12; } alt() { return I.free || I.hold.alt; } fresh(k) { const r = S.time - this.at[k] < .25; if (r) this.at[k] = -9; return r; }
-  snd(n, v = .5, loop) { const s = snd.play('bd_' + n, v * .6); if (s && loop) { s.loop = true; s.loopStart = s.buffer.duration * loop; s.loopEnd = s.buffer.duration - .08; } return s; } ns(n, v = .7) { return snd.play('ns_' + n, v); } quiet() { try { this.loop?.stop(); } catch { } this.loop = null; } tilt(d) { S.man.pitch = clamp(S.man.pitch + d * RAD, -1.57, 1.3); }
+  snd(n, v = .5, loop) { const s = snd.play('bd_' + n, v * .6); if (s && loop) { s.loop = true; s.loopStart = s.buffer.duration * loop; s.loopEnd = s.buffer.duration - .08; } return s; } ns(n, v = .7) { return snd.play('ns_' + n, v); } quiet() { try { this.loop?.stop(); } catch { } this.loop = null; } tilt(d) { S.man.pitch = clamp(S.man.pitch + d * RAD, -1.56, 1.56); }
   pick(w) { if (w >= NAMES.length) return this.pickSpecial(w - NAMES.length); if (!NAMES[w]) return; if (this.sp >= 0) { this.sp = -1; this.spAnim = null; this.key = ''; this.zoomed = 0; this.z = 1; } if (w === this.want) return; this.want = w; try { localStorage.setItem('axle.gun', w); } catch { } }
   next(d) { const n = NAMES.length + AR.AR.inv.length, k = ((this.sp >= 0 ? NAMES.length + this.sp : this.want) + d + n) % n; this.pick(k); }
   tic() {
@@ -403,14 +428,14 @@ export class Gun {
     for (const f of mpx.foot(null)) see({ foot: f }, f.p.clone().addScaledVector(t1.copy(f.p).normalize(), .0011), .4); for (const h of mpx.hulls()) if (h.id && !h.me) see({ ship: h }, h.p.clone(), 3); for (const o of mpx.drones()) see({ drone: o }, (o.mid || o.p).clone(), 1);
   }
   fly(b, dt) {
-    const c = K[b.k]; b.t += dt; if (b.F !== S.F.b || b.t > (b.life || c.life)) { if (b.k === 26) this.boom(b, b.p, null); return false; } const up = t4.copy(b.p).normalize().clone(); if (b.k === 26) b.d.addScaledVector(up, -(Math.max(5, Math.min(25, S.F.b.g || 9.8))) * 1.4 * dt); if (b.flame === 2) b.d.addScaledVector(up, 2.2 * dt); if (BOOM[b.k]) mpx.wind?.(b.p, b.d, dt); if ((b.lock || b.seek) && b.t > .08) { const goal = b.seek ? b.seek() : mpx.hulls().find(x => x.id === b.lock)?.p; if (goal) { const v = Math.min(165, b.d.length() + 130 * dt); b.d.normalize().lerp(t2.copy(goal).sub(b.p).normalize(), Math.min(1, dt * (b.seek ? 7 : 3.4))).normalize().multiplyScalar(v); } else { b.lock = 0; b.seek = null; } } if (b.fast === undefined) b.fast = S.under > 60 && BOOM[b.k] ? Math.max(1, DG.room(b.p, t2.copy(b.d).normalize()) / .1) : 1; const q = b.p.clone().addScaledVector(b.d, dt / 1000 * b.fast); let [h, k] = this.near(b.p, q, b.own, b.id);          /* in a cavern as wide as a city a rocket would take an hour */ const g = this.ground(b.p, q, k, .5); if (g >= 0) { h = { ground: 1 }; k = g; }
+    const c = K[b.k]; b.t += dt; if (b.F !== S.F.b || b.t > (b.life || c.life)) { if (b.k === 26) this.boom(b, b.p, null); return false; } const up = t4.copy(b.p).normalize().clone(); if (b.k === 26) b.d.addScaledVector(up, -(Math.max(5, Math.min(25, S.F.b.g || 9.8))) * 1.4 * dt); if (BOOM[b.k]) mpx.wind?.(b.p, b.d, dt); if ((b.lock || b.seek) && b.t > .08) { const goal = b.seek ? b.seek() : mpx.hulls().find(x => x.id === b.lock)?.p; if (goal) { const v = Math.min(165, b.d.length() + 130 * dt); b.d.normalize().lerp(t2.copy(goal).sub(b.p).normalize(), Math.min(1, dt * (b.seek ? 7 : 3.4))).normalize().multiplyScalar(v); } else { b.lock = 0; b.seek = null; } } if (b.fast === undefined) b.fast = S.under > 60 && BOOM[b.k] ? Math.max(1, DG.room(b.p, t2.copy(b.d).normalize()) / .1) : 1; const q = b.p.clone().addScaledVector(b.d, dt / 1000 * b.fast); let [h, k] = this.near(b.p, q, b.own, b.id);          /* in a cavern as wide as a city a rocket would take an hour */ const g = this.ground(b.p, q, k, .5); if (g >= 0) { h = { ground: 1 }; k = g; }
     if (h) { const p = new V().lerpVectors(b.p, q, Math.min(1, k)).addScaledVector(b.d, -.00008 / c.v); if (b.k === 26 && (h.ground || h.wall) && b.bounces < 1 && b.t < 1.35) { b.bounces++; b.p.copy(p).addScaledVector(up, .0002); const vn = b.d.dot(up); if (vn < 0) b.d.addScaledVector(up, -vn * 1.55); b.d.multiplyScalar(.62); snd.play('ns_gr_bounce', .6 * this.vol(p) + .05); return true; } if (BOOM[b.k]) this.boom(b, p, h); else if (b.k === 10) { const d = b.d.clone().normalize(); h.p = p.clone(); if (!b.flame) this.impact(h, d, 1, b.own); else { if (h.rock) this.rock(h.rock, b.flame === 2 ? 2 : 1, up, b.own, p, d); if (h.ground || h.wall || h.rock) { if (b.flame === 2) { this.RF.poolTick(p, up, 1.25, 1); if (R() < .72) this.ignite(p, up, 1.0 + R() * .65); } else this.S.flame(p, .5); } if (h.wall && b.own) mpx.struck(h.wall, p, d, b.flame === 2 ? 1.2 : .5); } if (b.own) { if (h.drone?.local) mpx.dhit(h.drone, b.flame ? 23 : 10, b.pow || 1); else for (let i = 0; i < Math.min(2, b.pow || 1); i++) this.credit(h, 10, 1, d); } } else { const v = this.vol(p); this.S.zap(p, up); snd.play('impact', .35 * v + .02, 1.25 + R() * .2); if (h.rock) this.rock(h.rock, 2, up, b.own, p, b.d.clone().normalize()); if (h.wall && b.own) mpx.struck(h.wall, p, b.d.clone().normalize(), 4); if (b.own) this.credit(h, b.k, 1, b.d.clone().normalize()); if (h.ground && !mpx.inside?.(p) && !DG.near(p, .0002)) marks.spot(p, S.F.b, groundAt); } return false; }
     b.p.copy(q); b.n += dt / TIC; const e = Math.max(0, 1 - b.t / .22), at = t1.copy(b.p).addScaledVector(b.off, e).clone(), s = this.toCam(at, new V()), dist = s.length(), a = clamp((dist - .5) / 1.2, 0, 1);
     if (b.k === 3 || b.k === 5) { this.S.put('LENBA', s, .15, .45 * a, 2); this.S.put('SPKBA', s, .125, .8 * a, 2, b.r + b.t * 20); this.S.put('FIR5C', s, .16, .45 * a, 2, b.r - b.t * 30); return true; }
     if (b.flame) {
       const age = b.t / b.life;
       if (b.flame === 2) {
-        if (b.n > .55) { b.n %= .55; this.RF.jetPuff(at, t2.copy(b.d).normalize(), age); }
+        if (b.n > .22) { b.n %= .22; this.RF.jetPuff(at, t2.copy(b.d).normalize(), age); }
       } else {
         this.S.put(FIRE[Math.min(4, Math.floor(age * 5))], s, .1 + age * .6, (.6 - age * .35) * a, 2, b.r + age * 2);
       }
@@ -429,16 +454,15 @@ export class Gun {
     this.kick *= Math.exp(-dt * 11); this.zs += (this.z - this.zs) * Math.min(1, dt * 22); this.acc = Math.min(6, this.acc + dt / TIC); while (this.acc >= 1) { this.acc--; this.tic(); } pilot.gun.userData.set(this.visIdx); this.track(dt); this.lens(); this.view(dt); this.hud(); this.bolts(dt); if (this.hum) for (const [id, o] of this.hum) if (S.time > o.end) { try { o.s?.stop(); } catch { } this.hum.delete(id); }
     this.B = this.B.filter(b => this.fly(b, dt)); this.CB = this.CB.filter(b => this.flyCustom(b, dt)); this.stepFires(dt); this.stepMines(dt); for (const t of this.tr) if (t.t) { if (t.ride) t.p.addScaledVector(S.vel, dt); else if (t.vel) t.p.addScaledVector(t.vel, dt / 1000); /* a shot keeps the speed of the ship it left, or a fast ship would overtake it */ t.x += (t.v || 153) * dt; const L = Math.min(t.laser ? 48 : t.v ? 12 : 3.2, t.x + .2), wd = t.laser ? 11 : t.v ? 3.5 : 1; if (t.F !== S.F.b || t.x >= t.l) { t.t = 0; t.m.visible = false; continue; } t.m.visible = t.x > .6; this.toCam(t1.copy(t.p).addScaledVector(t.d, t.x / 1000), t.m.position); t.m.quaternion.setFromUnitVectors(Z, toW(t.d, t3).normalize()); t.m.scale.set(wd, wd, L); }
     if (this.n[4] < 100) { this.cell += dt * 5; if (this.cell >= 1) { this.cell--; this.n[4]++; } }
-    if (this.n[9] < MAG[9]) { this.mineT += dt; if (this.mineT >= 12) { this.mineT = 0; this.n[9]++; } } const cx = { F: S.F.b, g: S.F.b.g || 1, light: .1 + .9 * world.lit * (.25 + .75 * (world.day ?? 1)), ear: m.pos, ground: groundAt, toCam: (p, o) => this.toCam(p, o) }; this.S.update(dt, cx); this.RF.update(dt, S.F.b, (p, o) => this.toCam(p, o)); cx.light = Math.max(.4, cx.light); this.BL.update(dt, cx);          /* blood stays readable at night */
+    if (this.n[9] < MAG[9]) { this.mineT += dt; if (this.mineT >= 12) { this.mineT = 0; this.n[9]++; } } const cx = { F: S.F.b, g: S.F.b.g || 1, light: .1 + .9 * world.lit * (.25 + .75 * (world.day ?? 1)), ear: m.pos, ground: groundAt, toCam: (p, o) => this.toCam(p, o) }; this.S.update(dt, cx); this.RF.update(dt, S.F.b, (p, o) => this.toCam(p, o), (d, o) => toW(d, o)); cx.light = Math.max(.4, cx.light); this.BL.update(dt, cx);          /* blood stays readable at night */
   }
-  view(dt) {                                                 // Doom's 320 x 200 screen, or the 3D first-person viewmodel renderer for voted-in NS1/NS2 guns
-    const c = this.cv, f = this.fr, vmId = this.sp < 0 ? VM_IDS[this.w] : null, on3d = S.view === 1 && !S.car && (S.mode === 'WALK' || S.stand) && this.on && vmId && !this.scoped && cv.r_drawviewmodel;
+  view(dt) {                                                 // Dedicated 3D viewmodel renderer for all default and discovered arsenal guns
+    const c = this.cv, spW = this.sp >= 0 ? this.curSpecial : null, vmId = spW ? spW.model : VM_IDS[this.w], on3d = S.view === 1 && !S.car && (S.mode === 'WALK' || S.stand) && this.on && vmId && !this.scoped && cv.r_drawviewmodel;
+    document.body.classList.toggle('armed', !!this.on);
     if (on3d) { if (this.vis) { c.style.display = 'none'; this.vis = 0; this.key = ''; } this.vm.render(vmId, dt, S.time, S.man.air ? 0 : Math.min(1, S.man.mv * .4), this.vmDip || 0, world.lit * (.25 + .75 * (world.day ?? 1)), vmId === 'flame' && this.flHot ? 1 : 0); return; }
     this.vm.hide();
-    const on = S.view === 1 && !S.car && (S.mode === 'WALK' || S.stand) && f?.[0] && f[0] !== 'VM3D' && cv.r_drawviewmodel, W0 = innerWidth, H0 = innerHeight; document.body.classList.toggle('armed', !!this.on); if (this.sp >= 0) return this.viewSpecial(dt); if (!on || !this.img.complete || !this.img3.complete) { if (this.vis) { c.style.display = 'none'; this.vis = 0; this.key = ''; } return; } const r = G[f[0]]; if (!r) return;
-    const kx = f[0] === 'SNIPA' ? H0 / 240 : Math.min(H0 / 240, W0 / 235), ky = kx * 1.2, m = S.man, a = f[5] && !this.zoomed && !m.air ? Math.min(14, m.mv * 1.7) : 0; this.bob += (a - this.bob) * Math.min(1, dt * 9); const ph = S.time * 35 / 64 * 6.283, bx = Math.cos(ph) * this.bob * cv.cl_bob * 50, by = Math.abs(Math.sin(ph)) * this.bob * cv.cl_bob * 50, l = f[2] ? 1 : Math.round((.85 + .15 * Math.min(1, world.lit * (.2 + .8 * (world.day ?? 1)))) * 20) / 20;
-    if (this.key !== f[0] || this.l !== l) { const x = this.cx; this.key = f[0]; this.l = l; x.clearRect(0, 0, 560, 230); if (f[0] === 'SNIPA') { x.fillStyle = '#000'; x.fillRect(0, 0, 560, 230); x.clearRect(r[4] + 120, Math.max(0, r[5] + 30), r[2], r[3]); } x.drawImage(r[6] === 2 ? this.sheet3 || this.img3 : r[6] ? this.sheet2 || this.img2 : this.sheet || this.img, r[0], r[1], r[2], r[3], r[4] + 120, r[5] + 30, r[2], r[3]); if (f[0] !== 'SNIPA') finish(x, l); }
-    if (!this.vis) { c.style.display = 'block'; this.vis = 1; } const sz = kx.toFixed(3); if (this.sz !== sz) { this.sz = sz; c.style.width = 560 * kx + 'px'; c.style.height = 230 * ky + 'px'; } c.style.transform = `translate(${(W0 / 2 - 280 * kx + (bx + f[3]) * kx).toFixed(1)}px,${(H0 - 230 * ky + (by + f[4]) * ky).toFixed(1)}px)`;
+    if (this.sp >= 0) return this.viewSpecial(dt);
+    if (this.vis) { c.style.display = 'none'; this.vis = 0; this.key = ''; }
   }
   viewSpecial(dt) {                                          // a found weapon's picture, in the same place
     const c = this.cv, w = this.curSpecial; if (!(S.view === 1 && !S.car && (S.mode === 'WALK' || S.stand) && this.on && w && cv.r_drawviewmodel)) { if (this.vis) { c.style.display = 'none'; this.vis = 0; this.key = ''; } return; } const sp = AR.getSprite(w.idx); if (!sp?.ready || !sp.lifted) return; const s = this.spAnim ? this.spAnim.steps[this.spAnim.i] : null, f = s && s[0] >= 0 ? s[0] : w.r, sx = s ? s[2] : 0, sy = s ? s[3] : 0, key = `sp:${w.idx}:${f}`;

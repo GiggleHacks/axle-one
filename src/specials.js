@@ -1,16 +1,21 @@
 // specials.js v1.0 - how the found weapons shoot (arsenal.js keeps them): shells, rails, beams, blades, grenades, rockets that chase, vortexes. These methods belong to the Gun in gun.js.
 // Recovered from the live v1.12.4, whose source was never pushed: names and comments are new, the working is the same
-import * as THREE from 'three'; import * as M from './main.js'; import { S, near, mpx, hud, groundAt } from './main.js'; import * as snd from './audio.js'; import * as DG from './dig.js'; import * as SR from './streets.js'; import * as EA from './earth.js'; import { shove } from './quake.js'; import { saveInv } from './arsenal.js';
+import * as THREE from 'three'; import * as M from './main.js'; import { S, near, mpx, hud, groundAt } from './main.js'; import * as snd from './audio.js'; import * as DG from './dig.js'; import * as SR from './streets.js'; import * as EA from './earth.js'; import { shove } from './quake.js'; import { saveInv, discardEmpty, AR as AR_STATE } from './arsenal.js';
 const V = THREE.Vector3, t1 = new V(), t2 = new V(), t4 = new V(), TIC = 1 / 35, RAD = Math.PI / 180, R = Math.random, clamp = THREE.MathUtils.clamp;
 export const SPECIAL = {
   fireSpecial() {
-    let t = this.curSlot, e = this.curSpecial;
+    let t = this.curSlot, e = this.curSpecial, slotIdx = this.sp;
     if (!t || !e) return;
     if (t.ammo <= 0) {
-      this.spCool = 14, this.snd("dryfire", 0.65), hud.toast(`${e.name} is out of ammo`, "Switch weapons or press [G] to drop it.");
+      this.snd("dryfire", 0.65);
+      discardEmpty(slotIdx);
       return;
     }
-    t.ammo--, (t.ammo % 5 === 0 || t.ammo === 0) && saveInv(), this.spCool = Math.max(1, e.rate), this.spAnim = { steps: e.f, i: 0, t: 0 }, snd.playUrl(e.snd, e.op ? 0.62 : 0.52, 0.97 + R() * 0.06), e.kind === "vortex" ? snd.play("ev_vortex", 0.42) : e.kind === "nova" && snd.play("ev_nova", 0.42);
+    t.ammo--, (t.ammo % 5 === 0 || t.ammo === 0) && saveInv();
+    const emptied = t.ammo <= 0;
+    const finishEmpty = () => { if (emptied) setTimeout(() => { const k = AR_STATE.inv.indexOf(t); if (k >= 0 && t.ammo <= 0) discardEmpty(k); }, 180); };
+    this.spCool = Math.max(1, e.rate), this.spAnim = e.f?.length ? { steps: e.f, i: 0, t: 0 } : null, snd.playUrl(e.snd, e.op ? 0.62 : 0.52, 0.97 + R() * 0.06), e.kind === "vortex" ? snd.play("ev_vortex", 0.42) : e.kind === "nova" && snd.play("ev_nova", 0.42);
+    if (e.model && this.vm) { const c = e.col || [1, .8, .4]; const hex = ((Math.min(255, Math.round(c[0] * 255)) << 16) | (Math.min(255, Math.round(c[1] * 255)) << 8) | Math.min(255, Math.round(c[2] * 255))); this.vm.kick(clamp(e.rec * 0.28, 0.18, 1.45), hex, e.kind === "melee" ? 0 : 12 + (e.op ? 10 : 0)); }
     let [i, s] = this.aim(), o = this.muzzle(new V()), r = t4.copy(i).normalize().clone(), a = s.clone().cross(r).normalize(), l = a.clone().cross(s), h = (p, g) => s.clone().addScaledVector(a, Math.tan(p * RAD)).addScaledVector(l, Math.tan(g * RAD)).normalize(), u = (p) => (R() - R()) * p, A = S.stand ? S.vel.clone().multiplyScalar(1e3) : null;
     this.kick = Math.min(1.6, this.kick + clamp(e.rec * 0.25, 0.15, 1.2)), this.tilt(Math.min(7, e.rec * 0.85)), S.shake = Math.max(S.shake, clamp(e.rec * 0.14 + (e.op ? 0.35 : 0), 0.05, 1.3)), S.view !== 1 && this.S.flash(o, clamp(e.scl, 0.7, 2.2), A), mpx.fire(i.clone(), s.clone(), 24, Math.floor(R() * 1e9), e.idx, A);
     let f = e.col, d = e.brt;
@@ -20,6 +25,7 @@ export const SPECIAL = {
         let v = i.clone().lerp(g, Math.min(1, y)), S = v.clone().normalize();
         this.S.spark(v, s.clone().multiplyScalar(-5).addScaledVector(S, 3), 8, 4), m.ground && e.cr ? DG.blast(v, s, 17, e.op ? 1.8 : 1) : m.rock ? this.rock(m.rock, e.dmg, S, true, v, s) : m.wall ? mpx.struck(m.wall, v, s, e.dmg * 0.2) : this.creditCustom(m, e.dmg, s);
       }
+      finishEmpty();
       return;
     }
     if (e.kind === "beam") {
@@ -30,6 +36,7 @@ export const SPECIAL = {
         let S = v.clone().normalize();
         this.S.add({ f: ["LENBA"], life: 8, p: v, s: 0.45 * e.scl, a: 0.75, k: 0.09, m: 2, c: f.map((T) => T * d) }), m.rock ? this.rock(m.rock, e.dmg * 0.5, S, true, v, s) : m.wall ? mpx.struck(m.wall, v, s, e.dmg * 0.15) : m.ground && e.cr && R() < 0.35 ? DG.blast(v, s, 2, 0.8) : this.creditCustom(m, e.dmg, s);
       }
+      finishEmpty();
       return;
     }
     if (e.kind === "hitscan" || e.kind === "rail") {
@@ -42,6 +49,7 @@ export const SPECIAL = {
         }
       }
       for (let [m, y] of g.values()) this.creditCustom(m, e.dmg * y, s);
+      finishEmpty();
       return;
     }
     for (let p = 0; p < e.cnt; p++) {
@@ -52,6 +60,7 @@ export const SPECIAL = {
       } else g = e.sprd > 0 ? h(u(e.sprd), u(e.sprd)) : s.clone();
       this.spawnCustomProj(e, i, g, o, A);
     }
+    finishEmpty();
   },
   rayCustom(t, e, i, s, o, r, a, l, h) {
     let u = t.clone().addScaledVector(e, s), [A, f] = this.near(t, u, true), d = this.ground(t, u, f, 0.8);
@@ -76,7 +85,7 @@ export const SPECIAL = {
     i.kind === "bfg" || i.kind === "vortex" ? this.S.green(t, o) : this.S.boom(t, o, A);
     for (let f = 0; f < (this.low ? 3 : 7); f++) this.S.add({ f: ["FLARB"], life: 16, p: t1.copy(t).addScaledVector(t2.set(R() - 0.5, R() - 0.5, R() - 0.5), 12e-4 * A), s: 2.2 * A, a: 0.75, k: 0.045, m: 2, c: h.map((d) => d * u) });
     for (let f = 0; f < (this.low ? 10 : 24); f++) this.S.add({ f: ["SPKBA"], life: 28, p: t, v: t2.set(R() - 0.5, R() - 0.5, R() - 0.5).normalize().multiplyScalar(8 + R() * 14 * A), s: 0.12 * A, a: 1, k: 0.034, m: 2, g: 0.3, c: h.map((d) => d * u) });
-    i.cr >= 3 ? (snd.play("bfg_boom", 1.15 * r + 0.08), snd.play("boom_deep2", 0.6 * r + 0.04, 0.6)) : snd.play(R() < 0.5 ? "bd_explode1" : "bd_explode2", 0.65 * r + 0.03), S.shake = Math.max(S.shake, (i.cr >= 3 ? 3.2 : 1.5) / (1 + a / 10));
+    i.cr >= 3 ? (snd.play("bfg_boom", 1.15 * r + 0.08), snd.play("boom_deep2", 0.6 * r + 0.04, 0.6)) : snd.play(R() < 0.5 ? "explo_big1" : "explo_big2", 0.7 * r + 0.03), S.shake = Math.max(S.shake, (i.cr >= 3 ? 3.2 : 1.5) / (1 + a / 10));
     for (let f of [...near.hits]) f !== S.car && f.c.distanceTo(t) * 1e3 < l * 0.7 + f.r && this.rock(f, i.dmg, o, true, f.car || f.wreck ? t : null, e);
     EA.note('blast', t, 130, true); SR.jolt(t, l * 1.5, true);
     mpx.blast?.(t, l, i.dmg * 0.45);

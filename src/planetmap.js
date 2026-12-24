@@ -85,7 +85,7 @@ export class PlanetMap3D {
       color: 0x34d6f4,
       wireframe: true,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.085,
       depthWrite: false,
     });
     this.wire = new THREE.Mesh(new THREE.SphereGeometry(1.001, 24, 16), this.wireMat);
@@ -163,7 +163,7 @@ export class PlanetMap3D {
     this.root.add(this.meMesh);
 
     this.meRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.4, 1.85, 28),
+      new THREE.RingGeometry(1.35, 1.62, 32),
       new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false })
     );
     this.meRing.renderOrder = 10;
@@ -252,7 +252,7 @@ export class PlanetMap3D {
   wholePlanet() {
     this.followMe = false;
     this.targetT.set(0, 0, 0);
-    this.distT = 3.2;
+    this.distT = 3.7;
     this.el = 0.42;
   }
 
@@ -295,7 +295,7 @@ export class PlanetMap3D {
     // Build InstancedMesh for excavated cavities (exact scaled positions) + crisp connecting line segments
     const inst = new THREE.InstancedMesh(this.tunnelGeo, this.tunnelMat, list.length);
     const m4 = new THREE.Matrix4(), q = new QU(), sc = new V(), pos = new V();
-    const minRad = Math.max(0.0028, this.dist * 0.0065);
+    const minRad = this.dist * 0.0045;
     const pts = [];
     for (let i = 0; i < list.length; i++) {
       const [x, y, z, radM] = list[i];
@@ -375,8 +375,8 @@ export class PlanetMap3D {
     const nTrail = this.rebuildTrail(b);
 
     // Update player marker, heading arrow & surface plumb line
-    const pulse = 1 + 0.16 * Math.sin(time * 5);
-    const mScale = Math.max(0.0012, this.dist * 0.018);
+    const pulse = 1 + 0.14 * Math.sin(time * 5);
+    const mScale = Math.max(0.0008, this.dist * 0.0085);
     this.meMesh.position.copy(pn);
     this.meMesh.scale.setScalar(mScale * pulse);
 
@@ -417,15 +417,15 @@ export class PlanetMap3D {
       const q = v.clone().project(this.cam);
       return q.z > 1 || q.z < -1 ? null : [(q.x * 0.5 + 0.5) * w, (0.5 - q.y * 0.5) * h];
     };
-    const tag = (v, text, col, bold = 0) => {
+    const tag = (v, text, col, bold = 0, dy = 4) => {
       const pt = proj(v);
       if (!pt) return;
       x.font = `${bold ? 800 : 600} ${bold ? 12 : 10.5}px ${FONT}`;
       x.lineWidth = 3;
       x.strokeStyle = 'rgba(3,8,15,.85)';
-      x.strokeText(text, pt[0] + 8, pt[1] + 4);
+      x.strokeText(text, pt[0] + 10, pt[1] + dy);
       x.fillStyle = col;
-      x.fillText(text, pt[0] + 8, pt[1] + 4);
+      x.fillText(text, pt[0] + 10, pt[1] + dy);
     };
 
     // Axis labels
@@ -434,11 +434,11 @@ export class PlanetMap3D {
     tag(new V(0, 1.42, 0).applyQuaternion(axQ), '+Y', '#56f09a', 1);
     tag(new V(0, 0, 1.42).applyQuaternion(axQ), '+Z', '#34d6f4', 1);
 
-    // Surface anchor & player label
+    // Surface anchor & player label (offset vertically so they never collide)
     const depthM = Math.max(0, (b.R - p.length()) * 1000);
     const depthStr = depthM >= 1000 ? (depthM / 1000).toFixed(2) + ' km deep' : Math.round(depthM) + ' m deep';
-    tag(pn, depthM > 2 ? `YOU (${depthStr})` : 'YOU', '#ff7ac8', 1);
-    if (depthM > 4) tag(dir, 'SURFACE', '#34d6f4');
+    tag(pn, depthM > 2 ? `YOU (${depthStr})` : 'YOU', '#ff7ac8', 1, 14);
+    if (depthM > 4) tag(dir, 'SURFACE', '#34d6f4', 0, -10);
     if (b.key === 'gnosis') {
       tag(dirOf(80, 20, new V()).multiplyScalar(1.04), 'CORE SHAFT', '#d088ff');
       tag(new V(0, 0, 0), 'HOLLOW CORE', '#b47aff');

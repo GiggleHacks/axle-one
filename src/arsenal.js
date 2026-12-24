@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import * as M from './main.js'; import { S, cam, canvas, groundAt, small, solid, touch } from './main.js'; import { mp, tx } from './mp.js'; import * as RU from './ruin.js'; import { LIE, buried, prize, holds, spots, hash as named } from './spawns.js'; import * as snd from './audio.js'; import { label } from './cmd.js';
 const V = THREE.Vector3, QU = THREE.Quaternion;
-let t1 = new V(), t2 = new V(), t3 = new V(), qa = new QU(), VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', KEY = "axle.arsenal.v1", FOUND = "axle.found.v1", AR = { list: [], by: [], ready: false, inv: [], found: new Set(), near: null, drops: [], mpDrops: new Map(), open: false }, sprites = new Map(), grp, hud, world, prompt, drawer, beamG, moteG, onBody = "", asked = new Set();
+let t1 = new V(), t2 = new V(), t3 = new V(), qa = new QU(), VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', KEY = "axle.arsenal.v2", FOUND = "axle.found.v2", AR = { list: [], by: [], ready: false, inv: [], found: new Set(), near: null, drops: [], mpDrops: new Map(), open: false }, sprites = new Map(), grp, hud, world, prompt, drawer, beamG, moteG, onBody = "", asked = new Set();
 const getWeapon = idx => AR.by[idx] || null;
 function hash(n) {
   let t = 2166136261;
@@ -21,7 +21,7 @@ function rng(n) {
 function load() {
   try {
     let n = JSON.parse(localStorage.getItem(KEY) || "[]");
-    Array.isArray(n) && (AR.inv = n.filter((t) => t && Number.isInteger(t.idx) && t.idx >= 0 && t.idx < 1000 && t.idx !== 2 && t.ammo >= 0));
+    Array.isArray(n) && (AR.inv = n.filter((t) => t && Number.isInteger(t.idx) && t.idx >= 0 && t.idx < 1000 && t.ammo > 0));
   } catch {
     AR.inv = [];
   }
@@ -49,6 +49,15 @@ function getSprite(n) {
   if (!e) return null;
   let i = { img: null, lifted: null, tex: null, ready: false };
   sprites.set(n, i);
+  if (e.icon) {
+    let s = new Image();
+    return s.crossOrigin = "anonymous", s.onload = () => {
+      i.img = s;
+      let p = new THREE.Texture(s);
+      p.colorSpace = THREE.SRGBColorSpace, p.needsUpdate = true, i.tex = p, i.ready = true;
+      for (let g of AR.drops) g.wid === n && g.mesh?.iconMat && (g.mesh.iconMat.map = p, g.mesh.iconMat.needsUpdate = true, g.mesh.icon && (g.mesh.icon.visible = true));
+    }, s.src = e.icon + "?v=" + VER, i;
+  }
   let s = new Image();
   return s.crossOrigin = "anonymous", s.onload = () => {
     i.img = s;
@@ -74,7 +83,7 @@ async function init(n, t) {
   try {
     let e = await fetch("arsenal/weapons.json?v=" + VER);
     if (e.ok) {
-      AR.list = (await e.json()).filter(w => w && w.id !== "bloom-flamethrower" && !/uac\s*flamethrower/i.test(w.name || ""));
+      AR.list = (await e.json()).filter(w => w && w.gid !== "bd3d");
       for (const w of AR.list) AR.by[w.idx] = w;          // numbers stay as they were when weapons are taken out of the game, so look one up in here
       const n = AR.inv.length; AR.inv = AR.inv.filter((w) => AR.by[w.idx]); n !== AR.inv.length && saveInv();
       AR.ready = true;
@@ -104,6 +113,8 @@ function page() {
 #arsenal .it{background:#0b1a2b;border:1px solid #16344d;border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:5px}
 #arsenal .it.eq{border-color:#56f09a;box-shadow:inset 0 0 0 1px rgba(86,240,154,.22)}
 #arsenal .it .top{display:flex;justify-content:space-between;gap:6px;align-items:baseline}
+#arsenal .it .th{height:82px;background:radial-gradient(circle at 50% 50%,#14283e,#07111d);border:1px solid #16344d;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#arsenal .it .th img{max-width:100%;max-height:100%;object-fit:contain}
 #arsenal .it .nm{font-weight:700;color:#eef7fc;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #arsenal .it .am{color:#ffce54;font-weight:700;font-size:12px;flex-shrink:0}
 #arsenal .it .tr{font-size:10.5px;color:#34d6f4}
@@ -142,7 +153,7 @@ function renderDrawer() {
     n.innerHTML = '<div class="empty">No special weapons discovered yet.<br>Explore distant planets and look for subtle shimmering glints on the horizon.<br>Press <b>F</b> near a weapon to pick it up, and <b>G</b> to drop it for another player.</div>';
     return;
   }
-  let i = AR.inv.map((s, o) => ({ slot: s, i: o, w: AR.by[s.idx] })).filter((s) => s.w && (!t || (s.w.name + " " + s.w.traits + " " + s.w.mod).toLowerCase().includes(t)));
+  let i = AR.inv.map((s, o) => ({ slot: s, i: o, w: AR.by[s.idx] })).filter((s) => s.w && (!t || (s.w.name + " " + s.w.traits + " " + (s.w.game || "") + " " + (s.w.cat || "") + " " + s.w.mod).toLowerCase().includes(t)));
   if (!i.length) {
     n.innerHTML = `<div class="empty">No collected weapons match "${t}".</div>`;
     return;
@@ -150,7 +161,7 @@ function renderDrawer() {
   n.innerHTML = "";
   for (let { slot: s, i: o, w: r } of i) {
     let a = document.createElement("div");
-    a.className = "it" + (o === e ? " eq" : ""), a.innerHTML = `<div class="top"><span class="nm">${r.name}</span><span class="am">${s.ammo}/${s.max}</span></div><div class="tr">${r.traits}</div><div class="md">${r.mod} \xB7 DMG ${r.dmg}${r.cnt > 1 ? "\xD7" + r.cnt : ""}</div><div class="bt"><button class="eqb">${o === e ? "Equipped" : "Equip"}</button><button class="drb">Drop</button></div>`, a.querySelector(".eqb").onclick = () => {
+    a.className = "it" + (o === e ? " eq" : ""), a.innerHTML = `${r.icon ? `<div class="th"><img src="${r.icon}?v=${VER}" alt="" loading="lazy"></div>` : ""}<div class="top"><span class="nm">${r.name}</span><span class="am">${s.ammo}/${s.max}</span></div><div class="tr">${r.traits}</div><div class="md">${r.game || r.mod} \xB7 DMG ${r.dmg}${r.cnt > 1 ? "\xD7" + r.cnt : ""}</div><div class="bt"><button class="eqb">${o === e ? "Equipped" : "Equip"}</button><button class="drb">Drop</button></div>`, a.querySelector(".eqb").onclick = () => {
       S.gun = true, M.gun.pickSpecial(o), toggleDrawer(false);
     }, a.querySelector(".drb").onclick = () => {
       dropInvIndex(o), renderDrawer();
@@ -196,7 +207,7 @@ void main() {
 function marker(n, t) {
   let e = new THREE.Group(), i = new THREE.Color(t[0], t[1], t[2]), s = new THREE.ShaderMaterial({ uniforms: { uCol: { value: i }, uAlpha: { value: 0.24 }, uTime: { value: 0 } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), o = new THREE.Mesh(beamG, s);
   e.add(o);
-  let r = getSprite(n), a = new THREE.MeshBasicMaterial({ map: r?.tex || null, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide, depthWrite: false, color: 16777215 }), l = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.78), a);
+  let r = getSprite(n), a = new THREE.MeshBasicMaterial({ map: r?.tex || null, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide, depthWrite: false, color: 16777215 }), l = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.8), a);
   l.position.y = 0.78, l.visible = !!(r && r.tex), e.add(l);
   let h = new THREE.MeshBasicMaterial({ color: i, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false }), u = new THREE.Mesh(moteG, h), A = new THREE.Mesh(moteG, h);
   e.add(u, A);
@@ -295,6 +306,13 @@ function dropInvIndex(n) {
   let i = S.man, s = i.pos.clone().addScaledVector(i.h, 22e-4);
   return s.setLength(groundAt(s)), spawnGroundDrop(t.idx, t.ammo, s, mp.me?.name || "You", true), snd.play("ev_drop", 0.75), hud.toast(`Dropped ${e.name}`, `${t.ammo} rounds remaining \u2014 anyone can pick it up.`), true;
 }
+function discardEmpty(n) {
+  if (n < 0 || n >= AR.inv.length) return false;
+  let t = AR.inv[n], e = AR.by[t.idx];
+  AR.inv.splice(n, 1), saveInv(), button(), AR.open && renderDrawer();
+  M.gun && (M.gun.sp === n ? (M.gun.sp = -1, M.gun.spAnim = null, M.gun.key = '', M.gun.pick(0)) : M.gun.sp > n && M.gun.sp--);
+  return snd.play("ev_drop", 0.7), e && hud.toast(`${e.name} empty`, "Out of bullets — dropped from your inventory."), true;
+}
 function dropCurrent() {
   return !M.gun || M.gun.sp < 0 ? (hud.toast("Default weapon", "Default loadout weapons cannot be dropped. Equip a discovered weapon first."), false) : dropInvIndex(M.gun.sp);
 }
@@ -374,4 +392,4 @@ function debugSpawnWeapon(n = -1) {
   return i.setLength(groundAt(i)), spawnGroundDrop(t, e.ammo, i, "", false), e;
 }
 
-export { AR, addWeaponToInv, debugSpawnWeapon, dropCurrent, dropInvIndex, fresh, getSprite, getWeapon, got, init, pickupNear, renderDrawer, saveInv, spawnGroundDrop, spawnRewardFountain, toggleDrawer, update, visModel };
+export { AR, addWeaponToInv, debugSpawnWeapon, discardEmpty, dropCurrent, dropInvIndex, fresh, getSprite, getWeapon, got, init, pickupNear, renderDrawer, saveInv, spawnGroundDrop, spawnRewardFountain, toggleDrawer, update, visModel };

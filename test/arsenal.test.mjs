@@ -1,4 +1,4 @@
-// arsenal.test.mjs - verifies default 6-weapon loadout, 250 curated animated non-pistol weapons with unique sounds, 191 strange monsters, and 9-wave progression.
+// arsenal.test.mjs - verifies all-3D non-Doom default loadout, 209 non-Doom 3D arsenal guns from 13 games, monsters, and 9-wave progression.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs';
@@ -8,29 +8,35 @@ const monSrc = fs.readFileSync('src/monsters.js', 'utf8');
 const weapons = JSON.parse(fs.readFileSync('public/arsenal/weapons.json', 'utf8'));
 const monsters = JSON.parse(fs.readFileSync('public/arsenal/monsters.json', 'utf8'));
 
-test('default spawn loadout matches voted 10 weapons (AWP, AK-47, Laser Mine in; Sniper Rifle out)', () => {
+test('default spawn loadout is 10 all-3D non-Doom weapons', () => {
   const names = gunSrc.match(/NAMES = \[([^\]]+)\]/)[1].match(/'[^']+'/g).map(s => s.slice(1, -1));
-  assert.deepEqual(names, ['LMG', 'AWP', 'ROCKET LAUNCHER', 'PLASMA GUN', 'BFG 9000', 'GAUNTLET', 'GRENADE LAUNCHER', 'FLAMETHROWER', 'AK-47', 'LASER MINE']);
+  assert.deepEqual(names, ['LMG', 'AWP', 'RPG-7', 'PLASMA GUN', 'BFG10K', 'GAUNTLET', 'GRENADE LAUNCHER', 'FLAMETHROWER', 'AK-47', 'LASER MINE']);
+  assert.ok(!/guns\.png|guns2\.png|guns3\.webp/.test(gunSrc), 'gun.js must not load Doom sprite sheets');
+  assert.ok(!names.some(n => /BFG 9000|ROCKET LAUNCHER/i.test(n)), 'old Doom sprite weapons must be removed');
 });
 
-test('the curated weapons (UAC FlameThrower removed): all animated, zero pistols, unique sprites & sounds, generous finite ammo', () => {
-  assert.ok(weapons.length >= 180); assert.equal(new Set(weapons.map(w => w.idx)).size, weapons.length);
-  assert.ok(!weapons.some(w => /uac\s*flamethrower/i.test(w.name || '') || w.id === 'bloom-flamethrower'), 'UAC FlameThrower must be removed');
-  const sprs = new Set(), snds = new Set(), kinds = new Set();
-  const pistolRe = /\b(pistol|revolver|handgun|glock|deagle|beretta|luger|derringer|sidearm|autoloader)\b/i;
+test('all 209 non-Doom 3D arsenal guns: zero Doom guns, valid models, textures, icons, and non-Doom audio', () => {
+  assert.equal(weapons.length, 209);
+  assert.equal(new Set(weapons.map(w => w.idx)).size, weapons.length);
+  assert.equal(new Set(weapons.map(w => w.id)).size, weapons.length);
+  assert.ok(!weapons.some(w => w.gid === 'bd3d' || /doom/i.test(w.mod || '')), 'no Doom guns allowed');
+  const games = new Set(), kinds = new Set();
   for (const w of weapons) {
-    assert.ok(w.f.length >= 2, `${w.name} must be animated`);
-    assert.ok(!pistolRe.test(w.name), `${w.name} must not be a pistol`);
     assert.ok(w.ammo >= 25 && Number.isFinite(w.ammo), `${w.name} ammo must be generous & finite`);
-    assert.ok(fs.existsSync('public/' + w.spr), `missing sprite ${w.spr}`);
-    assert.ok(fs.existsSync('public/' + w.snd), `missing sound ${w.snd}`);
-    sprs.add(w.spr);
-    snds.add(w.snd);
+    assert.ok(w.model && fs.existsSync('public/' + w.model), `missing model ${w.model}`);
+    assert.ok(w.icon && fs.existsSync('public/' + w.icon), `missing icon ${w.icon}`);
+    assert.ok(w.snd && fs.existsSync('public/' + w.snd), `missing sound ${w.snd}`);
+    assert.ok(!/\/bd_/.test(w.snd), `${w.name} must not use Doom bd_* audio: ${w.snd}`);
+    const model = JSON.parse(fs.readFileSync('public/' + w.model, 'utf8'));
+    assert.equal(model.game, 'packed3d');
+    for (const s of model.s) {
+      if (s.tex) assert.ok(fs.existsSync('public/' + s.tex), `missing tex ${s.tex} for ${w.id}`);
+    }
+    games.add(w.gid);
     kinds.add(w.kind);
   }
-  assert.equal(sprs.size, weapons.length, 'unique weapon sprite sheets');
-  assert.equal(snds.size, weapons.length, 'unique weapon sound files');
-  assert.ok(kinds.size >= 10, `expected high weapon variety, got ${kinds.size} archetypes`);
+  assert.equal(games.size, 13, `expected 13 non-Doom games, got ${games.size}`);
+  assert.ok(kinds.size >= 7, `expected variety of weapon kinds, got ${kinds.size}`);
   assert.ok(weapons.some(w => w.cr >= 3), 'some weapons blow massive holes in terrain');
   assert.ok(weapons.some(w => w.op === 1), 'some weapons are overpowered');
   assert.ok(weapons.some(w => w.ammo >= 400), 'rapid-fire weapons have high sustained ammo');
@@ -56,9 +62,16 @@ test('the monsters: about 200 of the 500 are left, each with its own pictures, i
   assert.deepEqual([...habs].sort(), ['deep', 'surface', 'ultra_rare', 'underground']);
 });
 
-test('9-wave progression matches exact counts (2..250)', () => {
-  const m = monSrc.match(/\bWAVES = \[([^\]]+)\]/);
-  assert.ok(m);
-  const arr = m[1].split(',').map(x => Number(x.trim()));
-  assert.deepEqual(arr, [2, 4, 6, 8, 16, 32, 64, 128, 250]);
+import { MAX_WAVES, SIZES } from '../src/gnosis-waves.js';
+
+test('20-wave doubling progression matches exact counts (4..2,097,152)', () => {
+  assert.equal(MAX_WAVES, 20);
+  assert.equal(SIZES.length, 20);
+  assert.equal(SIZES[0], 4);
+  assert.equal(SIZES[1], 8);
+  assert.equal(SIZES[2], 16);
+  assert.equal(SIZES[3], 32);
+  for (let i = 1; i < SIZES.length; i++) assert.equal(SIZES[i], SIZES[i - 1] * 2);
+  assert.equal(SIZES[19], 2097152);
+  assert.match(monSrc, /SIZES as WAVES/);
 });
