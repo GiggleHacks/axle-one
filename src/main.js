@@ -1,4 +1,4 @@
-// main.js v1.2 - AXLE ONE. State, flight, landing, walking, spacewalks, cameras.
+// main.js v1.2 - Mega Man Galaxy. State, flight, landing, walking, spacewalks, cameras.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'; import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'; import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'; import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import * as EP from './ephem.js'; import { bodies, list, diff, baseRadius, dirOf, latOf, lonOf } from './ephem.js'; import { C as CITY } from './city.js'; import { Q, makeDetail, setAniso, tex, net } from './planet.js'; import { loadStars, cat, GC, NGP, GCD } from './sky.js'; import { World, alignStars } from './world.js'; import { Near } from './near.js'; import { Sats } from './sats.js'; import { Ship, Cockpit, REST, K as SK, DIM } from './ship.js';
