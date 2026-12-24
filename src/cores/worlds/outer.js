@@ -244,7 +244,7 @@ const ariel = {
 // ================================================================ Umbriel: the dark one
 const umbriel = {
   key: 'umbriel', name: 'The Midnight Ring Crypt', place: 'under the bright ring of Wunda crater', site: [-8, -86], difficulty: 3,
-  theme: { rock: '#121216', rock2: '#050508', vein: '#5a48d0', fog: '#000000', dens: .0046, amb: '#06060c', light: '#ffffff', lightI: 2.3, reach: 62 },
+  theme: { rock: '#121216', rock2: '#050508', vein: '#5a48d0', fog: '#000000', dens: .0046, amb: '#1c1c2c', fill: 2.6, light: '#ffffff', lightI: 2.3, reach: 62 },
   strata: [
     { name: 'Soot-black crust', to: 50, hard: 2, temp: -198, atm: 0, color: '#141416', story: 'The ice is black as soot. Your beam goes in and does not come out. High beams, or night sight.' },
     { name: 'Lightless shafts', to: 110, hard: 2.5, temp: -205, atm: 0, color: '#0e0e12' },
@@ -377,7 +377,7 @@ const titania = {
 // ================================================================ Oberon: the heart that beats
 const oberon = {
   key: 'oberon', name: 'The Red-Vein Relic Cavern', place: 'under the dark floor of Hamlet crater', site: [-46, 44], difficulty: 4,
-  theme: { rock: '#5c3c3a', rock2: '#1e1012', vein: '#c01830', fog: '#0c0305', dens: .0038, amb: '#2a0c10', light: '#ff3848', lightI: 2.4, reach: 105 },
+  theme: { rock: '#5c3c3a', rock2: '#1e1012', vein: '#c01830', fog: '#0c0305', dens: .0038, amb: '#6a262e', fill: 2, light: '#ff3848', lightI: 2.4, reach: 105 },
   strata: [
     { name: 'Ancient crater floor', to: 50, hard: 2, temp: -198, atm: 0, color: '#7a625e', story: 'Old ground, grey and red, hit more times than anybody counted.' },
     { name: 'Rust-streaked shafts', to: 110, hard: 3, temp: -180, atm: 0, color: '#6e382c' },
@@ -548,7 +548,7 @@ const triton = {
   twists: [
     { use: 'particles', kind: 'snow', n: 900, speed: .9, dir: [1, -.14, .1], color: '#ffeef4', size: 1.3 },
     { use: 'pads', list: [[.34, -.708, -.34], [-.14, -.708, -.46], [.1, -.708, .46]], power: 12, period: 7, color: '#3a3038', sound: 'pop' },
-    { use: 'wind', period: 17, dur: 5, speed: 4, sound: 'whistle' },
+    { use: 'wind', period: 17, dur: 5, speed: 2, sound: 'whistle' },          // a lean you have to walk against, not a fall off the bridge
   ],
   story: { mouth: 'Grey-pink dimples all round, and a soft pop from down below.', enter: 'Pink and mint overhead, black frost underfoot, and tall black geysers breathing round the edge.' },
   sounds: {

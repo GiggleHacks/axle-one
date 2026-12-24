@@ -8,10 +8,11 @@ const onShell = (R, r, v = new V()) => { do v.set(r() * 2 - 1, r() * 2 - 1, r() 
 export const TWIST = {
   // gusts out of the middle: you, the dust and the rockets all curve away
   wind(x, { period = 12, dur = 4, speed = 7, sound } = {}) {
-    let next = period * .5, end = 0; const dir = new V(), m = x.me, R = x.rng;
+    let next = -1, end = 0; const dir = new V(), m = x.me, R = x.rng;
     return { update() {
+      if (next < 0 || Math.abs(next - x.t) > period * 2) next = x.t + period * .5;
       if (x.t > next) { next = x.t + period * (.7 + R() * .6); end = x.t + dur; const a = Math.atan2(m.z, m.x) + (R() < .5 ? 1 : -1) * (.9 + R() * .7); dir.set(Math.cos(a), 0, Math.sin(a)); if (sound && m.inside) x.sound(sound, null, { v: .8 }); }
-      const k = x.t < end ? Math.sin((end - x.t) / dur * Math.PI) : 0; x.windNow.copy(dir).multiplyScalar(k * speed); if (k > 0 && m.inside) { x.push(dir.x * k * speed * x.dt, 0, dir.z * k * speed * x.dt); x.shake(.25 * k); }
+      const k = x.t < end ? Math.sin((end - x.t) / dur * Math.PI) : 0; x.windNow.copy(dir).multiplyScalar(k * speed); if (k > 0 && m.inside && !(m.x > x.R - 18 && Math.abs(m.z) < 8)) { x.push(dir.x * k * speed * x.dt, 0, dir.z * k * speed * x.dt); x.shake(.25 * k); }
     } };
   },
   // a standing wind round the outside: get into it and it flings you round

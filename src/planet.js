@@ -102,7 +102,7 @@ export class Planet {
     const a = ATM[k], R = b.R; this.atm = a; const inv = v => col(v).multiplyScalar(R);
     this.u = {
       uSun: { value: new V(1, 0, 0) }, uCam: { value: new V() }, uInv: { value: 1 }, uMap: { value: d.tex ? tex(this.kind === 'sun' ? 'sun' : d.tex) : white() }, uNight: { value: k === 'earth' ? tex('earth_night') : white() }, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 0 }, uTileTint: { value: col(IMG[k]?.tint || [1, 1, 1]) },
-      uDetT: { value: detTex }, uDetA: { value: 0 }, uBump: { value: k === 'earth' ? .35 : 1 }, uTime: { value: 0 }, uAmb: { value: .012 }, uShine: { value: new THREE.Vector4(0, 1, 0, 0) }, uSea: { value: k === 'earth' ? 1 : 0 }, uGas: { value: 0 }, uFade: { value: 1 }, uTint: { value: col((d.color || d.look || [1, 1, 1]).map(x => d.color ? x ** 2.2 * .3 : x)) }, uNorth: { value: new V(0, 1, 0) },
+      uDetT: { value: detTex }, uDetA: { value: 0 }, uBump: { value: k === 'earth' ? .35 : 1 }, uTime: { value: 0 }, uBio: { value: 0 }, uAmb: { value: .012 }, uShine: { value: new THREE.Vector4(0, 1, 0, 0) }, uSea: { value: k === 'earth' ? 1 : 0 }, uGas: { value: 0 }, uFade: { value: 1 }, uTint: { value: col((d.color || d.look || [1, 1, 1]).map(x => d.color ? x ** 2.2 * .3 : x)) }, uNorth: { value: new V(0, 1, 0) },
       uRing: { value: new THREE.Vector4(1, 2, 0, 0) }, uRingT: { value: null }, uThin: { value: 0 }, uCol: { value: col(rich(b.T)) }, uSunSoft: { value: 0 }, uSite: { value: new THREE.Matrix4() }, uSiteS: { value: new THREE.Vector2() }, uLamp: { value: new THREE.Vector4() }, ...TORCH, uNite: { value: new THREE.Vector2(1, 0) }, uExp: { value: k === 'earth' ? .92 : 1 },
       uBR: { value: a ? inv(a.r) : new V() }, uBM: { value: a ? inv(a.m) : new V() }, uBO: { value: a?.o ? inv(a.o) : new V() }, uAtm: { value: new THREE.Vector4(a ? 1 + a.top / R : 1, a ? a.H / R : 1, a ? a.HM / R : 1, a ? a.g : 0) }, uSunI: { value: a ? a.I : 0 }, uOz: { value: 0 }, uHz: { value: col(a?.hz || [1, 1, 1]) }, uOzCol: { value: new V(25 / R, 15 / R, 0) },
     };
@@ -128,13 +128,20 @@ export class Planet {
   level(dir, h) {                                            // people landed where it was flat: no hills of ours there
     const s = nearest(dir, 1100); if (!s) return h; const [f, d] = s, r = this.b.R, c = spot(f), w = 1 - THREE.MathUtils.smoothstep(d, 140, 1100); let b = this.lev?.[f.n]; if (b === undefined) { b = (demData.moon ? demAt(demData.moon, f.la, f.lo) / 1000 : 0) + hills(c[0] * r, c[1] * r, c[2] * r, r, .3) + relief('moon', c[0] * r, c[1] * r, c[2] * r, .3); if (demData.moon) (this.lev ||= {})[f.n] = b; } return h + (b + (h - b) * .035 - h) * w;
   }
+  // the radius of the ground at full detail, the same however much of it has been drawn yet: a hollow core is laid out from this (cores/index.js). null until the heights are in
+  exact(dir) {
+    const b = this.b, k = b.key, u = new V().copy(dir).normalize(), lat = latOf(u), lon = lonOf(u), base = baseRadius(b, u);
+    if (k === 'earth') { const s = 2 ** 13, fx = (lon + 180) / 360 * s, fy = mercY(Math.max(-85.05, Math.min(85.05, lat))) * s, t = demTile(13, Math.floor(fx), Math.floor(fy)); if (!t.d) return null; const X = Math.max(0, Math.min(254.99, (fx % 1) * 256 - .5)), Y = Math.max(0, Math.min(254.99, (fy % 1) * 256 - .5)), i = X | 0, j = Y | 0, a = X - i, c = Y - j, Z = t.d; return base + Math.max(0, ((Z[j * 256 + i] * (1 - a) + Z[j * 256 + i + 1] * a) * (1 - c) + (Z[j * 256 + 256 + i] * (1 - a) + Z[j * 256 + 257 + i] * a) * c) / 1000); }
+    if (DEM[k] && !demData[k]) { this.wait ||= loadDem(k).catch(() => { }).finally(() => this.wait = null); return null; }
+    return base + (this.kind !== 'sun' ? this.height(u, lat, lon, (this.img?.merc ? 2 : 1) * Math.PI * b.R / 2 ** this.maxZ / N, null) : 0);
+  }
   // one piece of ground. Returns false while it is not finished: elevation still loading, or out of time (end: when to stop for this frame)
   build(n, end = 1e15) { n.job ??= this.making(n); let r; do r = n.job.next(); while (!r.done && performance.now() < end); if (r.done) n.job = null; return !!r.done && r.value; }
   *making(n) {
     const b = this.b, R = b.R, merc = this.img?.merc, earth = b.key === 'earth', cap = n.cap; let dt = null, dz = 0, ox = 0, oy = 0, ds = 1;
     if (earth && !cap) { dz = Math.max(0, Math.min(13, n.z - 3)); const s = 2 ** (n.z - dz); dt = demTile(dz, Math.floor(n.x / s), Math.floor(n.y / s)); if (!dt.d) return false; ds = 256 / s; ox = (n.x % s) * ds; oy = (n.y % s) * ds; }
     const g = new THREE.BufferGeometry(), nv = W * W, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), aG = new Float32Array(nv * 2), aD = new Float32Array(nv * 2), aH = new Float32Array(nv);
-    const s = 2 ** n.z, dir = new V(), P = new Float64Array(nv * 3), H = n.h = new Float32Array((N + 1) * (N + 1)); const cell = n.w / N, skirt = Math.max(n.w * .02, .002);
+    const s = 2 ** n.z, dir = new V(), P = new Float64Array(nv * 3), H = n.h = new Float64Array((N + 1) * (N + 1)); const cell = n.w / N, skirt = Math.max(n.w * .02, .002);
     const dem = (fx, fy) => { const X = Math.max(0, Math.min(254.99, ox + fx * ds - .5)), Y = Math.max(0, Math.min(254.99, oy + fy * ds - .5)), a = X | 0, e = Y | 0, u = X - a, v = Y - e, Z = dt.d; return Math.max(0, ((Z[e * 256 + a] * (1 - u) + Z[e * 256 + a + 1] * u) * (1 - v) + (Z[e * 256 + 256 + a] * (1 - u) + Z[e * 256 + 257 + a] * u) * v) / 1000); };
     const c = dirOf(n.lat, n.lon, new V()); n.hc = cap ? (cap < 0 ? 2.8 : 0) : dt ? dem(.5, .5) : this.height(c, n.lat, n.lon, cell, n); c.multiplyScalar(baseRadius(b, c) + n.hc); n.c = c; let lo = 1e9, hi = -1e9;
     const DM = 8.192, ax = Math.floor(n.lon * D * R / DM) * DM, ay = Math.floor(n.lat * D * R / DM) * DM;

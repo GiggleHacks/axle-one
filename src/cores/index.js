@@ -89,8 +89,8 @@ function apply(c) {
 }
 // ---------------------------------------------------------------- laying one out: where everything is. Cheap, and needs only the ground's height
 function plan(def, b, P) {
-  const d = dirOf(def.site[0], def.site[1], new V()), r0 = P.terrain(d.clone().multiplyScalar(b.R)), F = G.frame(def.site[0], def.site[1], r0);
-  const groundY = (x, z) => { const p = G.toWorld(F, x, 0, z, t1), l = p.length(), T = P.terrain(p); return (T * (p.x * F.u[0] + p.y * F.u[1] + p.z * F.u[2]) / l - F.r0) * 1000; };
+  const d = dirOf(def.site[0], def.site[1], new V()), high = p => P.exact ? P.exact(p) : P.terrain(p), r0 = high(d.clone().multiplyScalar(b.R)); if (r0 == null) return null; const F = G.frame(def.site[0], def.site[1], r0);
+  const groundY = (x, z) => { const p = G.toWorld(F, x, 0, z, t1), l = p.length(), T = high(p) ?? r0; return (T * (p.x * F.u[0] + p.y * F.u[1] + p.z * F.u[2]) / l - F.r0) * 1000; };
   const D = G.descent(def, groundY), c = { def, b, F, r0, groundY, path: D.path, yc: D.yc, R: D.R, seal: D.seal, mouth: D.mouth, st: R.newSeal(), static: [], cham: [], solids: [], plats: [], targets: [], twists: [], plugs: [], pockets: [], caches: [], vault: [], done: new Set(), flip: false, lastY: 0, deep: 0, inside: false, openT: null, vis: null, added: null, windNow: new V(), pulse: 1, dim: 1, flare: 0 };
   // the air: the way, the chamber, a widening where something lurks, a niche for each cache
   c.tubes = G.tubes(c.path); c.ball = { a: { x: 0, y: c.yc, z: 0 }, r: c.R }; c.alcoves = [];
@@ -262,7 +262,7 @@ export function update(dt) {
   let c = CO.cores.get(def.key); const site = c ? G.toWorld(c.F, c.mouth.x, c.mouth.y, c.mouth.z, t2) : dirOf(def.site[0], def.site[1], t2).multiplyScalar(me.length()), dist = me.distanceTo(site) * 1000;
   marker(def, b, dist, c); if (dist > 2500) return away(c);
   const W = DG.field(b); if (!W) return away(c);
-  if (!c) CO.cores.set(def.key, c = plan(def, b, P));
+  if (!c) { if (!(c = plan(def, b, P))) return away(); CO.cores.set(def.key, c); }
   if (c.added !== W.F) { for (const s of c.shapes) W.F.add(s); W.sv++; c.added = W.F; }
   if (CO.cur && CO.cur !== c) hide(CO.cur); CO.cur = c;
   const l = G.toLocal(c.F, me, {}), near = Math.hypot(l.x, l.z) < c.R * 2.4 && dist < 900;
@@ -291,7 +291,7 @@ function draw(c, l, under, walking, dt) {
   c.pulse = 1; c.roll = 0; c.gk = 1; x.t = S.ms / 1000 % 1e5; x.dt = dt; x.firing = walking && !!(I.lmb || I.hold.fire) && !!M.gun.on; if (x.firing) c.shotT = S.time;
   if (under || c.inside) for (const t of c.twists) t.update();
   if (c.roll) S.turn = c.roll; c.lastV = (c.lastV || new V()).copy(m.v);
-  c.flare = Math.max(0, c.flare - dt * 1.5); U.uPulse.value = c.pulse + c.flare; U.uTime.value = S.time % 1000; U.uFill.value = S.torchOn ? .3 : .55;
+  c.flare = Math.max(0, c.flare - dt * 1.5); U.uPulse.value = c.pulse + c.flare; U.uTime.value = S.time % 1000; U.uFill.value = (S.torchOn ? .3 : .55) * (c.def.theme.fill ?? 1);
   for (const t of c.targets) if (t.pos) worldOf(c, t.pos, t.p);
   const H = v.heart; H.spin.rotation.y = x.t * (def.chamber.heart.spin || 0); H.rings.forEach((r, i) => { r.rotation.x += dt * (.11 + i * .07) * (i % 2 ? -1 : 1); r.rotation.y += dt * .05 * (i + 1); });
   // the door, giving way
