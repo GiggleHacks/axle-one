@@ -81,7 +81,21 @@ Everywhere but Earth it is calm nearly all the time. What does happen is rare, s
 - **Encounters** (`src/mystery.js`): one every 10 to 25 minutes on foot. A figure on the skyline that is gone if you run at it, something huge crossing the sky, a field of lights, a falling star that leaves a crater with a glowing stone.
 - **Creatures** (`src/creatures.js`): none hostile by day. At night one now and then, drawn by open light and heat; walls or a sentry keep them at the edge of the light.
 
-In the console: `weather dust`, `weather off`, `encounter meteor`.
+In the console: `weather dust`, `weather off`, `encounter meteor`, `signal runner`.
+
+## The signal hunt
+
+There are always three signals around you on every solid world but Earth, and on the sea bed: one near, one a walk away, one for the ship. The radar shows which way, a ping gets faster, a light stands over the place. No pop-ups: two short lines under the radar say how far, and what you carry. It is all local, the server knows nothing about it.
+
+- Five kinds: a wreck, something buried (dig at the ring), something alive that runs (a shot stops it for five seconds), a distress call that is a trap, and chests under water. The old places of `src/anomalies.js` count as well.
+- What you carry only counts in the ship: stand beside it or get in. Every find you carry makes the next one worth 25% more, up to three times, and from the third on something comes after you. Bringing it home starts that again.
+- When you die it lies where you fell, marked on the radar and among the places on the star map. Dying again with a new haul loses the first.
+- Points in the ship unlock three things for good: 12 the scanner (says what each signal is), 35 the grappling hook on every world (`E`), 80 a stronger jetpack away from Earth.
+- `src/hunt.js`: the rules and all the numbers, plain arithmetic. `src/signals.js`: what you see and hear. The page LOG on the star map lists it. Kept in the browser under `axle.hunt`.
+
+```
+node test/play/signals.mjs hunt           # also: unlock, sea. The three can run at the same time
+```
 
 ## The streets of Earth
 

@@ -1,5 +1,5 @@
-// grapple.js v1.0 - a hook on a rope: it bites into walls, roofs, lamps, trees, cars and helicopters up to 65 m away and pulls you there. Jump lets go and throws you up. Earth only.
-import * as THREE from 'three'; import * as M from './main.js'; import { S, low, mpx } from './main.js'; import * as SR from './streets.js'; import { ST, SPEC } from './streets.js'; import * as EA from './earth.js'; import { shape, box, cyl, Pool } from './earth.js'; import * as WA from './wanted.js'; import * as snd from './audio.js';
+// grapple.js v1.0 - a hook on a rope: it bites into walls, roofs, lamps, trees, cars and helicopters up to 65 m away and pulls you there. Jump lets go and throws you up. On Earth, and on every other world once you have earned it (hunt.js): there it bites into the ground, the walls of a hole and what you built.
+import * as THREE from 'three'; import * as M from './main.js'; import { S, low, mpx } from './main.js'; import * as SR from './streets.js'; import { ST, SPEC } from './streets.js'; import * as EA from './earth.js'; import { shape, box, cyl, Pool } from './earth.js'; import * as WA from './wanted.js'; import * as snd from './audio.js'; import * as DG from './dig.js';
 const V = THREE.Vector3, Q = THREE.Quaternion, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), qa = new Q(), Y = new V(0, 1, 0);
 export const REACH = 65, G = { on: 0, st: '', at: new V(), o: null, off: null, L: 0, t: 0, n: 0 }; let P = null;          // st: fly (the hook is under way), pull, hang, back
 const CHEST = .0012, SPEED = 150;
@@ -8,10 +8,11 @@ function thing(a, d, far) { let best = far, w = null; const try1 = (o, c, r) => 
   for (const o of [...ST.live, ...ST.run]) { if (o === S.car || o.p.distanceToSquared(a) > .0052) continue; if (o.car) try1(o, o.c, SPEC[o.k].l > 7 ? 2 : 1.5); else if (o.lamp) for (let h = 1; h < 7.4; h += .7) try1(o, t2.copy(o.p).addScaledVector(EA.upOf(o.p, t3), h / 1000), .5); else if (o.tree) try1(o, t2.copy(o.p).addScaledVector(EA.upOf(o.p, t3), .003 * o.s), 1.3 * o.s); else if (o.prop && o.ph > 4) for (let h = 1; h < o.ph; h += .8) try1(o, t2.copy(o.p).addScaledVector(EA.upOf(o.p, t3), h / 1000), .8); }
   for (const o of WA.WA.helis) if (!o.dead) try1(o, o.p, 3); return w && { d: best, o: w }; }
 export function cast(a, d) {
-  const c = SR.cityOf(), far = REACH / 1000, p = new V(), solid = s => { p.copy(a).addScaledVector(d, s); return c?.inside(p) || p.length() < M.groundAt(p) - 1e-6; }; let hit = null; for (let s = .0008; s <= far; s += .0006) if (solid(s)) { let lo = s - .0006, hi = s; for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; if (solid(m)) hi = m; else lo = m; } hit = { d: lo, o: null }; break; } const w = thing(a, d, hit ? hit.d : far); return w || hit;
+  const c = SR.cityOf(), far = REACH / 1000, p = new V(), solid = s => { p.copy(a).addScaledVector(d, s); if (!EA.onEarth()) return DG.hit(p); return c?.inside(p) || p.length() < M.groundAt(p) - 1e-6; }; let hit = null; for (let s = .0008; s <= far; s += .0006) if (solid(s)) { let lo = s - .0006, hi = s; for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; if (solid(m)) hi = m; else lo = m; } hit = { d: lo, o: null }; break; } const w = thing(a, d, hit ? hit.d : far); return w || hit;
 }
 const eye = () => t1.copy(M.camF).clone(), dirNow = () => { const d = new V(0, 0, -1).applyQuaternion(M.cam.quaternion); return S.F.rot ? d.applyQuaternion(S.F.b.qInv) : d; };
-export const can = () => EA.alive() && S.mode === 'WALK' && !S.car && !S.hop && !S.dead && !S.under;
+const away = () => S.hook && S.F.rot && !S.sea && S.F.b?.key !== 'earth' && S.navAlt < 1.2;
+export const can = () => (EA.alive() || away()) && S.mode === 'WALK' && !S.car && !S.hop && !S.dead && (!S.under || !EA.onEarth());
 // E: throw it, or let go
 export function fire() {
   if (!can()) return false; if (G.on && G.st !== 'back') { drop(); return true; } if (G.on) return true; const a = eye(), d = dirNow(), up = EA.upOf(S.man.pos), r = new V().crossVectors(d, up).normalize(), u = new V().crossVectors(r, d); if (S.view !== 1) { const k = t2.copy(S.man.pos).addScaledVector(up, CHEST).sub(a).dot(d); a.addScaledVector(d, Math.max(0, k)); } let h = cast(a, d);
