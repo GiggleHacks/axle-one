@@ -53,7 +53,7 @@ test('500 curated alien monsters: unique sprites, sounds, 4 behaviors, surface/u
 });
 
 test('9-wave progression matches exact counts (2..250)', () => {
-  const m = monSrc.match(/export const WAVES = \[([^\]]+)\]/);
+  const m = monSrc.match(/\bWAVES = \[([^\]]+)\]/);
   assert.ok(m);
   const arr = m[1].split(',').map(x => Number(x.trim()));
   assert.deepEqual(arr, [2, 4, 6, 8, 16, 32, 64, 128, 250]);

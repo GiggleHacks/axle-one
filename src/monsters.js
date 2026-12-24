@@ -1,92 +1,33 @@
-// monsters.js v1.0 - 500 strange alien creatures (surface, underground, deep-digging, solitary worlds), 4 distinct behaviors, creepy atmospheric audio, rare 9-wave invasion event (2..250), and victory treasure chest.
+// monsters.js v1.0 - wild alien creatures: a few wander on every world, some are dug up from deep down, and very rarely a cry brings nine waves of them and then a chest.
+// Recovered from the live v1.12.4, whose source was never pushed: names and comments are new, the working is the same
 import * as THREE from 'three';
-import { bleed, gibs } from './blood.js';
-import * as M from './main.js';
-import { S, toW, mpx, low, touch, solid, small } from './main.js';
-import * as snd from './audio.js';
-import * as DG from './dig.js';
-import * as SG from './sentry.js';
-import { AR, spawnRewardFountain } from './arsenal.js';
-import { label } from './cmd.js';
-
-const V = THREE.Vector3, QU = THREE.Quaternion, t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new QU();
-const R = Math.random, clamp = THREE.MathUtils.clamp, TIC = 1 / 35;
-const VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0';
-const QUIET = /[?&]noaliens/.test(location.search);
-
-// Exact 9-wave progression specified
-export const WAVES = [2, 4, 6, 8, 16, 32, 64, 128, 250];
-const PREP_SECS = [12, 18, 18, 20, 22, 24, 26, 28, 30];
-const SOLITARY_WORLDS = new Set(['phobos', 'deimos', 'europa', 'enceladus', 'pluto', 'triton', 'mimas', 'vesta', 'ceres', 'charon', 'iapetus', 'miranda', 'oberon', 'ariel', 'umbriel', 'rhea', 'dione', 'tethys']);
-
-export const MON = {
-  list: [],
-  ready: false,
-  live: [],     // active creature instances on current body
-  bolts: [],    // alien projectiles
-  wave: null,   // active 9-wave invasion state or null
-  chest: null,  // active victory treasure chest or null
-  kills: 0,
-};
-
-const texCache = new Map();
-let grp, hud, world, planeGeo, boltGeo, barEl, hurtEl, bodyKey = '', nextSurfT = 0, lastDigSpawnT = -99;
-
-function hash32(s) {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
-  return h >>> 0;
+import * as M from './main.js'; import { S, cam, groundAt, small, solid, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as DG from './dig.js'; import { bleed, gibs } from './blood.js'; import { spawnRewardFountain } from './arsenal.js';
+const V = THREE.Vector3, QU = THREE.Quaternion;
+let t1 = new V(), t2 = new V(), t3 = new V(), tu = new V(), qa = new QU(), R = Math.random, clamp = THREE.MathUtils.clamp, TIC = 1 / 35, VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', NONE = /[?&]noaliens/.test(location.search), WAVES = [2, 4, 6, 8, 16, 32, 64, 128, 250], PREP = [12, 18, 18, 20, 22, 24, 26, 28, 30], LONELY = new Set(["phobos", "deimos", "europa", "enceladus", "pluto", "triton", "mimas", "vesta", "ceres", "charon", "iapetus", "miranda", "oberon", "ariel", "umbriel", "rhea", "dione", "tethys"]), MON = { list: [], ready: false, live: [], bolts: [], wave: null, chest: null, kills: 0 }, texes = new Map(), grp, hud, world, plane, boltG, bar, hurtEl, onBody = "", nextAt = 0, stirredAt = -99;
+function hash(n) {
+  let t = 2166136261;
+  for (let e = 0; e < n.length; e++) t ^= n.charCodeAt(e), t = Math.imul(t, 16777619) >>> 0;
+  return t >>> 0;
 }
-
-const upOf = p => t4.copy(p).normalize();
-const volAt = (p, reach = 32) => {
-  const me = S.mode === 'WALK' || S.mode === 'EVA' ? S.man.pos : S.pos;
-  const d = p.distanceTo(me) * 1000;
-  return d > reach * 3.5 ? 0 : 1 / (1 + (d / reach) * (d / reach));
-};
-const onFoot = () => S.mode === 'WALK' && !S.hop && !S.dead;
-
-// ---------- Billboard Sprite Material (supports log/reversed depth, UV frame crop, world light, eerie dim glow, hit flash) ----------
-function getMonTex(idx) {
-  let t = texCache.get(idx);
+var upOf = (n) => tu.copy(n).normalize(), nearness = (n, t = 32) => {
+  let e = S.mode === "WALK" || S.mode === "EVA" ? S.man.pos : S.pos, i = n.distanceTo(e) * 1e3;
+  return i > t * 3.5 ? 0 : 1 / (1 + i / t * (i / t));
+}, afoot = () => S.mode === "WALK" && !S.hop && !S.dead;
+function texOf(n) {
+  let t = texes.get(n);
   if (t) return t;
-  const def = MON.list[idx];
-  if (!def) return null;
-  t = new THREE.TextureLoader().load(def.spr + '?v=' + VER);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = THREE.NearestFilter;
-  t.minFilter = THREE.LinearFilter;
-  t.generateMipmaps = false;
-  t.flipY = false;
-  texCache.set(idx, t);
-  return t;
+  let e = MON.list[n];
+  return e ? (t = new THREE.TextureLoader().load(e.spr + "?v=" + VER), t.colorSpace = THREE.SRGBColorSpace, t.magFilter = THREE.NearestFilter, t.minFilter = THREE.LinearFilter, t.generateMipmaps = false, t.flipY = false, texes.set(n, t), t) : null;
 }
-
-function makeSpriteMat(def) {
-  const map = getMonTex(def.idx);
-  const [cw, ch, cols] = def.box;
-  const rows = Math.max(1, Math.ceil((Math.max(...def.w.map(x => x[0]), ...def.a.map(x => x[0]), ...def.d.map(x => x[0]), def.idle) + 1) / cols));
-  const mat = new THREE.ShaderMaterial({
-    uniforms: {
-      map: { value: map },
-      uUV: { value: new THREE.Vector4(0, 0, 1 / cols, 1 / rows) },
-      uLit: { value: 1.0 },
-      uFlash: { value: 0.0 },
-      uAlpha: { value: 1.0 },
-      uTint: { value: new THREE.Vector3(def.bl[0] * 0.25 + 0.1, def.bl[1] * 0.25 + 0.1, def.bl[2] * 0.25 + 0.1) },
-    },
-    transparent: true,
-    depthWrite: true,
-    side: THREE.DoubleSide,
-    vertexShader: `#include <common>
+function matOf(n) {
+  let t = texOf(n.idx), [e, i, s] = n.box, o = Math.max(1, Math.ceil((Math.max(...n.w.map((a) => a[0]), ...n.a.map((a) => a[0]), ...n.d.map((a) => a[0]), n.idle) + 1) / s)), r = new THREE.ShaderMaterial({ uniforms: { map: { value: t }, uUV: { value: new THREE.Vector4(0, 0, 1 / s, 1 / o) }, uLit: { value: 1 }, uFlash: { value: 0 }, uAlpha: { value: 1 }, uTint: { value: new V(n.bl[0] * 0.25 + 0.1, n.bl[1] * 0.25 + 0.1, n.bl[2] * 0.25 + 0.1) } }, transparent: true, depthWrite: true, side: THREE.DoubleSide, vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
 varying vec2 vUv;
 void main() {
   vUv = uv;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 #include <logdepthbuf_vertex>
-}`,
-    fragmentShader: `#include <common>
+}`, fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
 uniform sampler2D map;
 uniform vec4 uUV;
@@ -101,689 +42,301 @@ void main() {
   vec3 c = t.rgb * max(0.32, uLit) + t.rgb * uTint * 0.24;
   c = mix(c, vec3(1.5, 1.4, 1.4), uFlash);
   gl_FragColor = vec4(c, t.a * uAlpha);
-}`,
-  });
-  mat._grid = [cols, rows];
-  return mat;
+}` });
+  return r._grid = [s, o], r;
 }
-
-function setFrame(mat, idx) {
-  const [cols, rows] = mat._grid;
-  const col = idx % cols, row = Math.floor(idx / cols);
-  mat.uniforms.uUV.value.set(col / cols, row / rows, 1 / cols, 1 / rows);
+function frame(n, t) {
+  let [e, i] = n._grid, s = t % e, o = Math.floor(t / e);
+  n.uniforms.uUV.value.set(s / e, o / i, 1 / e, 1 / i);
 }
-
-// ---------- Init & UI ----------
-export async function init(h, w) {
-  hud = h; world = w;
-  grp = new THREE.Group();
-  world.scene.add(grp);
-  world.hide.push(grp);
-
-  planeGeo = new THREE.PlaneGeometry(1, 1);
-  planeGeo.translate(0, 0.5, 0);
-  boltGeo = new THREE.IcosahedronGeometry(0.18, 1);
-
-  buildUI();
-
-  // Hook into digging blasts to discover underground / deep-dwelling creatures!
-  DG.D.onBlast = (c, r, depthM) => onDigBlast(c, r, depthM);
-
-  // Hook into weapon & sentry target lists!
-  const prevDrones = mpx.drones, prevDhit = mpx.dhit;
+async function init(n, t) {
+  hud = n, world = t, grp = new THREE.Group(), world.scene.add(grp), world.hide.push(grp), plane = new THREE.PlaneGeometry(1, 1), plane.translate(0, 0.5, 0), boltG = new THREE.IcosahedronGeometry(0.18, 1), page(), DG.D.onBlast = (s, o, r) => stirred(s, o, r);
+  let e = mpx.drones, i = mpx.dhit;
   mpx.drones = () => {
-    const base = prevDrones();
-    const alive = MON.live.filter(m => !m.dead);
-    return alive.length ? [...base, ...alive] : base;
+    let s = e(), o = MON.live.filter((r) => !r.dead);
+    return o.length ? [...s, ...o] : s;
+  }, mpx.dhit = (s, o, r) => {
+    if (!s.alien) return i(s, o, r);
+    let a = o === 24 ? r : { 0: 13 * r, 2: 110 * r, 3: 38, 5: 45, 8: 28, 9: 18, 10: 16, 12: 340 * r, 13: 24 * r, 14: 45, 15: 95 * r, 17: 26 }[o] ?? 20 * r;
+    damageMonster(s, a, "you");
   };
-  mpx.dhit = (o, wk, n) => {
-    if (!o.alien) return prevDhit(o, wk, n);
-    // Map weapon damage cleanly onto alien creatures!
-    const dmg = wk === 24 ? n : ({ 0: 13 * n, 2: 110 * n, 3: 38, 5: 45, 8: 28, 9: 18, 10: 16, 12: 340 * n, 13: 24 * n, 14: 45, 15: 95 * n, 17: 26 }[wk] ?? 20 * n);
-    damageMonster(o, dmg, 'you');
-  };
-
   try {
-    const r = await fetch('arsenal/monsters.json?v=' + VER);
-    if (r.ok) {
-      MON.list = await r.json();
-      MON.ready = true;
-    }
-  } catch (e) { console.error('monsters load', e); }
+    let s = await fetch("arsenal/monsters.json?v=" + VER);
+    s.ok && (MON.list = await s.json(), MON.ready = true);
+  } catch (s) {
+    console.error("monsters load", s);
+  }
 }
-
-function buildUI() {
-  const css = document.createElement('style');
-  css.textContent = `
+function page() {
+  let n = document.createElement("style");
+  n.textContent = `
 #wavebar{position:fixed;left:50%;top:56px;transform:translateX(-50%);z-index:11;display:none;align-items:center;gap:12px;background:rgba(16,6,12,.86);border:1px solid rgba(255,77,109,.65);border-radius:8px;padding:8px 16px;font:700 12.5px "JetBrains Mono",monospace;color:#ffe6ec;box-shadow:0 6px 28px rgba(0,0,0,.65),0 0 22px rgba(255,77,109,.18);backdrop-filter:blur(6px);white-space:nowrap}
 #wavebar.prep{background:rgba(6,16,28,.88);border-color:rgba(52,214,244,.65);color:#dff6ff;box-shadow:0 6px 28px rgba(0,0,0,.65),0 0 22px rgba(52,214,244,.16)}
 #wavebar button{font:700 11.5px "JetBrains Mono",monospace;border:0;border-radius:4px;padding:5px 10px;cursor:pointer;background:#34d6f4;color:#041a24}
 #wavebar button.b2{background:#56f09a;color:#041a10}
 #mhurt{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(ellipse at center,transparent 46%,rgba(175,18,52,.78))}
-body.touch #wavebar{top:auto;bottom:215px;font-size:11px;gap:7px;padding:6px 10px}`;
-  document.head.append(css);
-
-  barEl = document.createElement('div');
-  barEl.id = 'wavebar';
-  barEl.innerHTML = `<span id="wb-txt"></span><button id="wb-bld" class="b2">BUILD [B]</button><button id="wb-go">READY NOW</button>`;
-  document.body.append(barEl);
-  barEl.querySelector('#wb-go').onclick = () => { if (MON.wave?.prep > 0) MON.wave.prep = 0.2; };
-  barEl.querySelector('#wb-bld').onclick = () => window.AX?.action?.('build');
-
-  hurtEl = document.createElement('div');
-  hurtEl.id = 'mhurt';
-  document.body.append(hurtEl);
+body.touch #wavebar{top:auto;bottom:215px;font-size:11px;gap:7px;padding:6px 10px}`, document.head.append(n), bar = document.createElement("div"), bar.id = "wavebar", bar.innerHTML = '<span id="wb-txt"></span><button id="wb-bld" class="b2">BUILD [B]</button><button id="wb-go">READY NOW</button>', document.body.append(bar), bar.querySelector("#wb-go").onclick = () => {
+    MON.wave?.prep > 0 && (MON.wave.prep = 0.2);
+  }, bar.querySelector("#wb-bld").onclick = () => window.AX?.action?.("build"), hurtEl = document.createElement("div"), hurtEl.id = "mhurt", document.body.append(hurtEl);
 }
-
-// ---------- Picking Planet-Specific Creatures ----------
-function pickMonsterDef(bKey, habitat, waveMode = false) {
+function choose(n, t, e = false) {
   if (!MON.list.length) return null;
-  let pool = MON.list.filter(m => m.hab === habitat);
-  if (!pool.length) pool = MON.list;
-  if (waveMode) {
-    // Waves draw from aggressive/charger/spooky creatures with rich variety
-    pool = MON.list.filter(m => m.hab !== 'ultra_rare');
-    const h = hash32(bKey + ':wave');
-    const slice = 40;
-    const base = h % Math.max(1, pool.length - slice);
-    return pool[base + Math.floor(R() * slice)];
+  let i = MON.list.filter((r) => r.hab === t);
+  if (i.length || (i = MON.list), e) {
+    i = MON.list.filter((h) => h.hab !== "ultra_rare");
+    let r = hash(n + ":wave"), a = 40, l = r % Math.max(1, i.length - a);
+    return i[l + Math.floor(R() * a)];
   }
-  // Solitary planets always return their single signature rare creature!
-  if (SOLITARY_WORLDS.has(bKey)) {
-    const rares = MON.list.filter(m => m.hab === 'ultra_rare' || m.role === 'boss');
-    return rares[hash32(bKey + ':solo') % rares.length];
+  if (LONELY.has(n)) {
+    let r = MON.list.filter((a) => a.hab === "ultra_rare" || a.role === "boss");
+    return r[hash(n + ":solo") % r.length];
   }
-  // Each planet gets a curated local ecosystem (~18 species per planet)
-  const h = hash32(bKey + ':' + habitat);
-  const sub = [];
-  for (let i = 0; i < Math.min(18, pool.length); i++) {
-    sub.push(pool[(h + i * 37) % pool.length]);
-  }
-  return sub[Math.floor(R() * sub.length)];
+  let s = hash(n + ":" + t), o = [];
+  for (let r = 0; r < Math.min(18, i.length); r++) o.push(i[(s + r * 37) % i.length]);
+  return o[Math.floor(R() * o.length)];
 }
-
-// ---------- Spawn One Creature ----------
-export function spawnMonster(def, p, opts = {}) {
-  if (!def || !grp) return null;
-  const mat = makeSpriteMat(def);
-  const mesh = new THREE.Mesh(planeGeo, mat);
-  const [cw, ch] = def.box;
-  const aspect = clamp(cw / Math.max(1, ch), 0.45, 2.2);
-  const height = def.h * (0.9 + R() * 0.25);
-  mesh.scale.set(height * aspect, height, 1);
-  mesh.frustumCulled = true;
-  mesh.renderOrder = 8;
-  grp.add(mesh);
-
-  const beh = opts.forceHostile ? (def.rng ? 'aggressive' : 'charger') : def.beh;
-  const o = {
-    alien: 1,
-    def,
-    p: p.clone(),
-    r: def.r,
-    h: height,
-    hp: opts.hpMul ? Math.round(def.hp * opts.hpMul) : def.hp,
-    maxHp: def.hp,
-    spd: def.spd * (opts.spdMul || 1),
-    beh,
-    hostile: beh === 'aggressive' || beh === 'charger' || !!opts.forceHostile,
-    tame: beh === 'indifferent' || beh === 'passive', // sentries ignore calm passive/indifferent creatures!
-    fly: !!def.fly,
-    alt: def.fly ? 1.8 + R() * 2.4 : 0,
-    wave: !!opts.wave,
-    underground: !!opts.underground,
-    m: mesh,
-    mat,
-    anim: 'w',
-    fi: 0,
-    ft: 0,
-    dead: 0,
-    deadT: 0,
-    flinch: 0,
-    atkCd: 1.0 + R() * 1.5,
-    sndCd: 6 + R() * 14,
-    yaw: R() * 6.28,
-    turnT: 2 + R() * 4,
-    kv: new V(),
-    seenPlayer: 0,
-  };
-  setFrame(mat, def.idle);
-  if (opts.underground) {
-    // Keep at exact carved cavern position
-  } else {
-    o.p.setLength(M.groundAt(o.p) + (o.fly ? o.alt / 1000 : 0));
-  }
-  MON.live.push(o);
-  return o;
+function spawnMonster(n, t, e = {}) {
+  if (!n || !grp) return null;
+  let i = matOf(n), s = new THREE.Mesh(plane, i), [o, r] = n.box, a = clamp(o / Math.max(1, r), 0.45, 2.2), l = n.h * (0.9 + R() * 0.25);
+  s.scale.set(l * a, l, 1), s.frustumCulled = true, s.renderOrder = 8, grp.add(s);
+  let h = e.forceHostile ? n.rng ? "aggressive" : "charger" : n.beh, u = { alien: 1, def: n, p: t.clone(), r: n.r, h: l, hp: e.hpMul ? Math.round(n.hp * e.hpMul) : n.hp, maxHp: n.hp, spd: n.spd * (e.spdMul || 1), beh: h, hostile: h === "aggressive" || h === "charger" || !!e.forceHostile, tame: h === "indifferent" || h === "passive", fly: !!n.fly, alt: n.fly ? 1.8 + R() * 2.4 : 0, wave: !!e.wave, underground: !!e.underground, m: s, mat: i, anim: "w", fi: 0, ft: 0, dead: 0, deadT: 0, flinch: 0, atkCd: 1 + R() * 1.5, sndCd: 6 + R() * 14, yaw: R() * 6.28, turnT: 2 + R() * 4, kv: new V(), seenPlayer: 0 };
+  return frame(i, n.idle), e.underground || u.p.setLength(groundAt(u.p) + (u.fly ? u.alt / 1e3 : 0)), MON.live.push(u), u;
 }
-
-function clearMonsters() {
-  for (const o of MON.live) { o.m.removeFromParent(); o.mat.dispose(); }
+function clearAll() {
+  for (let n of MON.live) n.m.removeFromParent(), n.mat.dispose();
   MON.live.length = 0;
-  for (const b of MON.bolts) b.m.removeFromParent();
-  MON.bolts.length = 0;
-  if (MON.chest) { MON.chest.root.removeFromParent(); MON.chest = null; }
-  if (MON.wave) { MON.wave = null; barEl.style.display = 'none'; }
+  for (let n of MON.bolts) n.m.removeFromParent();
+  MON.bolts.length = 0, MON.chest && (MON.chest.root.removeFromParent(), MON.chest = null), MON.wave && (MON.wave = null, bar.style.display = "none");
 }
-
-// ---------- Deep Digging & Underground Discovery Hook ----------
-function onDigBlast(c, rKm, depthM) {
-  if (QUIET || !MON.ready || !S.F.rot || !S.F.b || MON.wave) return;
-  if (depthM < 14) return;
-  if (S.time - lastDigSpawnT < 14) return; // keep discoveries rare & suspenseful!
-  const underLive = MON.live.filter(m => !m.dead && m.underground).length;
-  if (underLive >= 3) return;
-
-  // Rare chance increases the deeper you dig!
-  const chance = depthM > 180 ? 0.24 : depthM > 75 ? 0.17 : 0.11;
-  if (R() > chance) return;
-  lastDigSpawnT = S.time;
-
-  const hab = depthM > 180 && R() < 0.35 ? 'ultra_rare' : depthM > 75 ? 'deep' : 'underground';
-  const def = pickMonsterDef(S.F.b.key, hab);
-  if (!def) return;
-
-  const o = spawnMonster(def, c.clone(), { underground: true });
-  if (o) {
-    if (def.s?.see) snd.playUrl(def.s.see, 0.34, 0.85 + R() * 0.2);
-    if (depthM > 75) hud.toast('Something stirred in the deep...', `You uncovered a ${def.name} (${Math.round(depthM)} m deep)`);
-  }
+function stirred(n, t, e) {
+  if (NONE || !MON.ready || !S.F.rot || !S.F.b || MON.wave || e < 14 || S.time - stirredAt < 14 || MON.live.filter((l) => !l.dead && l.underground).length >= 3) return;
+  let s = e > 180 ? 0.24 : e > 75 ? 0.17 : 0.11;
+  if (R() > s) return;
+  stirredAt = S.time;
+  let o = e > 180 && R() < 0.35 ? "ultra_rare" : e > 75 ? "deep" : "underground", r = choose(S.F.b.key, o);
+  if (!r) return;
+  spawnMonster(r, n.clone(), { underground: true }) && (r.s?.see && snd.playUrl(r.s.see, 0.34, 0.85 + R() * 0.2), e > 75 && hud.toast("Something stirred in the deep...", `You uncovered a ${r.name} (${Math.round(e)} m deep)`));
 }
-
-// ---------- Surface Quiet Exploration Spawning ----------
-function maybeSpawnSurface() {
-  const b = S.F.b;
-  if (QUIET || !MON.ready || !b || !S.F.rot || small(b) || !solid(b) || b.type === 'star' || !onFoot() || S.under > 8) return;
-  const maxHere = SOLITARY_WORLDS.has(b.key) ? 1 : 2;
-  const surfLive = MON.live.filter(m => !m.dead && !m.wave && !m.underground).length;
-  if (surfLive >= maxHere) return;
-
-  // Solitary worlds: only spawn once per visit if not already killed
-  const dist = 52 + R() * 75;
-  const ang = R() * Math.PI * 2;
-  const m = S.man, u = upOf(m.pos).clone(), rt = new V().crossVectors(m.h, u).normalize();
-  const p = m.pos.clone().addScaledVector(m.h, Math.cos(ang) * dist / 1000).addScaledVector(rt, Math.sin(ang) * dist / 1000);
-  p.setLength(M.groundAt(p));
-
-  const hab = R() < 0.08 ? 'ultra_rare' : 'surface';
-  const def = pickMonsterDef(b.key, hab);
-  if (!def) return;
-  const o = spawnMonster(def, p);
-  // Very faint distant eerie sound on rare arrival
-  if (o && def.s?.see && R() < 0.45) snd.playUrl(def.s.see, 0.22 * volAt(p, 50), 0.9 + R() * 0.2);
+function wander() {
+  let n = S.F.b;
+  if (NONE || !MON.ready || !n || !S.F.rot || small(n) || !solid(n) || n.type === "star" || !afoot() || S.under > 8) return;
+  let t = LONELY.has(n.key) ? 1 : 2;
+  if (MON.live.filter((f) => !f.dead && !f.wave && !f.underground).length >= t) return;
+  let i = 52 + R() * 75, s = R() * Math.PI * 2, o = S.man, r = upOf(o.pos).clone(), a = new V().crossVectors(o.h, r).normalize(), l = o.pos.clone().addScaledVector(o.h, Math.cos(s) * i / 1e3).addScaledVector(a, Math.sin(s) * i / 1e3);
+  l.setLength(groundAt(l));
+  let h = R() < 0.08 ? "ultra_rare" : "surface", u = choose(n.key, h);
+  if (!u) return;
+  spawnMonster(u, l) && u.s?.see && R() < 0.45 && snd.playUrl(u.s.see, 0.22 * nearness(l, 50), 0.9 + R() * 0.2);
 }
-
-// ---------- Damage, Blood, Explosion, Death & Rare Wave Trigger ----------
-export function damageMonster(o, dmg, by) {
-  if (!o || o.dead || !(dmg > 0)) return;
-  o.hp -= dmg;
-  o.flinch = 0.16;
-
-  // Passive creatures become hostile when attacked!
-  if (!o.hostile && o.beh !== 'indifferent') {
-    o.hostile = true;
-    o.tame = false;
-    if (o.def.s?.see) snd.playUrl(o.def.s.see, 0.42 * volAt(o.p, 40), 0.95);
-  } else if (o.beh === 'indifferent' && o.hp < o.maxHp * 0.5) {
-    // Even indifferent creatures occasionally flee or react when badly hurt
-  }
-
-  const me = S.mode === 'WALK' ? S.man.pos : S.pos;
-  const push = t1.copy(o.p).sub(me).normalize();
-  o.kv.addScaledVector(push, Math.min(8, dmg * 0.06));
-  bleed(o.p, o.def.bl, push.clone(), clamp(dmg / 35, 0.6, 2.0));
-
-  // EXTREMELY RARE 9-Wave Invasion Chain Reaction trigger (~3.5% on striking a sentinel creature!)
-  if (!MON.wave && by === 'you' && o.def.sen && !o.wave && onFoot() && R() < 0.035) {
-    triggerWaveEvent(o);
-  }
-
-  if (o.hp <= 0) killMonster(o, push);
+function damageMonster(n, t, e) {
+  if (!n || n.dead || !(t > 0)) return;
+  n.hp -= t, n.flinch = 0.16, !n.hostile && n.beh !== "indifferent" ? (n.hostile = true, n.tame = false, n.def.s?.see && snd.playUrl(n.def.s.see, 0.42 * nearness(n.p, 40), 0.95)) : n.beh === "indifferent" && n.hp < n.maxHp * 0.5;
+  let i = S.mode === "WALK" ? S.man.pos : S.pos, s = t1.copy(n.p).sub(i).normalize();
+  n.kv.addScaledVector(s, Math.min(8, t * 0.06)), bleed(n.p, n.def.bl, s.clone(), clamp(t / 35, 0.6, 2)), !MON.wave && e === "you" && n.def.sen && !n.wave && afoot() && R() < 0.035 && triggerWaveEvent(n), n.hp <= 0 && die(n, s);
 }
-
-function killMonster(o, push) {
-  o.dead = 1;
-  o.deadT = 0;
-  o.anim = 'd';
-  o.fi = 0;
-  o.ft = 0;
-  MON.kills++;
-
-  const u = upOf(o.p).clone();
-  const v = volAt(o.p, 40);
-  if (o.def.s?.die) snd.playUrl(o.def.s.die, 0.52 * v + 0.04, 0.9 + R() * 0.2);
-  gibs(o.p, o.def.bl, push, clamp(o.h * 0.55, 0.8, 2.0));
-  if (o.maxHp >= 180 || R() < 0.55) {
-    M.gun.S.boom(o.p, u, clamp(o.h * 0.45, 0.6, 1.8));
-    if (v > 0.15) snd.play(R() < 0.5 ? 'bd_explode1' : 'bd_explode2', 0.35 * v, 1.15);
-  }
-  S.shake = Math.max(S.shake, clamp(o.h * 0.35, 0.3, 1.4) * v);
-
-  if (o.wave && MON.wave) {
-    MON.wave.rem = Math.max(0, MON.wave.rem - 1);
-    if (MON.wave.rem === 0 && MON.wave.queued === 0) {
-      onWaveCleared();
+function die(n, t) {
+  n.dead = 1, n.deadT = 0, n.anim = "d", n.fi = 0, n.ft = 0, MON.kills++;
+  let e = upOf(n.p).clone(), i = nearness(n.p, 40);
+  n.def.s?.die && snd.playUrl(n.def.s.die, 0.52 * i + 0.04, 0.9 + R() * 0.2), gibs(n.p, n.def.bl, t, clamp(n.h * 0.55, 0.8, 2)), (n.maxHp >= 180 || R() < 0.55) && (M.gun.S.boom(n.p, e, clamp(n.h * 0.45, 0.6, 1.8)), i > 0.15 && snd.play(R() < 0.5 ? "bd_explode1" : "bd_explode2", 0.35 * i, 1.15)), S.shake = Math.max(S.shake, clamp(n.h * 0.35, 0.3, 1.4) * i), n.wave && MON.wave && (MON.wave.rem = Math.max(0, MON.wave.rem - 1), MON.wave.rem === 0 && MON.wave.queued === 0 && waveDone());
+}
+function triggerWaveEvent(n = null) {
+  if (MON.wave || !MON.ready || S.mode !== "WALK") return false;
+  let t = (n ? n.p : S.man.pos).clone();
+  return snd.play("ev_alert", 0.85), S.shake = Math.max(S.shake, 1.1), n && M.gun.S.add({ f: ["FLARB"], life: 22, p: n.p, s: 3.5, a: 0.9, k: 0.04, m: 2, c: [1.5, 0.25, 0.4] }), MON.wave = { idx: 0, prep: PREP[0], queued: 0, rem: 0, spawnCd: 0, center: t, body: S.F.b.key }, hud.toast("WARNING: Something heard that!", `A strange cry echoed across ${S.F.b.name}... Wave 1 (2 creatures) incoming! Press [B] to build forts & sentry guns.`), true;
+}
+function startWave() {
+  let n = MON.wave;
+  if (!n) return;
+  let t = WAVES[n.idx];
+  n.queued = t, n.rem = t, n.prep = 0, n.spawnCd = 0.2, snd.play("ev_wave", 0.8);
+  let e = n.idx === WAVES.length - 1 ? `FINAL WAVE (${t} CREATURES)` : `WAVE ${n.idx + 1} / ${WAVES.length} (${t} CREATURES)`;
+  hud.toast(e, "Hold your ground! Defend the perimeter!");
+}
+function waveDone() {
+  let n = MON.wave;
+  if (n) {
+    if (snd.play("ev_clear", 0.78), n.idx++, n.idx >= WAVES.length) {
+      MON.wave = null, bar.style.display = "none", spawnTreasureChest(), hud.toast("ALL 9 WAVES DEFEATED!", "A massive treasure chest has appeared \u2014 weapons incoming!");
+      return;
     }
+    n.prep = PREP[n.idx], hud.toast(`Wave ${n.idx} cleared!`, `Prepare defenses (${n.prep}s) before Wave ${n.idx + 1} (${WAVES[n.idx]} creatures). Press [B] to build sentries & walls.`);
   }
 }
-
-// ---------- Rare 9-Wave Monster Invasion Event ----------
-export function triggerWaveEvent(sourceMonster = null) {
-  if (MON.wave || !MON.ready || S.mode !== 'WALK') return false;
-  const center = (sourceMonster ? sourceMonster.p : S.man.pos).clone();
-  snd.play('ev_alert', 0.85);
-  S.shake = Math.max(S.shake, 1.1);
-  if (sourceMonster) {
-    M.gun.S.add({ f: ['FLARB'], life: 22, p: sourceMonster.p, s: 3.5, a: .9, k: .04, m: 2, c: [1.5, 0.25, 0.4] });
-  }
-  MON.wave = {
-    idx: 0,       // 0..8 -> WAVES[0]=2 .. WAVES[8]=250
-    prep: PREP_SECS[0],
-    queued: 0,
-    rem: 0,
-    spawnCd: 0,
-    center,
-    body: S.F.b.key,
-  };
-  hud.toast('WARNING: Something heard that!', `A strange cry echoed across ${S.F.b.name}... Wave 1 (2 creatures) incoming! Press [B] to build forts & sentry guns.`);
-  return true;
-}
-
-function startNextWave() {
-  const w = MON.wave;
-  if (!w) return;
-  const count = WAVES[w.idx];
-  w.queued = count;
-  w.rem = count;
-  w.prep = 0;
-  w.spawnCd = 0.2;
-  snd.play('ev_wave', 0.8);
-  const labelW = w.idx === WAVES.length - 1 ? `FINAL WAVE (${count} CREATURES)` : `WAVE ${w.idx + 1} / ${WAVES.length} (${count} CREATURES)`;
-  hud.toast(labelW, 'Hold your ground! Defend the perimeter!');
-}
-
-function onWaveCleared() {
-  const w = MON.wave;
-  if (!w) return;
-  snd.play('ev_clear', 0.78);
-  w.idx++;
-  if (w.idx >= WAVES.length) {
-    // VICTORY! All 9 waves defeated (including the 250-monster Final Wave!)
-    MON.wave = null;
-    barEl.style.display = 'none';
-    spawnTreasureChest();
-    hud.toast('ALL 9 WAVES DEFEATED!', 'A massive treasure chest has appeared — weapons incoming!');
+function waves(n) {
+  let t = MON.wave;
+  if (!t) {
+    bar.style.display = "none";
     return;
   }
-  w.prep = PREP_SECS[w.idx];
-  hud.toast(`Wave ${w.idx} cleared!`, `Prepare defenses (${w.prep}s) before Wave ${w.idx + 1} (${WAVES[w.idx]} creatures). Press [B] to build sentries & walls.`);
-}
-
-function updateWave(dt) {
-  const w = MON.wave;
-  if (!w) { barEl.style.display = 'none'; return; }
-  if (S.F.b?.key !== w.body || S.dead || S.mode !== 'WALK') {
-    if (S.dead) { MON.wave = null; barEl.style.display = 'none'; }
+  if (S.F.b?.key !== t.body || S.dead || S.mode !== "WALK") {
+    S.dead && (MON.wave = null, bar.style.display = "none");
     return;
   }
-  // Preparation phase
-  if (w.prep > 0) {
-    w.prep -= dt;
-    barEl.style.display = 'flex';
-    barEl.classList.add('prep');
-    barEl.querySelector('#wb-txt').textContent = `WAVE ${w.idx + 1}/${WAVES.length} (${WAVES[w.idx]} CREATURES) · PREPARE: ${Math.ceil(w.prep)}s`;
-    barEl.querySelector('#wb-go').style.display = 'inline-block';
-    if (w.prep <= 0) startNextWave();
+  if (t.prep > 0) {
+    t.prep -= n, bar.style.display = "flex", bar.classList.add("prep"), bar.querySelector("#wb-txt").textContent = `WAVE ${t.idx + 1}/${WAVES.length} (${WAVES[t.idx]} CREATURES) \xB7 PREPARE: ${Math.ceil(t.prep)}s`, bar.querySelector("#wb-go").style.display = "inline-block", t.prep <= 0 && startWave();
     return;
   }
-  // Active wave phase
-  barEl.style.display = 'flex';
-  barEl.classList.remove('prep');
-  barEl.querySelector('#wb-go').style.display = 'none';
-  const activeWaveCount = MON.live.filter(m => m.wave && !m.dead).length;
-  barEl.querySelector('#wb-txt').textContent = `${w.idx === WAVES.length - 1 ? 'FINAL WAVE' : `WAVE ${w.idx + 1}/${WAVES.length}`} · ${w.rem} REMAINING`;
-
-  // Stream spawns cleanly (cap simultaneous on-screen active wave monsters to keep 60 FPS even during Wave 9 = 250!)
-  const maxActive = low ? 18 : 34;
-  w.spawnCd -= dt;
-  if (w.queued > 0 && activeWaveCount < maxActive && w.spawnCd <= 0) {
-    const batch = Math.min(w.queued, Math.min(4, maxActive - activeWaveCount));
-    w.spawnCd = w.idx >= 6 ? 0.35 : 0.75;
-    const m = S.man, u = upOf(m.pos).clone(), rt = new V().crossVectors(m.h, u).normalize();
-    for (let i = 0; i < batch; i++) {
-      const ang = R() * Math.PI * 2;
-      const dist = 34 + R() * 44;
-      const p = m.pos.clone().addScaledVector(m.h, Math.cos(ang) * dist / 1000).addScaledVector(rt, Math.sin(ang) * dist / 1000);
-      p.setLength(M.groundAt(p));
-      const def = pickMonsterDef(w.body, 'surface', true);
-      if (def) {
-        // Scale HP slightly down on huge waves (64/128/250) so mowing them down feels heroic & punchy!
-        const hpMul = w.idx >= 7 ? 0.45 : w.idx >= 5 ? 0.65 : 0.85;
-        spawnMonster(def, p, { forceHostile: true, wave: true, hpMul, spdMul: 1.05 + w.idx * 0.03 });
-        w.queued--;
+  bar.style.display = "flex", bar.classList.remove("prep"), bar.querySelector("#wb-go").style.display = "none";
+  let e = MON.live.filter((s) => s.wave && !s.dead).length;
+  bar.querySelector("#wb-txt").textContent = `${t.idx === WAVES.length - 1 ? "FINAL WAVE" : `WAVE ${t.idx + 1}/${WAVES.length}`} \xB7 ${t.rem} REMAINING`;
+  let i = low ? 18 : 34;
+  if (t.spawnCd -= n, t.queued > 0 && e < i && t.spawnCd <= 0) {
+    let s = Math.min(t.queued, Math.min(4, i - e));
+    t.spawnCd = t.idx >= 6 ? 0.35 : 0.75;
+    let o = S.man, r = upOf(o.pos).clone(), a = new V().crossVectors(o.h, r).normalize();
+    for (let l = 0; l < s; l++) {
+      let h = R() * Math.PI * 2, u = 34 + R() * 44, A = o.pos.clone().addScaledVector(o.h, Math.cos(h) * u / 1e3).addScaledVector(a, Math.sin(h) * u / 1e3);
+      A.setLength(groundAt(A));
+      let f = choose(t.body, "surface", true);
+      if (f) {
+        let d = t.idx >= 7 ? 0.45 : t.idx >= 5 ? 0.65 : 0.85;
+        spawnMonster(f, A, { forceHostile: true, wave: true, hpMul: d, spdMul: 1.05 + t.idx * 0.03 }), t.queued--;
       }
     }
   }
 }
-
-// ---------- Massive Victory Treasure Chest ----------
-export function spawnTreasureChest(atPos = null) {
-  if (MON.chest) MON.chest.root.removeFromParent();
-  const p = atPos ? atPos.clone() : S.man.pos.clone().addScaledVector(S.man.h, 0.0055);
-  p.setLength(M.groundAt(p));
-
-  const root = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2a1c14, metalness: 0.65, roughness: 0.35, emissive: 0x331d08, emissiveIntensity: 0.4 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xffcf48, metalness: 0.9, roughness: 0.2, emissive: 0xffaa22, emissiveIntensity: 0.55 });
-  const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.5, 2.0, 0.7), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
-
-  // Massive base box (2.4m wide, 1.3m tall, 1.5m deep)
-  const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.15, 1.5), bodyMat);
-  base.position.y = 0.58;
-  root.add(base);
-
-  // Golden trim bands
-  for (const x of [-0.95, 0, 0.95]) {
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.22, 1.56), goldMat);
-    band.position.set(x, 0.6, 0);
-    root.add(band);
+function spawnTreasureChest(n = null) {
+  MON.chest && MON.chest.root.removeFromParent();
+  let t = n ? n.clone() : S.man.pos.clone().addScaledVector(S.man.h, 55e-4);
+  t.setLength(groundAt(t));
+  let e = new THREE.Group(), i = new THREE.MeshStandardMaterial({ color: 2759700, metalness: 0.65, roughness: 0.35, emissive: 3349768, emissiveIntensity: 0.4 }), s = new THREE.MeshStandardMaterial({ color: 16764744, metalness: 0.9, roughness: 0.2, emissive: 16755234, emissiveIntensity: 0.55 }), o = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.5, 2, 0.7), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), r = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.15, 1.5), i);
+  r.position.y = 0.58, e.add(r);
+  for (let d of [-0.95, 0, 0.95]) {
+    let p = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.22, 1.56), s);
+    p.position.set(d, 0.6, 0), e.add(p);
   }
-  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 0.16), goldMat);
-  lock.position.set(0, 1.05, 0.78);
-  root.add(lock);
-
-  // Hinged lid pivot at rear top edge
-  const lidPivot = new THREE.Group();
-  lidPivot.position.set(0, 1.16, -0.75);
-  const lid = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.52, 1.54), bodyMat);
-  lid.position.set(0, 0.26, 0.75);
-  lidPivot.add(lid);
-  for (const x of [-0.95, 0, 0.95]) {
-    const lband = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.56, 1.6), goldMat);
-    lband.position.set(x, 0.26, 0.75);
-    lidPivot.add(lband);
+  let a = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 0.16), s);
+  a.position.set(0, 1.05, 0.78), e.add(a);
+  let l = new THREE.Group();
+  l.position.set(0, 1.16, -0.75);
+  let h = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.52, 1.54), i);
+  h.position.set(0, 0.26, 0.75), l.add(h);
+  for (let d of [-0.95, 0, 0.95]) {
+    let p = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.56, 1.6), s);
+    p.position.set(d, 0.26, 0.75), l.add(p);
   }
-  root.add(lidPivot);
-
-  // Radiant core + vertical sky beacon
-  const core = new THREE.Mesh(new THREE.SphereGeometry(0.75, 14, 10), glowMat);
-  core.position.y = 1.15;
-  core.scale.set(1.4, 0.5, 0.9);
-  root.add(core);
-
-  const bMat = new THREE.ShaderMaterial({
-    uniforms: { uA: { value: 0.42 } },
-    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+  e.add(l);
+  let u = new THREE.Mesh(new THREE.SphereGeometry(0.75, 14, 10), o);
+  u.position.y = 1.15, u.scale.set(1.4, 0.5, 0.9), e.add(u);
+  let A = new THREE.ShaderMaterial({ uniforms: { uA: { value: 0.42 } }, vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV;
 #include <common>
 #include <logdepthbuf_pars_vertex>
 void main(){ vUv=uv; vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.0); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv;
 #include <logdepthbuf_vertex>
-}`,
-    fragmentShader: `uniform float uA; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+}`, fragmentShader: `uniform float uA; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
 #include <logdepthbuf_pars_fragment>
 void main(){
 #include <logdepthbuf_fragment>
 float a = smoothstep(0.0, 0.1, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 2.2) * pow(abs(dot(normalize(vN), normalize(vV))), 1.5) * uA;
 if (a < 0.004) discard;
 gl_FragColor = vec4(1.0, 0.84, 0.34, a);
-}`,
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
-  });
-  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.8, 20, 14, 1, true), bMat);
-  beacon.position.y = 10;
-  root.add(beacon);
-
-  grp.add(root);
-  snd.play('ev_chest', 0.9);
-  MON.chest = { root, lidPivot, core, beacon, bMat, p, t: 0, burst: false };
+}`, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), f = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.8, 20, 14, 1, true), A);
+  f.position.y = 10, e.add(f), grp.add(e), snd.play("ev_chest", 0.9), MON.chest = { root: e, lidPivot: l, core: u, beacon: f, bMat: A, p: t, t: 0, burst: false };
 }
-
-function updateChest(dt, f) {
-  const c = MON.chest;
-  if (!c) return;
-  c.t += dt;
-  M.gun.toCam(c.p, c.root.position);
-  const u = upOf(c.p).clone();
-  qa.setFromUnitVectors(t2.set(0, 1, 0), u).premultiply(f);
-  c.root.quaternion.copy(qa);
-
-  if (c.t < 1.6) {
-    // Rumble & build golden light before bursting open!
-    const k = c.t / 1.6;
-    c.root.position.x += (R() - 0.5) * 0.06 * k;
-    c.root.position.z += (R() - 0.5) * 0.06 * k;
-    c.core.scale.setScalar(0.5 + k * 1.4);
+function chest(n, t) {
+  let e = MON.chest;
+  if (!e) return;
+  e.t += n, M.gun.toCam(e.p, e.root.position);
+  let i = upOf(e.p).clone();
+  if (qa.setFromUnitVectors(t2.set(0, 1, 0), i).premultiply(t), e.root.quaternion.copy(qa), e.t < 1.6) {
+    let s = e.t / 1.6;
+    e.root.position.x += (R() - 0.5) * 0.06 * s, e.root.position.z += (R() - 0.5) * 0.06 * s, e.core.scale.setScalar(0.5 + s * 1.4);
   } else {
-    // Burst lid open & shower 10 rare/OP weapons!
-    if (!c.burst) {
-      c.burst = true;
-      S.shake = Math.max(S.shake, 1.4);
-      M.gun.S.boom(c.p.clone().addScaledVector(u, 0.0015), u, 1.6);
-      for (let i = 0; i < 36; i++) {
-        M.gun.S.add({ f: ['SPKBA'], life: 45, p: c.p.clone().addScaledVector(u, 0.0012), v: t1.set(R() - 0.5, R() - 0.5, R() - 0.5).normalize().multiplyScalar(6 + R() * 12).addScaledVector(u, 6), s: 0.16, a: 1, k: 0.022, m: 2, g: 0.4, c: [2.2, 1.8, 0.5] });
-      }
-      spawnRewardFountain(c.p, 10);
+    if (!e.burst) {
+      e.burst = true, S.shake = Math.max(S.shake, 1.4), M.gun.S.boom(e.p.clone().addScaledVector(i, 15e-4), i, 1.6);
+      for (let o = 0; o < 36; o++) M.gun.S.add({ f: ["SPKBA"], life: 45, p: e.p.clone().addScaledVector(i, 12e-4), v: t1.set(R() - 0.5, R() - 0.5, R() - 0.5).normalize().multiplyScalar(6 + R() * 12).addScaledVector(i, 6), s: 0.16, a: 1, k: 0.022, m: 2, g: 0.4, c: [2.2, 1.8, 0.5] });
+      spawnRewardFountain(e.p, 10);
     }
-    const open = clamp((c.t - 1.6) * 2.2, 0, 1);
-    c.lidPivot.rotation.x = -open * 1.95;
-    c.bMat.uniforms.uA.value = Math.max(0.08, 0.45 * Math.exp(-(c.t - 1.6) * 0.1));
+    let s = clamp((e.t - 1.6) * 2.2, 0, 1);
+    e.lidPivot.rotation.x = -s * 1.95, e.bMat.uniforms.uA.value = Math.max(0.08, 0.45 * Math.exp(-(e.t - 1.6) * 0.1));
   }
-  if (c.t > 90) { c.root.removeFromParent(); MON.chest = null; }
+  e.t > 90 && (e.root.removeFromParent(), MON.chest = null);
 }
-
-// ---------- Alien Projectiles ----------
-function fireAlienBolt(o, targetPos) {
-  if (MON.bolts.length > 48) { const old = MON.bolts.shift(); old.m.removeFromParent(); }
-  const start = o.p.clone().addScaledVector(upOf(o.p), o.h * 0.55 / 1000);
-  const dir = targetPos.clone().sub(start).normalize();
-  const c = o.def.pc;
-  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(c[0] * 2.5, c[1] * 2.5, c[2] * 2.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-  const m = new THREE.Mesh(boltGeo, mat);
-  grp.add(m);
-  if (o.def.s?.atk) snd.playUrl(o.def.s.atk, 0.36 * volAt(o.p, 38), 0.92 + R() * 0.18);
-  MON.bolts.push({ p: start, d: dir.multiplyScalar(22 + R() * 10), t: 0, m, dmg: clamp(Math.round(o.maxHp * 0.045), 6, 18), col: c });
+function shoot(n, t) {
+  MON.bolts.length > 48 && MON.bolts.shift().m.removeFromParent();
+  let e = n.p.clone().addScaledVector(upOf(n.p), n.h * 0.55 / 1e3), i = t.clone().sub(e).normalize(), s = n.def.pc, o = new THREE.MeshBasicMaterial({ color: new THREE.Color(s[0] * 2.5, s[1] * 2.5, s[2] * 2.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), r = new THREE.Mesh(boltG, o);
+  grp.add(r), n.def.s?.atk && snd.playUrl(n.def.s.atk, 0.36 * nearness(n.p, 38), 0.92 + R() * 0.18), MON.bolts.push({ p: e, d: i.multiplyScalar(22 + R() * 10), t: 0, m: r, dmg: clamp(Math.round(n.maxHp * 0.045), 6, 18), col: s });
 }
-
-function updateBolts(dt) {
-  const me = S.man.pos.clone().addScaledVector(upOf(S.man.pos), 0.001);
-  for (let i = MON.bolts.length - 1; i >= 0; i--) {
-    const b = MON.bolts[i];
-    b.t += dt;
-    b.p.addScaledVector(b.d, dt / 1000);
-    M.gun.toCam(b.p, b.m.position);
-    b.m.rotation.y += dt * 8;
-    const hitMe = onFoot() && b.p.distanceTo(me) * 1000 < 0.9;
-    const hitGround = b.p.length() < M.groundAt(b.p);
-    if (hitMe || hitGround || b.t > 5) {
-      if (hitMe && !S.god) hurtPlayer(b.dmg, b.p);
-      if (hitGround) M.gun.S.add({ f: ['LENBA'], life: 8, p: b.p, s: .4, a: .7, k: .08, m: 2, c: b.col.map(x => x * 2) });
-      b.m.removeFromParent();
-      b.m.material.dispose();
-      MON.bolts.splice(i, 1);
-    }
+function bolts(n) {
+  let t = S.man.pos.clone().addScaledVector(upOf(S.man.pos), 1e-3);
+  for (let e = MON.bolts.length - 1; e >= 0; e--) {
+    let i = MON.bolts[e];
+    i.t += n, i.p.addScaledVector(i.d, n / 1e3), M.gun.toCam(i.p, i.m.position), i.m.rotation.y += n * 8;
+    let s = afoot() && i.p.distanceTo(t) * 1e3 < 0.9, o = i.p.length() < groundAt(i.p);
+    (s || o || i.t > 5) && (s && !S.god && hurtMe(i.dmg, i.p), o && M.gun.S.add({ f: ["LENBA"], life: 8, p: i.p, s: 0.4, a: 0.7, k: 0.08, m: 2, c: i.col.map((r) => r * 2) }), i.m.removeFromParent(), i.m.material.dispose(), MON.bolts.splice(e, 1));
   }
 }
-
-function hurtPlayer(dmg, fromPos) {
-  if (S.god || S.dead) return;
-  S.hp -= dmg;
-  S.hpT = S.time;
-  S.shake = Math.max(S.shake, 0.85);
-  hurtEl.style.opacity = 0.9;
-  snd.play('bump', 0.55, 0.75);
-  if (S.hp <= 0) {
-    S.hp = 100;
-    if (MON.wave) { MON.wave = null; barEl.style.display = 'none'; }
-    clearMonsters();
-    M.respawn();
-    hud.toast('You were overwhelmed by an alien creature');
-  }
+function hurtMe(n, t) {
+  S.god || S.dead || (S.hp -= n, S.hpT = S.time, S.shake = Math.max(S.shake, 0.85), hurtEl.style.opacity = 0.9, snd.play("bump", 0.55, 0.75), S.hp <= 0 && (S.hp = 100, MON.wave && (MON.wave = null, bar.style.display = "none"), clearAll(), M.respawn(), hud.toast("You were overwhelmed by an alien creature")));
 }
-
-// ---------- Per-Frame Creature AI & Animation ----------
-function stepMonster(o, dt, f, lit) {
-  // Dead corpse animation + gentle fade out
-  if (o.dead) {
-    o.deadT += dt;
-    const seq = o.def.d;
-    o.ft += dt / TIC;
-    if (o.fi < seq.length - 1 && o.ft >= Math.max(1, seq[o.fi][1])) {
-      o.ft = 0; o.fi++;
-      setFrame(o.mat, seq[o.fi][0]);
-    }
-    if (o.deadT > 4.5) o.mat.uniforms.uAlpha.value = Math.max(0, 1 - (o.deadT - 4.5) * 0.5);
-    M.gun.toCam(o.p, o.m.position);
-    o.m.quaternion.copy(M.cam.quaternion);
-    return o.deadT < 6.5;
+function live(n, t, e, i) {
+  if (n.dead) {
+    n.deadT += t;
+    let d = n.def.d;
+    return n.ft += t / TIC, n.fi < d.length - 1 && n.ft >= Math.max(1, d[n.fi][1]) && (n.ft = 0, n.fi++, frame(n.mat, d[n.fi][0])), n.deadT > 4.5 && (n.mat.uniforms.uAlpha.value = Math.max(0, 1 - (n.deadT - 4.5) * 0.5)), M.gun.toCam(n.p, n.m.position), n.m.quaternion.copy(cam.quaternion), n.deadT < 6.5;
   }
-
-  const m = S.man, u = upOf(o.p).clone();
-  const me = m.pos.clone().addScaledVector(upOf(m.pos), 0.0012);
-  const dMe = o.p.distanceTo(me) * 1000;
-
-  // Prune non-wave creatures far away (> 240 m)
-  if (!o.wave && dMe > 240) return false;
-
-  o.flinch = Math.max(0, o.flinch - dt);
-  o.atkCd -= dt;
-  o.sndCd -= dt;
-
-  // Quiet, non-annoying eerie ambient sounds (long cooldowns!)
-  if (o.sndCd <= 0 && dMe < 65) {
-    o.sndCd = (o.beh === 'charger' && o.hostile ? 5 : 14) + R() * 16;
-    const v = volAt(o.p, 32);
-    if (v > 0.08 && o.def.s?.see) snd.playUrl(o.def.s.see, 0.24 * v, 0.88 + R() * 0.24);
+  let s = S.man, o = upOf(n.p).clone(), r = s.pos.clone().addScaledVector(upOf(s.pos), 12e-4), a = n.p.distanceTo(r) * 1e3;
+  if (!n.wave && a > 240) return false;
+  if (n.flinch = Math.max(0, n.flinch - t), n.atkCd -= t, n.sndCd -= t, n.sndCd <= 0 && a < 65) {
+    n.sndCd = (n.beh === "charger" && n.hostile ? 5 : 14) + R() * 16;
+    let d = nearness(n.p, 32);
+    d > 0.08 && n.def.s?.see && snd.playUrl(n.def.s.see, 0.24 * d, 0.88 + R() * 0.24);
   }
-
-  // AI movement & target selection
-  let goal = null, sentry = null, moveSpd = o.spd * 0.45;
-  if (o.hostile && (onFoot() || o.wave)) {
-    let best = dMe;
-    if (onFoot() && (dMe < 85 || o.wave)) goal = me;
-    // Also attack nearby sentry guns!
-    for (const s of SG.here()) {
-      const ds = o.p.distanceTo(s.p) * 1000;
-      if (ds < best * 0.7 && ds < 45) { best = ds; sentry = s; goal = s.p; }
+  let l = null, h = null, u = n.spd * 0.45;
+  if (n.hostile && (afoot() || n.wave)) {
+    let d = a;
+    afoot() && (a < 85 || n.wave) && (l = r);
+    for (let p of SG.here()) {
+      let g = n.p.distanceTo(p.p) * 1e3;
+      g < d * 0.7 && g < 45 && (d = g, h = p, l = p.p);
     }
-    if (goal) {
-      moveSpd = o.beh === 'charger' ? o.spd * 1.25 : o.spd;
-      if (!o.seenPlayer) {
-        o.seenPlayer = 1;
-        if (o.def.s?.see && dMe < 70) snd.playUrl(o.def.s.see, 0.34 * volAt(o.p, 40), 0.9 + R() * 0.2);
-      }
-    }
+    l && (u = n.beh === "charger" ? n.spd * 1.25 : n.spd, n.seenPlayer || (n.seenPlayer = 1, n.def.s?.see && a < 70 && snd.playUrl(n.def.s.see, 0.34 * nearness(n.p, 40), 0.9 + R() * 0.2)));
   }
-
-  const flat = t1;
-  if (goal) {
-    const distGoal = o.p.distanceTo(goal) * 1000;
-    flat.copy(goal).sub(o.p);
-    if (!o.fly && !o.underground) flat.addScaledVector(u, -flat.dot(u));
-    if (flat.lengthSq() > 1e-10) flat.normalize();
-    const stopR = o.def.rng ? 14 : (o.r + 1.4);
-    if (distGoal > stopR) {
-      o.p.addScaledVector(flat, moveSpd * dt / 1000);
-    }
-    // Attack!
-    if (o.atkCd <= 0) {
-      if (sentry && distGoal < 3.2) {
-        o.atkCd = 1.4; o.anim = 'a'; o.fi = 0; o.ft = 0;
-        SG.hurt(sentry, 14);
-      } else if (distGoal < o.r + 2.0 && onFoot()) {
-        o.atkCd = 1.3; o.anim = 'a'; o.fi = 0; o.ft = 0;
-        if (o.def.s?.atk) snd.playUrl(o.def.s.atk, 0.48 * volAt(o.p, 35), 0.95);
-        hurtPlayer(clamp(Math.round(o.maxHp * 0.05), 7, 20), o.p);
-      } else if (o.def.rng && distGoal < 55 && distGoal > 4 && onFoot()) {
-        o.atkCd = 2.1 + R() * 1.4; o.anim = 'a'; o.fi = 0; o.ft = 0;
-        fireAlienBolt(o, me);
-      }
-    }
+  let A = t1;
+  if (l) {
+    let d = n.p.distanceTo(l) * 1e3;
+    A.copy(l).sub(n.p), !n.fly && !n.underground && A.addScaledVector(o, -A.dot(o)), A.lengthSq() > 1e-10 && A.normalize();
+    let p = n.def.rng ? 14 : n.r + 1.4;
+    d > p && n.p.addScaledVector(A, u * t / 1e3), n.atkCd <= 0 && (h && d < 3.2 ? (n.atkCd = 1.4, n.anim = "a", n.fi = 0, n.ft = 0, SG.hurt(h, 14)) : d < n.r + 2 && afoot() ? (n.atkCd = 1.3, n.anim = "a", n.fi = 0, n.ft = 0, n.def.s?.atk && snd.playUrl(n.def.s.atk, 0.48 * nearness(n.p, 35), 0.95), hurtMe(clamp(Math.round(n.maxHp * 0.05), 7, 20), n.p)) : n.def.rng && d < 55 && d > 4 && afoot() && (n.atkCd = 2.1 + R() * 1.4, n.anim = "a", n.fi = 0, n.ft = 0, shoot(n, r)));
   } else {
-    // Indifferent / passive eerie wandering
-    if ((o.turnT -= dt) <= 0) { o.turnT = 3 + R() * 6; o.yaw += (R() - 0.5) * 2.4; }
-    const side = t2.set(1, 0, 0).addScaledVector(u, -u.x).normalize(), fw = t3.crossVectors(u, side);
-    flat.copy(side).multiplyScalar(Math.cos(o.yaw)).addScaledVector(fw, Math.sin(o.yaw));
-    const sp = o.beh === 'passive' && dMe < 24 ? 0.15 : moveSpd * 0.5;
-    o.p.addScaledVector(flat, sp * dt / 1000);
+    (n.turnT -= t) <= 0 && (n.turnT = 3 + R() * 6, n.yaw += (R() - 0.5) * 2.4);
+    let d = t2.set(1, 0, 0).addScaledVector(o, -o.x).normalize(), p = t3.crossVectors(o, d);
+    A.copy(d).multiplyScalar(Math.cos(n.yaw)).addScaledVector(p, Math.sin(n.yaw));
+    let g = n.beh === "passive" && a < 24 ? 0.15 : u * 0.5;
+    n.p.addScaledVector(A, g * t / 1e3);
   }
-
-  // Knockback & soft separation
-  o.p.addScaledVector(o.kv, dt / 1000);
-  o.kv.multiplyScalar(Math.exp(-dt * 6));
-  if (!o.underground) {
-    const g = M.groundAt(o.p);
-    if (o.fly) o.p.setLength(g + (o.alt + Math.sin(S.time * 2.2 + o.yaw) * 0.45) / 1000);
-    else o.p.setLength(g);
+  if (n.p.addScaledVector(n.kv, t / 1e3), n.kv.multiplyScalar(Math.exp(-t * 6)), !n.underground) {
+    let d = groundAt(n.p);
+    n.fly ? n.p.setLength(d + (n.alt + Math.sin(S.time * 2.2 + n.yaw) * 0.45) / 1e3) : n.p.setLength(d);
   }
-
-  // Sprite frame animation
-  const seq = o.def[o.anim] || o.def.w;
-  o.ft += dt / TIC;
-  if (seq.length && o.ft >= Math.max(1, seq[o.fi % seq.length][1])) {
-    o.ft = 0;
-    o.fi++;
-    if (o.fi >= seq.length) {
-      if (o.anim === 'a') o.anim = 'w';
-      o.fi = 0;
-    }
-    const curSeq = o.def[o.anim] || o.def.w;
-    setFrame(o.mat, curSeq[o.fi % curSeq.length][0]);
+  let f = n.def[n.anim] || n.def.w;
+  if (n.ft += t / TIC, f.length && n.ft >= Math.max(1, f[n.fi % f.length][1])) {
+    n.ft = 0, n.fi++, n.fi >= f.length && (n.anim === "a" && (n.anim = "w"), n.fi = 0);
+    let d = n.def[n.anim] || n.def.w;
+    frame(n.mat, d[n.fi % d.length][0]);
   }
-
-  // Billboard facing camera vertically + lighting
-  M.gun.toCam(o.p, o.m.position);
-  o.m.quaternion.copy(M.cam.quaternion);
-  o.mat.uniforms.uLit.value = lit;
-  o.mat.uniforms.uFlash.value = o.flinch > 0 ? o.flinch * 5 : 0;
-  return true;
+  return M.gun.toCam(n.p, n.m.position), n.m.quaternion.copy(cam.quaternion), n.mat.uniforms.uLit.value = i, n.mat.uniforms.uFlash.value = n.flinch > 0 ? n.flinch * 5 : 0, true;
 }
-
-// ---------- Main Update ----------
-export function update(dt) {
+function update(n) {
   if (!grp || !MON.ready) return;
-  if (+hurtEl.style.opacity > 0) hurtEl.style.opacity = Math.max(0, +hurtEl.style.opacity - dt * 2.0);
-
-  const b = S.F.b;
-  const active = !!(b && S.F.rot && !small(b) && solid(b) && b.type !== 'star' && S.navAlt < 2.2);
-  grp.visible = active;
-  if (!active) {
-    if (MON.live.length || MON.wave) clearMonsters();
+  +hurtEl.style.opacity > 0 && (hurtEl.style.opacity = Math.max(0, +hurtEl.style.opacity - n * 2));
+  let t = S.F.b, e = !!(t && S.F.rot && !small(t) && solid(t) && t.type !== "star" && S.navAlt < 2.2);
+  if (grp.visible = e, !e) {
+    (MON.live.length || MON.wave) && clearAll();
     return;
   }
-
-  if (bodyKey !== b.key) {
-    clearMonsters();
-    bodyKey = b.key;
-    nextSurfT = S.time + 18 + R() * 25; // quiet arrival period!
+  onBody !== t.key && (clearAll(), onBody = t.key, nextAt = S.time + (t.key === 'earth' ? 18 + R() * 25 : 110 + R() * 160)), !MON.wave && afoot() && S.time > nextAt && (wander(), nextAt = S.time + (t.key === 'earth' ? 48 + R() * 65 : LONELY.has(t.key) ? 420 : 200 + R() * 260)), waves(n);
+  let i = t.q, s = clamp(0.28 + 0.85 * world.lit * (0.25 + 0.75 * (world.day ?? 1)) + (S.torchOn ? 0.35 : 0), 0.32, 1.15);
+  for (let o = MON.live.length - 1; o >= 0; o--) {
+    let r = MON.live[o];
+    live(r, n, i, s) || (r.m.removeFromParent(), r.mat.dispose(), MON.live.splice(o, 1));
   }
-
-  // Sparse, quiet surface encounters
-  if (!MON.wave && onFoot() && S.time > nextSurfT) {
-    maybeSpawnSurface();
-    nextSurfT = S.time + (SOLITARY_WORLDS.has(b.key) ? 180 : 48 + R() * 65);
-  }
-
-  updateWave(dt);
-  const f = b.q;
-  const lit = clamp(0.28 + 0.85 * world.lit * (0.25 + 0.75 * (world.day ?? 1)) + (S.torchOn ? 0.35 : 0), 0.32, 1.15);
-
-  for (let i = MON.live.length - 1; i >= 0; i--) {
-    const o = MON.live[i];
-    if (!stepMonster(o, dt, f, lit)) {
-      o.m.removeFromParent();
-      o.mat.dispose();
-      MON.live.splice(i, 1);
-    }
-  }
-  updateBolts(dt);
-  updateChest(dt, f);
+  bolts(n), chest(n, i);
+}
+function debugSpawnMonster(n = -1, t = 12) {
+  if (!MON.ready || !MON.list.length || S.mode !== "WALK") return null;
+  let e = n >= 0 && n < MON.list.length ? MON.list[n] : MON.list[Math.floor(R() * MON.list.length)], i = S.man.pos.clone().addScaledVector(S.man.h, t / 1e3);
+  return i.setLength(groundAt(i)), spawnMonster(e, i);
 }
 
-// Offline test / console helper
-export function debugSpawnMonster(idx = -1, dist = 12) {
-  if (!MON.ready || !MON.list.length || S.mode !== 'WALK') return null;
-  const def = (idx >= 0 && idx < MON.list.length) ? MON.list[idx] : MON.list[Math.floor(R() * MON.list.length)];
-  const p = S.man.pos.clone().addScaledVector(S.man.h, dist / 1000);
-  p.setLength(M.groundAt(p));
-  return spawnMonster(def, p);
-}
+export { MON, WAVES, damageMonster, debugSpawnMonster, init, spawnMonster, spawnTreasureChest, triggerWaveEvent, update };

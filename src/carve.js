@@ -96,5 +96,5 @@ export class Field {
   }
 }
 // ---------------------------------------------------------------- how big a hole gets. depth: km under the terrain
-export const SIZE = { 2: .0034, 12: .012, 8: .0022, 9: .0055, 17: .0012, 24: .022 }, DEEP = .07, BIG = 120;          // rocket, BFG ball, ship lasers, crash, gauntlet saw, terrain-shatterer
+export const SIZE = { 2: .0034, 12: .012, 8: .0022, 9: .0055, 17: .0012, 24: .022 }, DEEP = .07, BIG = 120;          // rocket, BFG ball, the ship's lasers, a ship that crashes, the gauntlet's saw, the biggest found weapons
 export const sizeAt = (k, depth) => Math.max(SIZE[k] || 0, Math.min(BIG, Math.max(0, depth) * DEEP * (SIZE[k] || 0) / SIZE[2]));

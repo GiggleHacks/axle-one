@@ -12,32 +12,14 @@ export async function start() {
   try { have = new Set(await fetch('snd/index.json?v=' + VER).then(r => r.json())); } catch { } for (const k of ['engine', 'cabin', 'space', 'boost', 'ignite', 'click', 'ping', 'q_talk', 'lock', 'cut', 'join', 'leave', 'impact', 'bounce1', 'bounce2', 'bump', 'chirp', 'skid', 'burnout', 'spin', 'crumble', 'clang', 'crash_boom', 'crash_far', 'boom_deep1']) get(k);
 }
 function get(n) { if (!have.has(n)) return null; if (buf[n] === undefined) { buf[n] = null; fetch(`snd/${n}.mp3?v=${VER}`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(b => buf[n] = b).catch(() => { }); } return buf[n]; }
+export const names = () => have, buffer = n => ac ? get(n) : null;                // for soundfx.js, which gives its sounds a place
 export const sync = () => { if (!master) return; master.gain.setTargetAtTime(vol.muted ? 0 : vol.master * lg('master'), ac.currentTime, .15); for (const k of ['sfx', 'amb', 'voice', 'music']) bus[k].gain.setTargetAtTime(lg(k), ac.currentTime, .12); };
 export const preload = L => { if (ac) for (const n of L) get(n); };
-const ubuf = new Map();
-export function playUrl(url, v = 1, rate = 1, b = 'sfx') {
-  if (!ac || !url) return null;
-  const x = ubuf.get(url);
-  if (x === undefined) {
-    ubuf.set(url, null);
-    fetch(url + '?v=' + VER).then(r => r.ok ? r.arrayBuffer() : null).then(ab => ab ? ac.decodeAudioData(ab) : null).then(d => {
-      ubuf.set(url, d);
-      if (d) playUrl(url, v, rate, b);
-    }).catch(() => { ubuf.set(url, false); });
-    return null;
-  }
-  if (!x) return null;
-  const s = ac.createBufferSource(), g = ac.createGain();
-  s.buffer = x; s.playbackRate.value = rate; g.gain.value = v;
-  s.connect(g); g.connect(bus[b]); s.start();
-  return s;
-}
-export function preloadUrl(url) {
-  if (!ac || !url || ubuf.has(url)) return;
-  ubuf.set(url, null);
-  fetch(url + '?v=' + VER).then(r => r.ok ? r.arrayBuffer() : null).then(ab => ab ? ac.decodeAudioData(ab) : null).then(d => ubuf.set(url, d)).catch(() => ubuf.set(url, false));
-}
 export function play(n, v = 1, rate = 1, b = 'sfx') { if (!ac) return; const x = get(n); if (!x) { if (have.has(n)) setTimeout(() => { if (buf[n]) play(n, v, rate, b); }, 350); return; } const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = x; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); g.connect(bus[b]); s.start(); return s; }
+// sounds by address, for the found weapons and the creatures: hundreds of them, each fetched the first time it is needed
+const far = new Map(), fetchUrl = u => fetch(u + '?v=' + VER).then(r => r.ok ? r.arrayBuffer() : null).then(b => b ? ac.decodeAudioData(b) : null);
+export function playUrl(u, v = 1, rate = 1, b = 'sfx') { if (!ac || !u) return null; const x = far.get(u); if (x === undefined) { far.set(u, null); fetchUrl(u).then(d => { far.set(u, d); if (d) playUrl(u, v, rate, b); }).catch(() => far.set(u, false)); return null; } if (!x) return null; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = x; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); g.connect(bus[b]); s.start(); return s; }
+export function warmUrl(u) { if (!ac || !u || far.has(u)) return; far.set(u, null); fetchUrl(u).then(d => far.set(u, d)).catch(() => far.set(u, false)); }
 export function loop(n, v, rate = 1) { want[n] = [v, rate]; }                    // called every frame with the wanted level
 export function tick() {
   if (!ac) return; const t = ac.currentTime; for (const n in want) {

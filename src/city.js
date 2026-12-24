@@ -19,7 +19,7 @@ export class City {
     for (const t of [...this.t.values()]) if (now - t.seen > 5000) this.kill(t);
   }
   // the streets of a tile. Their picture goes to the graphics card strip by strip, and is shown when it is complete
-  pave(t, d) { t.lat ??= 90 - (90 - Math.atan(Math.sinh(Math.PI * (1 - 2 * (t.y + .5) / N))) / D); t.lon ??= (t.x + .5) / N * 360 - 180; t.mu ??= d.mu; const s = new Strips(d.pic, d.size); s.anisotropy = 4; t.road?.dispose(); t.road = s; t.st1 = { cars: d.cars, trees: d.trees, lamps: d.lamps, lanes: d.lanes }; t.yel = /^(US|CA|MX|BR|AR|CL|CO|PE|JP|TH|KR|TW|CN|ZA)$/.test(country(t.lat, t.lon)?.i || '') ? 1 : 0; this.pav = (this.pav || 0) + 1; }
+  pave(t, d) { t.lat ??= 90 - (90 - Math.atan(Math.sinh(Math.PI * (1 - 2 * (t.y + .5) / N))) / D); t.lon ??= (t.x + .5) / N * 360 - 180; t.mu ??= d.mu; const s = new Strips(d.pic, d.size); s.anisotropy = 4; t.road?.dispose(); t.road = s; t.st1 = { cars: d.cars, trees: d.trees, lamps: d.lamps, lanes: d.lanes, props: d.props || [], ramps: d.ramps || [], roads: d.roads || [] }; t.yel = /^(US|CA|MX|BR|AR|CL|CO|PE|JP|TH|KR|TW|CN|ZA)$/.test(country(t.lat, t.lon)?.i || '') ? 1 : 0; this.pav = (this.pav || 0) + 1; }
   road(x, y) { const r = this.t.get(x + '/' + y); return r?.road?.done ? r : null; }
   add(t, d) {
     t.st = 2; if (!d.n || d.n === t.n) return; const old = t.mesh; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2)); g.setAttribute('aW', new THREE.BufferAttribute(d.aW, 4)); g.setAttribute('aC', new THREE.BufferAttribute(d.aC, 3)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere();

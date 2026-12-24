@@ -1,16 +1,16 @@
 // crater.js v1.2 - hitting a world at speed: how hard counts as a crash, how big a crater it leaves, and when a ship is fast enough to leave a golden trail.
 // No graphics and no page needed, so it can be tested. The hole itself is cut, kept and shared by dig.js: here is only its size and shape.
 import { Carve, ROUND } from './carve.js';
-export const CRASH = 400;                                    // m/s straight into something. Flying by hand stays under 130 unless you hold the boost
-export const SOFT = 7.5, BUST = 180, DIRECT = .7;            // m/s: gentler than SOFT is a landing; DIRECT (sin 45°) is how head-on a hit must be to bust or explode
+export const CRASH = 400;                                    // m/s into something. Flying by hand stays under 130 unless you hold the boost
+export const SOFT = 7.5, BUST = 180, DIRECT = .7;             // m/s: gentler than this is a landing, from here the wheels come off. DIRECT: how much of the speed has to go straight in; anything more glancing skids and bounces
 export const DEPTH = .35;                                    // how deep the crater is, in crater radii
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), sm = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const hit = (vn, sp) => sp > 0 ? vn / sp : 0;
+const share = (vn, sp) => sp > 0 ? vn / sp : 0;
 export const isCrash = vn => vn > CRASH;
-// how a meeting with the ground ends. vn: speed into it, vt: speed along it, m/s. Fast shallow landings bounce or skid
-export const verdict = (vn, vt = 0) => { const d = hit(vn, Math.hypot(vn, vt)); return vn > CRASH && d >= DIRECT ? 'crash' : vn > BUST && d >= DIRECT ? 'bust' : vn > SOFT ? 'bounce' : 'land'; };
-export const RAM = 50, RAMBUST = 300, RAMCRASH = 500, ROW = 12;        // m/s into a building: it blows apart, it takes the wheels off as well, it is the end of the ship. ROW: how many weak rams in a row the wheels do not survive
-export const wallVerdict = (vn, sp) => { const d = hit(vn, sp); return vn > RAMCRASH && d >= DIRECT ? 'crash' : vn > RAMBUST && d >= DIRECT ? 'bust' : 'knock'; };          // walls that never give way, like those of the hand made places
+// how a meeting with the ground or a wall ends. vn: speed into it, vt: speed along it, m/s
+export const verdict = (vn, vt = 0) => { const d = share(vn, Math.hypot(vn, vt)); return vn > CRASH && d >= DIRECT ? 'crash' : vn > BUST && d >= DIRECT ? 'bust' : vn > SOFT ? 'bounce' : 'land'; };
+export const RAM = 50, RAMBUST = 300, RAMCRASH = 500, ROW = 12;          // m/s into a building: it blows apart, it takes the wheels off as well, it is the end of the ship. ROW: how many weak rams in a row the wheels do not survive
+export const wallVerdict = (vn, sp) => { const d = share(vn, sp); return vn > RAMCRASH && d >= DIRECT ? 'crash' : vn > RAMBUST && d >= DIRECT ? 'bust' : 'knock'; };          // walls that never give way, like those of the hand made places
 export const isRam = speed => speed >= RAM;
 export const ramEnds = (speed, nth = 1, direct = 1) => speed > RAMCRASH && direct >= DIRECT ? 'crash' : (speed > RAMBUST && direct >= DIRECT) || (isRam(speed) && nth >= ROW) ? 'bust' : 'through';
 export const ramSize = speed => clamp(8 + (speed - RAM) * .02, 8, 14);          // the hole it punches, metres. 14 is as much as the server believes of an ordinary hole

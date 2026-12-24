@@ -28,7 +28,7 @@ function lie(dt) {
 }
 export function suicide() { if (S.dead || S.mode === 'TITLE') return; if (mp.on) tx({ t: 'kill' }); else gone1(21); }
 export function die(by, say, cratered) {                                          // my ship is gone, and I with it
-  if (out() && !S.stand) { const m = S.man, p = M.pilot; fall(m.pos, m.body, p.look, p.outfit === 'space', M.gun.w, m.armed, m.air, S.mode === 'EVA'); }
+  if (out() && !S.stand) { const m = S.man, p = M.pilot; fall(m.pos, m.body, p.look, p.outfit === 'space', M.gun.visIdx, m.armed, m.air, S.mode === 'EVA'); }
   blowUp(S.pos, S.vis, S.vel); if (!cratered && S.F.rot && S.navAlt < .03 && !S.sea) DG.blast(S.pos.clone(), S.pos.clone().normalize().negate(), 9); BU.clear(); BD.toggle(false); quit(); M.stand(false); S.noShip = 0; S.hop = S.rec = S.drift = S.grab = null; S.bail = 0; S.dead = 3.4; S.mode = 'FLY'; S.view = 3; S.zoom = Math.max(S.zoom, 24); S.vel.set(0, 0, 0); S.ap = S.land = null; S.cruise = false; S.k = S.boost = S.warp = 0; S.lookY = S.lookP = 0; A.hurt.delete(mp.me?.id); if (say) hud.toast(...say); else hud.toast(by === 'You' ? 'You blew yourself up' : by ? `${by} blew you up` : 'You blew up', 'A new ship is on its way.');
 }
 const FAR = ['mercury', 'venus', 'earth', 'moon', 'mars', 'ceres', 'jupiter', 'europa', 'saturn', 'titan', 'uranus', 'neptune', 'triton', 'pluto'];
