@@ -87,7 +87,7 @@ function burst(h, by) {
   h.dead = 1; h.m.removeFromParent(); const i = H.heads.indexOf(h); if (i >= 0) H.heads.splice(i, 1);
   const u = up(h.p).clone(), v = vol(h.p, 30), near = h.p.distanceTo(S.man.pos) * 1000;
   const mine = by === 'you' || by === 'boon' || by === 'chain';            // boon: an upgrade of yours. chain: a chain you or a gun of yours started
-  if (!RN.RUN.on) { RN.begin(); H.phase = 'pause'; H.t = 2.5; }              // the first burst starts a run
+  if (!RN.RUN.on && onFoot()) { RN.begin(); H.phase = 'pause'; H.t = 2.5; }  // the first burst on foot starts a run. From the ship a head just bursts
   if (by === 'you') M.gun.quip(); RN.popped(mine); const c = RN.RUN.combo;
   if (mine && c > 1) pop(`x${c}${c >= 12 ? '  GARGLE APOCALYPSE' : c >= 8 ? '  HEAD HURRICANE' : c >= 5 ? '  SPLATTERFEST' : ''}`, c >= 8 ? '#ff5ad0' : c >= 5 ? '#ffce54' : '#eaf5fc', Math.min(58, 28 + c * 3));
   snd.play('h_boom', .85 * v + .06, .9 + R() * .3); snd.play('h_splat', .8 * v + .04, .8 + R() * .5); if (R() < .35) snd.play(R() < .5 ? 'bd_explode1' : 'bd_explode2', .25 * v, 1.3);

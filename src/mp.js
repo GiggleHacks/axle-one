@@ -29,7 +29,7 @@ function got(m) {
     case 'name': { const o = mp.others.get(m.id); if (o) o.name = m.name; else if (mp.me?.id === m.id) mp.me.name = m.name; onList(); break; }
     case 'ss': for (const id in m.s) { const o = mp.others.get(+id); if (!o) continue; const s = m.s[id], off = now - s[0]; if (o.s && s[0] <= o.s[0]) continue; o.off = o.off === null || Math.abs(off - o.off) > 4000 ? off : off < o.off ? off : o.off + (off - o.off) * .01; o.a = o.s ? o.b : s; o.b = s; o.s = s; o.gap = o.a === s ? 100 : Math.min(700, s[0] - o.a[0]); o.seen = now; if (o.a[1] !== s[1] || o.a[2] !== s[2]) o.a = convert(o.a, s); } break;
     case 'fire': { const o = mp.others.get(m.id); if (!o || S.F.b.key !== o.s?.[1]) break; const p = new V(...m.p), d = new V(...m.d); if (S.F.rot !== !!o.s[2]) break; let from = null; if (m.w !== 8 && o.pilot?.root.parent && o.pilot.gun?.visible) { const g = o.pilot.gun; g.updateWorldMatrix(true, false); from = g.userData.hold.muzzle.clone().applyMatrix4(g.matrixWorld).multiplyScalar(.001); toF(from, from).add(M.camF); } M.gun.other(p, d, m.id, from, m.w | 0, m.r | 0, m.x | 0, m.v ? new V(...m.v) : null); break; }
-    case 'hp': A.ouch(m.hp); if (m.k && S.mode === 'WALK' && !S.hop) push(S.man, t1.set(...m.k), S.F.b.g || 1); break;
+    case 'hp': A.struck(m.hp); if (m.k && S.mode === 'WALK' && !S.hop) push(S.man, t1.set(...m.k), S.F.b.g || 1); break;
     case 'ok': break;
     default: A.got(m); if (m.t === 'tag') onList();
   }

@@ -33,7 +33,8 @@ export function wave(w) {                                  // saved as each one 
   if (!RUN.on) return false; RUN.wave = w; save(); if (told || RUN.cheat || !old || w <= old.wave) return false; return told = true;
 }
 export function popped(mine) {
-  if (!RUN.on) return; RUN.kills++; if (!mine) return; RUN.combo = comboT > 0 ? RUN.combo + 1 : 1; comboT = 1.6; RUN.best = Math.max(RUN.best, RUN.combo);
+  RUN.kills++; if (!mine) return;                          // counted with no run going too, begin() starts again from nothing
+  RUN.combo = comboT > 0 ? RUN.combo + 1 : 1; comboT = 1.6; RUN.best = Math.max(RUN.best, RUN.combo);
 }
 export function end(how) {
   if (!RUN.on) return; save(); RUN.on = false; RUN.ended = how; hooks.over(); const w = RUN.wave || 1;
@@ -44,6 +45,11 @@ export function end(how) {
 // ---------------------------------------------------------------- health
 export function bite(n) {
   if (S.god || S.dead) return; S.bit = (S.bit || 0) + n * (val('suit') ?? 1); S.hpT = S.time; S.shake = Math.max(S.shake, 1.2); hurtEl.style.opacity = 1; if (shown() <= 0) fell();
+}
+// The server never hears of bites or of the pause, so it may have healed when we have not. Then only what this hit did comes off, never its number
+export function served(hp) {                               // the server's health after a hit, made into ours
+  const now = performance.now(), healed = hp > S.srv || now - S.srvAt > (hp === S.srv ? 5000 : 6000), was = healed ? 100 : S.srv ?? 100; S.srv = hp; S.srvAt = now;      // it heals 6 s after its last hit
+  return S.bit || S.held ? Math.max(S.bit ? 0 : 1, S.hp - (was - hp)) : hp;      // at 0 only the heads kill, and the server says it is alive
 }
 export function fell() {                                   // killed by heads: up again where you fell
   S.hp = 100; S.bit = 0; const f = document.querySelector('#fade'); f.style.opacity = 1; setTimeout(() => f.style.opacity = 0, 260); if (RUN.on) end('heads'); else hooks.lost();
@@ -62,7 +68,7 @@ export function hide() { up = null; sumEl?.classList.add('off'); }
 export function tick(dt) {
   if ((comboT -= dt) <= 0) RUN.combo = 0;
   if (RUN.on) check();
-  if (paused()) S.hpT = (S.hpT || 0) + dt;                  // the ship is no place to heal
+  if (paused()) { S.hpT = (S.hpT || 0) + dt; if (S.hp < 100) S.held = 1; }      // the ship is no place to heal, whatever the server thinks
   if (+hurtEl.style.opacity > 0) hurtEl.style.opacity = Math.max(0, +hurtEl.style.opacity - dt * 1.8);
   if (!up) return; const foot = S.mode === 'WALK'; if (onFoot()) up.from ||= S.man.pos.clone();      // from: where you first stood with it up
   if ((up.t += dt) > 15 || (up.foot && !foot) || (onFoot() && S.man.pos.distanceTo(up.from) > .01)) hide(); else up.foot = foot;
