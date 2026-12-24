@@ -2,15 +2,16 @@
 
 A core is data. One object per world in a group file under `worlds/`; the engine does the rest. Do not edit the engine to add a world (use `custom`, below). Planet Gnosis has its own core and is not listed here.
 
-| File | Worlds still to write |
+| File | Worlds |
 |---|---|
 | `worlds/inner.js` | sun venus earth |
 | `worlds/rocks.js` | phobos deimos ceres vesta |
 | `worlds/jovian.js` | jupiter io europa ganymede callisto |
 | `worlds/saturnian.js` | saturn mimas enceladus tethys dione rhea titan iapetus |
 | `worlds/outer.js` | uranus miranda ariel umbriel titania oberon neptune triton pluto charon |
+| `worlds/stars.js` | proximab t1b t1c t1d t1e t1f t1g t1h |
 
-`worlds/examples.js` holds moon, mars and mercury. Read them first. Each group file is `export default [def, ...];` with no imports.
+`worlds/examples.js` holds moon, mars and mercury. Read them first. Each group file is `export default [def, ...];` ; shared parts are in `worlds/bits.js`.
 
 Then, from the repo root:
 

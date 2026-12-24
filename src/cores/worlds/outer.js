@@ -1,44 +1,5 @@
-// outer.js v1.0 - cores of Uranus, Neptune, Pluto and their moons. The format is in ../README.md. No imports: a world's own code (custom) works only through ctx.
-const TAU = Math.PI * 2;
-const amb = (prompt, lufs = -27) => ({ prompt, sec: 20, loop: true, lufs });
-const snd = (prompt, sec, lufs) => ({ prompt, sec, ...(lufs ? { lufs } : {}) });
-// a 2 m piece at this height has its top level with the neck floor, at -6 m
-const deck = R => -7 / R;
-const bridge = (R, from, color, w = 5) => ({ shape: 'slab', at: [(from + R - 10) / 2 / R, deck(R), 0], size: [R - 10 - from, 2, w], color });
-// ---------------------------------------------------------------- bits for the custom hooks
-const sphere = (r, v = [0, 0, 0]) => { let l; do { v = [r() * 2 - 1, r() * 2 - 1, r() * 2 - 1]; l = Math.hypot(...v); } while (l > 1 || l < .1); return v.map(a => a / l); };
-const mesh = (x, geo, mat, pos, to = x.content) => { const o = new x.THREE.Mesh(geo, mat); o.frustumCulled = false; if (pos) o.position.set(...pos); to.add(o); return o; };
-const glow = (x, color, opacity = 1) => new x.THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: x.THREE.DoubleSide, blending: x.THREE.AdditiveBlending });
-const flat = (x, color) => new x.THREE.MeshBasicMaterial({ color });
-// many of one shape in one draw call. list: { p: [x,y,z], r: [euler], q, s: number or [x,y,z], c: colour }
-function many(x, geo, mat, list, to = x.content) {
-  const T = x.THREE, m = new T.InstancedMesh(geo, mat, list.length), M = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), p = new T.Vector3(), s = new T.Vector3(), c = new T.Color();
-  list.forEach((o, i) => { p.set(...o.p); if (o.q) q.copy(o.q); else q.setFromEuler(e.set(...(o.r || [0, 0, 0]))); if (Array.isArray(o.s)) s.set(...o.s); else s.setScalar(o.s ?? 1); m.setMatrixAt(i, M.compose(p, q, s)); if (o.c) m.setColorAt(i, c.set(o.c)); });
-  m.frustumCulled = false; to.add(m); return m;
-}
-function dots(x, n, at, color, size, to = x.content, opacity = .9) {
-  const T = x.THREE, P = new Float32Array(n * 3); for (let i = 0; i < n; i++) P.set(at(i), i * 3); const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3));
-  const o = new T.Points(g, new T.PointsMaterial({ color, size, transparent: true, opacity, depthWrite: false, blending: T.AdditiveBlending })); o.frustumCulled = false; to.add(o); return o;
-}
-// now and then: every a to b seconds
-const clock = (x, a, b, r, fn) => { let next = null; return () => { if (next === null || next - x.t > b * 2) next = x.t + a * (.3 + r()); if (x.t > next) { next = x.t + a + r() * (b - a); fn(); } }; };
-// things streaming past you on the way down (not in the chamber): hail, soot, sparks
-function shower(x, r, { n = 240, color = '#ffffff', size = .16, v = [14, -2, 0], box = 9 } = {}) {
-  const o = dots(x, n, () => [(r() - .5) * box * 2, (r() - .5) * box, (r() - .5) * box * 2], color, size, x.fixed), P = o.geometry.attributes.position;
-  return () => {
-    o.visible = !x.me.inside; if (!o.visible) return; const m = x.me.local; o.position.set(m.x, m.y + 1.5, m.z);
-    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const h = k === 1 ? box / 2 : box; let a = P.array[i * 3 + k] + v[k] * x.dt * (.7 + (i % 7) / 10); if (a > h) a -= 2 * h; else if (a < -h) a += 2 * h; P.array[i * 3 + k] = a; } P.needsUpdate = true;
-  };
-}
-// something on the face of the door, in the neck; it bursts apart when the door gives. dx: metres in front of the seal
-function gate(x, dx = 1.3) {
-  const g = new x.THREE.Group(), at = x.R + 6 + dx; g.position.set(at, x.content.position.y, 0); x.fixed.add(g); let t = x.stagesLeft() ? 0 : 9; g.visible = !t;
-  return { g, get shut() { return x.stagesLeft() > 0; }, update() { if (x.stagesLeft() || t > 1.4) return; t += x.dt; const k = Math.min(1, t / 1.4); for (const o of g.children) { o.position.y *= 1 + x.dt * 3; o.position.z *= 1 + x.dt * 3; o.position.x -= x.dt * (3 + k * 6); o.rotation.z += x.dt * 4; o.scale.multiplyScalar(Math.max(0, 1 - x.dt * 1.6)); } g.visible = t < 1.4; } };
-}
-// pieces set round the way down, in the layers asked for. fn(point on the way, its direction as a quaternion, its number) -> list items
-const alongTube = (x, strata, every, fn) => { const T = x.THREE, Z = new T.Vector3(0, 0, 1); return x.along(strata, every).flatMap((p, i) => fn(p, new T.Quaternion().setFromUnitVectors(Z, new T.Vector3(p.tx, p.ty, p.tz).normalize()), i)); };
-const onWall = (p, a, k = .92) => { const sx = -p.tz, sz = p.tx, l = Math.hypot(sx, sz) || 1; return [p.x + sx / l * Math.cos(a) * p.r * k, p.y + Math.sin(a) * p.r * k, p.z + sz / l * Math.cos(a) * p.r * k]; };
-const chamberOf = (x, p) => ({ x: p[0], y: p[1] - x.content.position.y, z: p[2] });
+// outer.js v1.0 - cores of Uranus, Neptune, Pluto and their moons. The format is in ../README.md. A world's own code (custom) works only through ctx.
+import { TAU, amb, snd, deck, bridge, sphere, mesh, glow, flat, many, dots, clock, shower, gate, alongTube, onWall, chamberOf } from './bits.js';
 // ================================================================ Uranus: the planet on its side
 const uranus = {
   key: 'uranus', name: 'The Sideways Emerald Gyroscope', place: 'below the pale cyan cloud tops', site: [10, 40], difficulty: 4,

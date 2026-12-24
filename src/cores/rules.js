@@ -6,7 +6,7 @@ export const TWISTS = ['wind', 'windloop', 'pads', 'heartbeat', 'ice', 'shootabl
 export const SHAPES = ['slab', 'disc', 'ring', 'gear', 'island', 'steps'];
 export const KITS = ['prism', 'spike', 'rock', 'column', 'arch', 'torus', 'plate', 'mushroom', 'bulb', 'pipe'];
 export const PLACES = ['shell', 'floor', 'volume', 'ring', 'ceil'];
-export const KINDS = ['grenade', 'beam', 'vortex', 'bfg', 'homing', 'rocket', 'rail', 'hitscan', 'nova', 'plasma', 'bullet', 'melee', 'blade'];          // of the found weapons
+export const KINDS = ['grenade', 'beam', 'vortex', 'bfg', 'homing', 'rocket', 'rail', 'hitscan', 'nova', 'plasma', 'bullet', 'melee', 'blade', 'drill', 'nuke', 'slam', 'mole'];          // of the found weapons
 const lerp = (a, b, t) => a + (b - a) * t;
 export function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
 export function rng(seed) { let a = (typeof seed === 'string' ? hash(seed) : seed) >>> 0; return () => { a = a + 0x6D2B79F5 >>> 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -114,7 +114,7 @@ export function objective(def, st) {
 // ---------------------------------------------------------------- is a definition whole? Returns what is wrong with it
 export function validate(d) {
   const bad = [], need = (c, m) => { if (!c) bad.push(m); }, num = (v, a, b) => typeof v === 'number' && v >= a && v <= b, hex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v), v3 = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
-  need(typeof d.key === 'string' && /^[a-z]+$/.test(d.key), 'key'); need(d.key !== 'gnosis', 'gnosis has its own core'); need(typeof d.name === 'string' && d.name, 'name');
+  need(typeof d.key === 'string' && /^[a-z0-9]+$/.test(d.key), 'key'); need(d.key !== 'gnosis', 'gnosis has its own core'); need(typeof d.name === 'string' && d.name, 'name');
   need(Array.isArray(d.site) && num(d.site[0], -85, 85) && num(d.site[1], -180, 180), 'site [lat, lon]'); need(Number.isInteger(d.difficulty) && num(d.difficulty, 1, 5), 'difficulty 1..5');
   for (const k of ['rock', 'rock2', 'vein', 'fog', 'amb', 'light']) need(hex(d.theme?.[k]), `theme.${k}`);
   need(Array.isArray(d.strata) && d.strata.length >= 3 && d.strata.length <= 4, '3 or 4 strata');

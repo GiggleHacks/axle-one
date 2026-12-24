@@ -7,14 +7,14 @@ import * as G from '../src/cores/geom.js';
 import * as A from '../src/cores/art.js';
 import { TWIST } from '../src/cores/twists.js';
 import { LIST, WORLDS, COMMON } from '../src/cores/worlds/index.js';
-import { BODIES } from '../src/data.js';
+import { BODIES, EXO } from '../src/data.js';
 const ARMS = JSON.parse(fs.readFileSync(new URL('../public/arsenal/weapons.json', import.meta.url))), WEAPONS = Array.isArray(ARMS) ? ARMS : ARMS.list || ARMS.weapons;
 const flat = () => 0;
 test('every core definition is whole, and on a world that exists', () => {
   assert.ok(['moon', 'mars', 'mercury'].every(k => WORLDS[k]));
-  assert.equal(new Set(LIST.map(d => d.key)).size, LIST.length);
+  assert.equal(new Set(LIST.map(d => d.key)).size, LIST.length); assert.equal(new Set(LIST.map(d => d.name)).size, LIST.length); for (const k of [...Object.keys(BODIES), ...Object.keys(EXO)]) if (k !== 'gnosis' && (BODIES[k]?.R || EXO[k])) assert.ok(WORLDS[k], k + ' has no core');
   for (const d of LIST) {
-    assert.deepEqual(R.validate(d), [], d.key); assert.ok(BODIES[d.key], `no world called ${d.key}`);
+    assert.deepEqual(R.validate(d), [], d.key); assert.ok(BODIES[d.key] || EXO[d.key], `no world called ${d.key}`);
     for (const t of d.twists) if (t.sound) assert.ok(d.sounds[t.sound], `${d.key}: twist ${t.use} wants a sound it does not have: ${t.sound}`);
     for (const i of d.vault.on || []) assert.ok(d.platforms?.[i], `${d.key}: vault on a platform that is not there`);
   }

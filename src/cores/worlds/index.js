@@ -1,6 +1,6 @@
 // index.js v1.0 - every core there is, by world. A new one goes into the group file of its world: nothing here needs touching.
-import examples from './examples.js'; import inner from './inner.js'; import rocks from './rocks.js'; import jovian from './jovian.js'; import saturnian from './saturnian.js'; import outer from './outer.js';
-export const LIST = [...examples, ...inner, ...rocks, ...jovian, ...saturnian, ...outer];
+import examples from './examples.js'; import inner from './inner.js'; import rocks from './rocks.js'; import jovian from './jovian.js'; import saturnian from './saturnian.js'; import outer from './outer.js'; import stars from './stars.js';
+export const LIST = [...examples, ...inner, ...rocks, ...jovian, ...saturnian, ...outer, ...stars];
 export const WORLDS = Object.fromEntries(LIST.map(d => [d.key, d]));
 // sounds every core shares. name -> public/snd/core_<name>.mp3
 export const COMMON = {
