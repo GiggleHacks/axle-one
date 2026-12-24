@@ -3,6 +3,7 @@ import * as THREE from 'three'; import * as M from './main.js'; import { S } fro
 export const WAIT = 10, LOOK = 2.5, SWAP = 4;          // seconds: the whole wait, your own end, how long with each pilot
 export const DE = { on: false, t: 0, foot: false, city: false, who: 0 };
 const V = THREE.Vector3, Q = THREE.Quaternion, p = new V(), up = new V(), f = new V(), e = new V(), n = new V(), cam = new V(), look = new V(), off = new V(), qa = new Q();
+// DE.scene: something better to look at than the spot where I fell (ripper.js: my world, from outside, in pieces)
 let save = null, tick = 0, sw = 0, skip = 0, fresh = true, box = null;
 // called before anything changes: where I was, in what
 export function begin(foot) {
@@ -12,7 +13,7 @@ export function begin(foot) {
 }
 function place(F) { if (S.F.b === F.b && S.F.rot === F.rot) return false; S.F = { b: F.b, rot: F.rot }; M.near.clear(); S.cut = true; return true; }
 function restore() { if (!save) return; place(save.F); S.pos.copy(save.pos); S.mode = save.mode; S.view = save.view; S.cut = true; DE.who = 0; }
-function end() { DE.on = false; save = null; box?.classList.add('off'); }
+function end() { DE.on = false; save = null; DE.scene?.end(); box?.classList.add('off'); }
 // the ten seconds are over: everything back as it was, and say how I died
 export function finish() { const r = { foot: DE.foot, city: DE.city }; if (DE.on) { restore(); end(); } return r; }
 const others = () => [...mp.others.values()].filter(o => o.s && o.body && !o.away && !(o.dead > performance.now())).sort((a, b) => a.id - b.id);
@@ -21,6 +22,7 @@ function show(num, name, more) {
 }
 export function step(dt) {
   if (!DE.on) return; DE.t += dt; const left = Math.max(0, Math.ceil(S.dead)); if (left !== tick) { tick = left; if (left) snd.play('countdown_tick', .5); }
+  if (DE.scene?.on()) { const s = DE.scene.step(dt); show(String(left), ''); if (box && box.children[2].textContent !== s) box.children[2].textContent = s; return; }
   const L = DE.t < LOOK ? [] : others(); let o = L.find(x => x.id === DE.who); sw += dt;
   if (o && sw > SWAP && L.length > 1) { o = L[(L.indexOf(o) + 1) % L.length]; sw = 0; fresh = true; } else if (!o && L.length) { o = L.reduce((a, b) => b.d < a.d ? b : a); sw = 0; fresh = true; } else if (!o && DE.who) { place(save.F); S.pos.copy(DE.foot ? save.at : save.pos); }
   DE.who = o?.id || 0; show(String(left), o?.name, L.length > 1); if (!o) return;
@@ -30,6 +32,7 @@ export function step(dt) {
 // the camera: false while the ordinary one (or the crash camera) will do. at is measured from the ship
 export function view(q, at) {
   if (!DE.on) return false; if (!(S.dead > 0)) { end(); return false; }          // something else took me away: the map
+  if (DE.scene?.on()) return DE.scene.view(q, at);
   const o = DE.who && !skip && mp.others.get(DE.who); let back, high, aim;
   if (o && o.body === S.F.b && !!o.s[2] === S.F.rot) {
     const foot = o.mode >= 2; p.copy(foot ? o.man : o.pos); up.copy(p).normalize(); if (foot) f.set(0, 0, 1).applyQuaternion(o.mq); else f.set(0, 0, -1).applyQuaternion(qa.fromArray(o.s, 7)); [back, high, aim] = foot ? [.0048, .0023, .0013] : [.024, .008, .001];

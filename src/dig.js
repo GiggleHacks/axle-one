@@ -151,6 +151,8 @@ export function chip(p, d, hard) {
 }
 // Bakersfield mends itself: every hit in these blocks is forgotten, and what it broke stands again
 const mend = new Repair(); let mt = 0; export const mending = p => mend.left([p.x, p.y, p.z], Date.now());
+// a world that was ripped apart comes back whole: every hole in it is forgotten (the air of its core stays)
+export function wipe(b) { const W = D.worlds.get(b.key); D.asked.delete(b.key); if (!W) return; W.ev = []; W.n = null; W.ng = 0; if (!W.F) return; for (const c of [...W.F.list]) if (!c.core) { shut(c); W.F.drop(c); } W.jobs.length = 0; W.sv++; }
 export function fix(b, cells, fx = true) {
   const W = D.worlds.get(b.key); if (!W) return; const is = new Set(cells), out = new Set(), left = []; for (const e of W.ev) if (is.has(cellOf(e))) out.add(e); else left.push(e); for (const k of cells) mend.c.delete(k); W.ev = left; W.n = [left.filter(e => !(e[5] & 1) && !small(e)).length, left.filter(small).length]; W.ng = left.length - W.n[0] - W.n[1];
   if (W.F) for (const k of W.F.list.filter(o => out.has(o.ev))) { const L = W.F.touching(k); shut(k); W.F.drop(k); for (const o of L) if (!o.layer) shut(o); stale(W, k); W.sv++; } M.near.dig(); RU.mend(W, out, is, fx); GA.mend(out, fx); SR.mend(is); D.fixed?.(is);

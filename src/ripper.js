@@ -1,1 +1,161 @@
-export const tic = () => { }, lower = () => { }, flash = () => { };
+// ripper.js v1.0 - the Black Hole Ripper: hold to charge, let it go at a world, and that world is gone. For everybody, for three hours. The rules are in ripped.js, the thing itself in armory/ripper.js
+// What you see is drawn from the middle of the world that was hit, so that everybody in the same solar system sees the same: the black hole on its way, its trail right across the sky, the world being pulled in, the pieces
+import * as THREE from 'three'; import * as M from './main.js'; import { S, toW, low } from './main.js'; import * as snd from './audio.js'; import * as AR from './arsenal.js'; import * as DG from './dig.js'; import { bodies } from './ephem.js'; import { mp, tx } from './mp.js'; import { squash } from './world.js'; import { build } from './armory/index.js'; import { blackhole } from './armory/ripper.js'; import { DE } from './death.js'; import * as X from './ripped.js';
+const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, R = Math.random, TIC = 1 / 35, t1 = new V(), t2 = new V(), t3 = new V(), Y = new V(0, 1, 0), qa = new THREE.Quaternion();
+export const RIP = { gone: new Map(), shots: [], charge: 0, target: null, why: 'none', cool: 0, watch: null, flash: 0 }; let hud, world, grp, ui, geo, nid = 1, told = '', seenT = 0, wash = 0, washC = 'fff';
+const worlds = () => Object.values(bodies).filter(b => b && (b.type === 'planet' || b.type === 'moon'));
+// ---------------------------------------------------------------- in your hands
+function aimAt(d) {                                          // d: where you look, in the axes of the frame
+  const dir = toW(d, new V()).normalize(), L = []; let steep = 0; for (const b of worlds()) { if (b.gone || b.root !== S.F.b.root) continue; const r = world.rel(b, S.F, M.camW, t1), l = r.length(), home = b === S.F.b && S.F.rot; L.push({ key: b.key, R: b.R, d: l, ang: Math.acos(clamp(r.dot(dir) / l, -1, 1)), home, want: S.target?.b === b }); if (home) steep = r.dot(dir) / l; } if (S.under > 5) steep = 1; return X.lock(L, steep);
+}
+export function tic(gun, w, s, down) {
+  const vm = gun.vm; if (RIP.cool > 0) RIP.cool -= TIC; if (s.ammo <= 0) { if (RIP.cool <= 0) { lower(gun); AR.discardEmpty(gun.sp); } return; }
+  if ((seenT -= TIC) < 0) { seenT = .12; const [, d] = gun.aim(), k = aimAt(d); RIP.target = k.key; RIP.why = k.why; }
+  const ok = RIP.target && !RIP.why && RIP.cool <= 0; if (down && !ok && RIP.cool <= 0 && RIP.no !== down) { snd.play('rel_empty', .7); S.shake = Math.max(S.shake, .5); } RIP.no = down;
+  if (down && ok) { if (!RIP.charge) snd.play('rip_charge', 1); RIP.charge = Math.min(1, RIP.charge + TIC / 2.6); S.shake = Math.max(S.shake, .2 + 1.5 * RIP.charge ** 2); } else RIP.charge = Math.max(0, RIP.charge - TIC * 1.4);
+  vm.want.charge = RIP.charge; vm.want.spin = .2 + .8 * RIP.charge; snd.loop('rip_hum', .28 + .5 * RIP.charge, .8 + .7 * RIP.charge, .15, 'sfx'); if (RIP.charge < 1) return;
+  RIP.charge = 0; RIP.cool = 3; gun.use(s, 1); vm.kick(6, 0xc080ff, 90); gun.tilt(16); S.shake = Math.max(S.shake, 6); flash([.8, .6, 1], .75, .5); snd.play('rip_fire', 1); const [p, d] = gun.aim(); fire(bodies[RIP.target], p, d);
+  const m = S.man; if (S.mode === 'WALK' && !S.stand && S.under < 2) { m.v.addScaledVector(d, -520); m.vz = Math.max(m.vz, 260); m.air = true; }          // it kicks. Of course it kicks
+}
+export function lower() { RIP.charge = 0; snd.loop('rip_hum', 0); }
+export function flash(rgb, k = .8, sec = .5) { RIP.flash = Math.max(RIP.flash, k); wash = sec; washC = rgb.map(x => Math.round(Math.min(1, x) * 255)).join(); }
+export function got(w) { if (w.kind !== 'ripper') return; snd.play('rip_get', 1); flash([.75, .5, 1], .8, 1.2); S.shake = Math.max(S.shake, 2.5); hud.toast('BLACK HOLE RIPPER', `Three shots. Point it at any world up to the size of Earth and hold the trigger. It rides on the roof when you get into your ship.`, 'good'); }
+function fire(b, p, d) {
+  const from = world.rel(b, S.F, M.camW, new V()).negate().addScaledVector(toW(t1.copy(p).sub(M.camF), t2), 1), home = b === S.F.b && S.F.rot, T = +X.flight(from.length()).toFixed(2), m = { t: 'rip', b: b.key, p: from.toArray().map(x => +x.toPrecision(9)), T, h: home ? 1 : 0 };
+  if (!mp.on || !tx(m)) launch({ ...m, id: 0, mine: true });
+}
+// ---------------------------------------------------------------- on its way. m: { b: which world, p: from where (km from its middle, axes of space), T: seconds, h: from its own ground, id, name }
+const N = low ? 40 : 72;
+function launch(m) {
+  const b = bodies[m.b]; if (!b) return; const from = new V(...m.p), hole = blackhole(1), core = sprite([1, .82, 1], 1), tail = ribbon([.72, .42, 1]), hot = ribbon([1, .93, 1]); grp.add(core, hole, tail.m, hot.m); core.renderOrder = 12; hole.renderOrder = 13;
+  RIP.shots.push({ n: nid++, b, from, T: m.T, h: !!m.h, t: 0, hole, core, tail, hot, who: m.name || 'Somebody', mine: m.mine || m.id === mp.me?.id, side: new V(R() - .5, R() - .5, R() - .5).cross(from).normalize(), warn: 0 }); const here = b.root === S.F.b.root;
+  if (here) snd.play('rip_fire', m.id === mp.me?.id || m.mine ? 0 : .5, .8); if (S.F.b === b && S.F.rot) { snd.play('rip_warn', 1); hud.toast('BLACK HOLE INCOMING', `${b.name} has ${Math.round(m.T + X.SUCK)} seconds. ${m.id === mp.me?.id || m.mine ? 'That was you.' : (m.name || 'Somebody') + ' did that.'}`, 'bad'); }
+  else hud.toast(`${m.id === mp.me?.id || m.mine ? 'You' : m.name || 'Somebody'} fired the Ripper at ${b.name}`, here ? 'Look up.' : 'You will hear it from here.');
+}
+// where it is at u, km from the middle of the world it is going to
+function at(q, u, o) { const [k, up] = X.path(clamp(u, 0, 1), q.h), l = q.from.length(); o.copy(q.from).multiplyScalar(k); if (q.h) { const w = q.b.R * up; return o.setLength(Math.max(1e-6, l * k + w)); } return o.addScaledVector(q.side, Math.sin(Math.PI * u) * l * .05); }
+function sprite(c, a) { const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new V(...c) }, uA: { value: a }, uS: { value: 1 }, uR: { value: 0 } }, vertexShader: `#include <common>
+#include <logdepthbuf_pars_vertex>
+uniform float uS; varying vec2 u; void main(){ u = position.xy; vec4 m = modelViewMatrix*vec4(0.,0.,0.,1.); m.xy += position.xy*uS; gl_Position = projectionMatrix*m;
+#include <logdepthbuf_vertex>
+}`, fragmentShader: `#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform vec3 uC; uniform float uA, uR; varying vec2 u; void main(){
+#include <logdepthbuf_fragment>
+float r = length(u); if(r > 1.) discard; float g = pow(max(0.,1.-r), 3.2)*1.5 + exp(-r*r*90.)*3.; g += uR*(exp(-abs(u.y)*70.)*pow(max(0.,1.-abs(u.x)),3.) + .6*exp(-abs(u.x)*110.)*pow(max(0.,1.-abs(u.y)),5.)); gl_FragColor = vec4(uC*g*uA, 1.); }` }), o = new THREE.Mesh(geo.quad, m); o.frustumCulled = false; return o; }
+function ribbon(c) {          // a band of light along places, always turned to you
+  const g = new THREE.BufferGeometry(), P = new Float32Array(N * 6), A = new Float32Array(N * 4), I = []; for (let i = 0; i < N; i++) { A[i * 4] = i / (N - 1); A[i * 4 + 1] = -1; A[i * 4 + 2] = i / (N - 1); A[i * 4 + 3] = 1; if (i) I.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1); } g.setIndex(I); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('a', new THREE.BufferAttribute(A, 2));
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new V(...c) }, uA: { value: 1 }, uT: { value: 0 } }, vertexShader: `#include <common>
+#include <logdepthbuf_pars_vertex>
+attribute vec2 a; varying vec2 u; void main(){ u = a; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
+#include <logdepthbuf_vertex>
+}`, fragmentShader: `#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform vec3 uC; uniform float uA, uT; varying vec2 u; void main(){
+#include <logdepthbuf_fragment>
+float e = max(0.,1.-u.y*u.y), w = .8 + .2*sin(u.x*90. - uT*22. + u.y*3.); gl_FragColor = vec4(uC*(pow(e,2.5)*1.5 + pow(e,14.)*2.)*w*uA*smoothstep(0.,.05,u.x)*(.25+.75*u.x), 1.); }` })); m.frustumCulled = false; m.renderOrder = 11; return { m, P, g };
+}
+// a place r (km from the camera) as it is drawn: far things are pulled closer and made smaller, see squash() in world.js. Returns how much
+const pull = (r, near = 0) => { const d = Math.max(1e-3, r.length() - near) * 1000, s = squash(d) / d; r.multiplyScalar(1000 * s); return s; };
+function draw(q, dt) {
+  const c = world.rel(q.b, S.F, M.camW, new V()), u = q.t / q.T, vis = q.b.root === S.F.b.root, on = vis && q.t < q.T + X.SUCK; q.hole.visible = q.core.visible = on; q.tail.m.visible = q.hot.m.visible = vis; if (!vis) return;
+  const p = at(q, u, new V()).add(c), d = p.length(), size = Math.max(.012, d * .011, q.b.R * .05 * sm(u, .6, 1)) * (1 + 3.5 * sm(q.t, q.T, q.T + X.SUCK)), s = pull(p); q.hole.position.copy(p); q.hole.scale.setScalar(size * 1000 * s); q.hole.material.uniforms.t.value = S.time % 1000; q.hole.material.uniforms.k.value = .6 + .4 * u; q.core.position.copy(p); q.core.material.uniforms.uS.value = size * 1000 * s * (7 + 1.4 * Math.sin(S.time * 31)); q.core.material.uniforms.uR.value = 1; q.core.material.uniforms.uA.value = 1.1;
+  const fade = 1 - sm(q.t, q.T + X.SUCK, q.T + X.SUCK + 5), end = Math.min(1, u), a = new V(), b = new V(), side = new V(); for (const [T, w, k] of [[q.tail, .0085, .8], [q.hot, .0022, 1.6]]) {
+    for (let i = 0; i < N; i++) { const f = i / (N - 1); at(q, end * f, a).add(c); at(q, Math.min(1, end * f + .004), b).add(c).sub(a); if (b.lengthSq() < 1e-14) b.set(0, 1, 0); const l = a.length(); side.crossVectors(b.normalize(), t3.copy(a).divideScalar(l || 1)); if (side.lengthSq() < 1e-8) side.set(1, 0, 0); side.normalize(); const wide = Math.max(.0016, l * w) * (.35 + .65 * f) * 1000, s = pull(a); side.multiplyScalar(wide * s); T.P.set([a.x - side.x, a.y - side.y, a.z - side.z, a.x + side.x, a.y + side.y, a.z + side.z], i * 6); }
+    T.g.attributes.position.needsUpdate = true; T.m.material.uniforms.uA.value = k * fade; T.m.material.uniforms.uT.value = S.time % 1000; }
+  snd.loop('rip_fly', on ? clamp(1.1 - Math.log10(1 + d) * .22, 0, 1) : 0, .8 + .5 * u, .15, 'sfx');
+}
+const scrap = q => { for (const o of [q.hole, q.core, q.tail.m, q.hot.m]) { o.removeFromParent(); o.material.dispose(); } q.tail.g.dispose(); q.hot.g.dispose(); };
+// ---------------------------------------------------------------- the bang, and what is left. age: seconds since, by: who
+const EARTHY = { earth: [.16, .2, .16], moon: [.3, .3, .3], mars: [.42, .17, .08], venus: [.5, .33, .15], mercury: [.3, .27, .25], io: [.6, .52, .18], europa: [.6, .58, .52], titan: [.5, .33, .12] };
+function chunks(b) {
+  const n = low ? 260 : 900, g = new THREE.InstancedBufferGeometry(), base = geo.rock; g.setAttribute('position', base.attributes.position); const a = new Float32Array(n * 4), c = new Float32Array(n * 4), G = 2.399963; for (let i = 0; i < n; i++) { const y = 1 - 2 * (i + .5) / n, r = Math.sqrt(1 - y * y), big = i % 29 === 0 ? .3 : i % 7 === 0 ? .13 : .02 + .06 * R(); a.set([Math.cos(i * G) * r, y, Math.sin(i * G) * r, big * (.7 + .6 * R())], i * 4); c.set([R(), R(), R(), big > .1 ? .25 + .75 * R() : .5 + 1.9 * R() ** 2], i * 4); }
+  g.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(c, 4)); g.instanceCount = n;
+  const al = EARTHY[b.key] || b.d?.look || b.d?.color || [.3, .28, .26], m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 }, uR: { value: 1 }, uSun: { value: new V(0, 1, 0) }, uAl: { value: new V(...al.slice(0, 3)) }, uK: { value: 1 } }, vertexShader: `#include <common>
+#include <logdepthbuf_pars_vertex>
+attribute vec4 iA, iB; uniform float uT, uR; varying vec3 vP, vW; varying float vH, vS;
+mat3 rot(vec3 a, float t){ a = normalize(a); float s = sin(t), c = cos(t), o = 1.-c; return mat3(o*a.x*a.x+c,o*a.x*a.y+a.z*s,o*a.z*a.x-a.y*s,o*a.x*a.y-a.z*s,o*a.y*a.y+c,o*a.y*a.z+a.x*s,o*a.z*a.x+a.y*s,o*a.y*a.z-a.x*s,o*a.z*a.z+c); }
+void main(){ float far = 1.-exp(-uT*(.045+.05*iB.w)), depth = .35+.6*iB.x; vec3 dir = normalize(iA.xyz + (iB.xyz-.5)*.45), c = dir*uR*(depth + iB.w*(2.1*far + .0012*min(uT,600.)));
+  c = rot(vec3(.2,1.,.1), (.00025+.0009*iB.y)*uT)*c; float grow = smoothstep(0.,.5,uT); vec3 p = rot(iB.xyz-.5, uT*(.05+.35*iB.z)/(1.+iA.w*9.) + iB.x*6.)*(position*(1.+.35*sin(position.yzx*(3.+4.*iB.x)+iB.y*9.)));
+  vP = position*2. + iB.xyz*7.; vH = dot(normalize(p), dir); vS = iB.x; vec4 w = modelMatrix*vec4(c + p*iA.w*uR*mix(1.6,1.,grow), 1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w;
+#include <logdepthbuf_vertex>
+}`, fragmentShader: `#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform vec3 uSun, uAl; uniform float uT, uK; varying vec3 vP, vW; varying float vH, vS;
+float h(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); } float n(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
+void main(){
+#include <logdepthbuf_fragment>
+vec3 N = normalize(cross(dFdx(vW), dFdy(vW))); float a = n(vP*2.), b = n(vP*6.5), c = n(vP*17.); vec3 col = mix(vec3(.11,.09,.08), uAl, smoothstep(-.1,.55,vH + (a-.5)*.5))*(.55+.5*b+.4*c); vec3 o = col*(max(dot(N,uSun),0.)*2.6+.03);
+float hot = .1 + exp(-uT*.02)*1.; float cr = pow(max(0.,1.-abs(a+b*.45-.72)*3.2),7.), inn = smoothstep(.25,-.7,vH); o += (vec3(2.6,.62,.09)*cr*(1.+inn*2.5) + vec3(1.7,.32,.04)*inn*(.35+a))*hot + vec3(1.,.7,.4)*exp(-uT*1.1)*2.; gl_FragColor = vec4(o*uK, 1.); }` })); m.frustumCulled = false; return m;
+}
+function shock() { const m = new THREE.Mesh(geo.ring, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uA: { value: 1 }, uC: { value: new V(1, .6, .3) } }, vertexShader: `#include <common>
+#include <logdepthbuf_pars_vertex>
+varying vec2 u; void main(){ u = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
+#include <logdepthbuf_vertex>
+}`, fragmentShader: `#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform vec3 uC; uniform float uA; varying vec2 u; void main(){
+#include <logdepthbuf_fragment>
+float r = length(u), a = atan(u.y,u.x), g = exp(-pow((r-.93)*26.,2.))*2.4 + pow(smoothstep(.1,.93,r),5.)*step(r,.93)*.5; g *= .75 + .25*sin(a*23.+sin(a*7.)*3.); gl_FragColor = vec4(uC*g*uA, 1.); }` })); m.frustumCulled = false; m.renderOrder = 9; return m; }
+function dustball() { const o = new THREE.Mesh(geo.quad, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: { value: 0 }, uA: { value: 1 }, uS: { value: 1 }, uH: { value: 1 } }, vertexShader: `#include <common>
+#include <logdepthbuf_pars_vertex>
+uniform float uS; varying vec2 u; void main(){ u = position.xy; vec4 m = modelViewMatrix*vec4(0.,0.,0.,1.); m.xy += position.xy*uS; gl_Position = projectionMatrix*m;
+#include <logdepthbuf_vertex>
+}`, fragmentShader: `#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform float uT, uA, uH; varying vec2 u; float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); } float f(vec2 p){ return n(p)*.5+n(p*2.1+3.)*.27+n(p*4.3+7.)*.15+n(p*9.1)*.08; }
+void main(){
+#include <logdepthbuf_fragment>
+float r = length(u); if(r > 1.) discard; float a = atan(u.y,u.x), w = f(u*2.6 + f(u*3.+uT*.01)*1.4), ray = f(vec2(a*3.2, r*1.4 - uT*.03)); float g = pow(max(0.,1.-r),1.5)*(.2+1.5*w*w)*(.6+.9*ray); vec3 c = mix(vec3(.42,.16,.8), vec3(1.,.42,.1), smoothstep(.75,.1,r)); c = mix(c, vec3(1.,.85,.6), smoothstep(.35,.0,r)*uH); gl_FragColor = vec4(c*g*uA, 1.); }` })); o.frustumCulled = false; o.renderOrder = 7; return o; }
+export function boom(key, { age = 0, left = X.HOURS * 36e5, by = '' } = {}) {
+  const b = bodies[key]; if (!b || RIP.gone.has(key)) { const g = RIP.gone.get(key); if (g) g.until = Date.now() + left; return; } b.crush = 0; b.gone = 1; const g = { b, t: age, until: Date.now() + left, by, chunks: chunks(b), dust: dustball(), flash: sprite([1, .9, .8], 1), rings: [shock(), shock()], hole: blackhole(1) }; g.rings[1].material.uniforms.uC.value.set(.65, .4, 1); g.tilt = [new V(R() - .5, 1.4, R() - .5).normalize(), new V(1, R() - .5, R() - .5).normalize()]; grp.add(g.chunks, g.dust, g.flash, ...g.rings, g.hole); RIP.gone.set(key, g);
+  DG.wipe(b); if (!mp.on) keepLocal(); if (age > 20) { if (S.F.b === b && S.F.rot) thrown(b); return; }
+  const same = b.root === S.F.b.root, d = same ? Math.max(0, world.rel(b, S.F, M.camW, t1).length() - b.R) : 1e12, near = clamp(1.15 - Math.log10(1 + d / b.R) * .33, .25, 1), wait = same ? clamp(Math.log10(1 + d / b.R) * 1.1, 0, 5) : 6.5;
+  snd.play('rip_boom', near, d < b.R * 40 ? 1 : .8); setTimeout(() => { snd.play('rip_wave', clamp(near + .15, .55, 1)); S.shake = Math.max(S.shake, 1.2 + 5 * near); }, wait * 1000); if (same) flash([1, .94, .86], clamp(near * .95, .15, .9), .5 + .35 * near); S.shake = Math.max(S.shake, 9 * near * near);
+  hud.toast(`${b.name.toUpperCase()} IS GONE`, `${by ? by + ' ripped it apart. ' : ''}It grows back in ${X.left(left)}.`, 'bad'); const mineShip = S.mode !== 'TITLE' && !(S.dead > 0), on = S.F.b === b && S.F.rot && (S.mode === 'WALK' ? S.man.pos : S.pos).length() < b.R * X.REACH;
+  if (on && mineShip) { RIP.watch = { b, t: 0, dir: view0(b) }; if (!mp.on) M.mpx.ripped?.(by); else setTimeout(() => { if (RIP.watch?.b === b && !(S.dead > 0)) thrown(b); }, 2500); } else if (S.F.b === b && S.F.rot && !(S.dead > 0)) thrown(b);
+}
+function view0(b) { const q = RIP.last; const d = q && q.b === b ? q.from.clone() : toW(S.pos, new V()); return d.normalize().applyAxisAngle(Y, .7); }
+// still there when the ground is not: out into space beside the pieces
+function thrown(b) { RIP.watch = null; const u = (S.mode === 'WALK' ? S.man.pos : S.pos).clone().normalize(); M.mpx.jump?.(b, false, toW(u, new V()).multiplyScalar(b.R * 5), new V()); }
+export function back(key, quiet) { const g = RIP.gone.get(key), b = bodies[key]; if (b) b.gone = 0; if (!g) return; RIP.gone.delete(key); for (const o of [g.chunks, g.dust, g.flash, ...g.rings, g.hole]) { o.removeFromParent(); o.material.dispose(); } g.chunks.geometry.dispose(); if (!mp.on) keepLocal(); if (quiet) return; snd.play('rip_back', .9); if (b.root === S.F.b.root) flash([.7, .9, 1], .35, 1.2); hud.toast(`${b.name} is back`, 'Good as new. Nobody has dug in it yet.', 'good'); }
+function pieces(g, dt) {
+  g.t += dt; const b = g.b, c = world.rel(b, S.F, M.camW, new V()), d = c.length(), vis = b.root === S.F.b.root && b.R / d > 2e-5 || g.t < 30 && b.root === S.F.b.root; for (const o of [g.chunks, g.dust, g.flash, ...g.rings, g.hole]) o.visible = vis; if (!vis) return; const T = g.t, p = c.clone(), s = pull(p, Math.min(d * .98, b.R * 4)), r = b.R * 1000 * s;
+  g.chunks.visible = b.R / d > 4e-4; g.chunks.position.copy(p); const u = g.chunks.material.uniforms; u.uT.value = T; u.uR.value = r; const star = b.root; u.uSun.value.copy(world.rel(star, S.F, M.camW, t1)).sub(c).normalize();
+  g.dust.position.copy(p); const f = g.dust.material.uniforms; f.uT.value = T; f.uH.value = Math.exp(-T * .05); f.uS.value = Math.max(r * (1.2 + 4.6 * (1 - Math.exp(-T * .16))), 1000 * s * d * .02 * Math.exp(-T * .03)); f.uA.value = .75 * Math.exp(-T * .09) + .2;
+  g.flash.position.copy(p); const q = g.flash.material.uniforms; q.uS.value = Math.max(r * (6 + 4 * Math.min(1, T * 2)), 1000 * s * d * .42 * Math.exp(-T * .35)); q.uA.value = 2.4 * Math.exp(-T * 1.3) + .22 * Math.exp(-T * .12); q.uR.value = 1; g.flash.visible = T < 40;
+  g.rings.forEach((o, i) => { const k = 1 - Math.exp(-T * (.22 - i * .06)); o.visible = T < 26; o.position.copy(p); o.quaternion.setFromUnitVectors(t2.set(0, 0, 1), g.tilt[i]); o.scale.setScalar(r * (1 + (i ? 9 : 15) * k)); o.material.uniforms.uA.value = 1.5 * Math.exp(-T * .2) * sm(T, 0, .25); });
+  const k = 1 - sm(T, 55, 75); g.hole.visible = T < 75; g.hole.position.copy(p); g.hole.scale.setScalar(Math.max(1e-3, r * (.55 + .06 * Math.sin(T * 3)) * k)); g.hole.material.uniforms.t.value = T; g.hole.material.uniforms.k.value = 1;
+}
+// ---------------------------------------------------------------- dead, and watching it from outside. death.js asks
+DE.scene = {
+  on: () => !!RIP.watch, step(dt) { const w = RIP.watch; w.t += dt; if (S.F.b !== w.b || S.F.rot) { S.F = { b: w.b, rot: false }; M.near.clear(); S.cut = true; } S.pos.copy(w.dir).multiplyScalar(w.b.R * (3.3 + 2.8 * (1 - Math.exp(-w.t * .35)))).applyAxisAngle(Y, w.t * .05); return `${w.b.name} is gone`; },
+  view(q, at) { const w = RIP.watch; if (S.F.b !== w.b) return false; M.lookQ(t1.copy(S.pos).negate().normalize().clone(), Y.clone(), q); at.set(0, 0, 0); return true; }, end() { RIP.watch = null; }
+};
+// ---------------------------------------------------------------- on the roof of the ship. root: the ship's own model
+export const riding = () => (S.mode === 'FLY' || S.mode === 'LANDED') && !S.stand && AR.AR.inv.some(i => AR.AR.by[i.idx]?.kind === 'ripper' && i.ammo > 0);
+const REST = { t: 0, dt: 0, spin: .3, kick: 0, cyc: 0, charge: .12, full: 1, loaded: true, shots: 0, shots0: 3 };
+export function roof(root, on) { let m = root.userData.rip; if (!on) { if (m) m.visible = false; return; } if (!m) { m = root.userData.rip = build('ripper'); m.scale.setScalar(3.3); m.position.set(0, .72, .6); for (const z of [.02, .3]) { const b = new THREE.Mesh(new THREE.TorusGeometry(.158, .012, 8, 40), new THREE.MeshStandardMaterial({ color: 0xffb020, roughness: .6 })); b.position.set(0, -.05, z); b.scale.set(.95, 1.2, 1.5); m.add(b); }          // two ratchet straps from the garage
+   m.traverse(o => { if (o.isMesh) o.castShadow = true; }); root.add(m); } m.visible = true; REST.t = S.time; REST.dt = Math.min(.05, S.dt || .016); m.userData.model.move?.(m, REST); }
+// ---------------------------------------------------------------- the server, or the browser's own memory when you play alone
+export function remote(m) {
+  if (m.t === 'rip') launch(m); else if (m.t === 'gone') { const q = RIP.shots.find(q => q.b.key === m.b); if (q) { RIP.last = q; if (q.t < q.T + X.SUCK) q.t = q.T + X.SUCK; } boom(m.b, { age: (m.age || 0) / 1000, left: m.left, by: m.by }); } else if (m.t === 'back') back(m.b);
+  else if (m.t === 'gones') { const is = new Set(m.L.map(g => g.b)); for (const k of [...RIP.gone.keys()]) if (!is.has(k)) back(k, true); for (const g of m.L) boom(g.b, { age: Math.max(21, g.age / 1000), left: g.left, by: g.by }); }
+}
+const KEY = 'axle.gone'; function keepLocal() { try { localStorage.setItem(KEY, JSON.stringify([...RIP.gone].map(([k, g]) => [k, g.until]))); } catch { } }
+export function update(dt) {
+  if (!grp) return; for (const q of [...RIP.shots]) { q.t += dt; const k = sm(q.t, q.T, q.T + X.SUCK); if (q.t > q.T && !q.b.gone) { q.b.crush = k * k * .42; if (!q.hit) { q.hit = 1; if (q.b.root === S.F.b.root) S.shake = Math.max(S.shake, S.F.b === q.b ? 6 : .6); } if (S.F.b === q.b && S.F.rot) S.shake = Math.max(S.shake, 2 + 5 * k); }
+    if (q.t >= q.T + X.SUCK && !q.done) { q.done = 1; RIP.last = q; q.b.crush = 0; if (!mp.on) boom(q.b.key, { by: 'You' }); } if (q.t > q.T + X.SUCK + 5) { RIP.shots.splice(RIP.shots.indexOf(q), 1); q.b.crush = 0; scrap(q); snd.loop('rip_fly', 0); continue; } draw(q, dt); }
+  for (const [k, g] of [...RIP.gone]) { if (!mp.on && Date.now() > g.until) { back(k); continue; } pieces(g, dt); }
+  const T = S.target?.b; if (T?.gone && told !== T.key) { told = T.key; hud.toast(`${T.name} is not there`, `${RIP.gone.get(T.key)?.by || 'Somebody'} ripped it apart. It grows back in ${X.left(RIP.gone.get(T.key).until - Date.now())}.`, 'bad'); } else if (!T?.gone) told = '';
+  if (M.ship?.root) roof(M.ship.root, riding()); if (RIP.flash > 0) RIP.flash = Math.max(0, RIP.flash - dt / wash * .8); ui.f.style.opacity = RIP.flash.toFixed(3); if (RIP.flash > 0) ui.f.style.background = `rgb(${washC})`;
+  const w = M.gun?.curSpecial, on = w?.kind === 'ripper' && S.ui !== false && (S.mode === 'WALK' || S.stand) && !S.dead; ui.l.classList.toggle('off', !on); if (on) { const b = RIP.target && bodies[RIP.target], t = RIP.charge > 0 ? `${Math.round(RIP.charge * 100)}%` : b && !RIP.why ? 'HOLD TO RIP IT APART' : RIP.why === 'big' ? 'too big, it would only get angry' : RIP.why === 'ground' ? 'the ground is in the way' : 'point it at a world', h = b ? b.name.toUpperCase() + (b === S.F.b && S.F.rot && !RIP.why ? ' (YOU ARE ON IT)' : '') : 'NO TARGET', k = h + t; if (ui.k !== k) { ui.k = k; ui.b.textContent = h; ui.s.textContent = t; } ui.l.classList.toggle('no', !b || !!RIP.why); ui.i.style.width = RIP.charge * 100 + '%'; }
+}
+export function init(h, w) {
+  hud = h; world = w; grp = new THREE.Group(); w.scene.add(grp); w.hide.push(grp); geo = { quad: new THREE.PlaneGeometry(2, 2), ring: new THREE.RingGeometry(.02, 1, 96, 1), rock: new THREE.IcosahedronGeometry(1, 2) }; AR.AR.onGet = got;
+  const css = document.createElement('style'); css.textContent = `#ripf{position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0}#ripl{position:fixed;left:50%;top:58%;transform:translateX(-50%);z-index:3;pointer-events:none;text-align:center;font:700 12px/1.5 "JetBrains Mono",monospace;color:#e9d8ff;text-shadow:0 1px 5px #000,0 0 14px #000}#ripl b{display:block;font-size:20px;color:#fff}#ripl u{display:block;width:220px;height:6px;margin:6px auto 0;border-radius:3px;background:rgba(20,8,36,.75);overflow:hidden}#ripl i{display:block;height:100%;width:0;background:#c58bff}#ripl.no b{color:#8f86a0}`; document.head.append(css);
+  const f = Object.assign(document.createElement('div'), { id: 'ripf' }), l = Object.assign(document.createElement('div'), { id: 'ripl', className: 'off' }); l.innerHTML = '<b></b><span></span><u><i></i></u>'; document.body.append(f, l); ui = { f, l, b: l.querySelector('b'), s: l.querySelector('span'), i: l.querySelector('i') };
+  if (!mp.on) try { for (const [k, u] of JSON.parse(localStorage.getItem(KEY) || '[]')) if (X.canRip(k) && u > Date.now()) boom(k, { age: 999, left: u - Date.now(), by: 'You' }); } catch { }
+}
+// one of each for warm.js: the card learns them on the title screen
+export const spare = () => { const g = new THREE.Group(); g.add(blackhole(1), sprite([1, 1, 1], 0), ribbon([1, 1, 1]).m, chunks(bodies.moon), shock(), dustball()); return g; };

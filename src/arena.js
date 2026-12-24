@@ -39,7 +39,7 @@ export function footDeath() {
 }
 const FAR = ['mercury', 'venus', 'earth', 'moon', 'mars', 'ceres', 'jupiter', 'europa', 'saturn', 'titan', 'uranus', 'neptune', 'triton', 'pluto'];
 function farAway() {                                        // a new ship, out in space beside some other world
-  const L = FAR.filter(k => bodies[k] && k !== S.F.b.key), b = bodies[L[Math.floor(R() * L.length)]], d = new V(R() - .5, R() - .5, R() - .5).normalize(); jump(b, false, d.multiplyScalar(b.R * 3), new V()); hud.toast(`You are back, at ${b.name}`, 'A long way from where you fell.');
+  const L = FAR.filter(k => bodies[k] && !bodies[k].gone && k !== S.F.b.key), b = bodies[L[Math.floor(R() * L.length)]], d = new V(R() - .5, R() - .5, R() - .5).normalize(); jump(b, false, d.multiplyScalar(b.R * 3), new V()); hud.toast(`You are back, at ${b.name}`, 'A long way from where you fell.');
 }
 export function deadStep(dt) { S.dead -= dt; I.mx = I.my = 0; M.measure(); S.lookY += dt * .16; DE.step(dt); if (S.dead < .3) $('#fade').style.opacity = 1; if (S.dead <= 0) { S.dead = S.burnt = 0; DE.finish(); respawn(); farAway(); $('#fade').style.opacity = 0; } }          // always respawn far away from where you died
 // ---------------------------------------------------------------- being somewhere else at once
@@ -101,7 +101,7 @@ function race(dt) {
   const tx_ = r.t < -3 ? 'READY' : r.t < 0 ? String(Math.ceil(-r.t)) : clock(r.t * 1000), sub = `ring ${Math.min(r.G.length, r.i + 1)} of ${r.G.length}`; if (box._t !== tx_ + sub) { box._t = tx_ + sub; box.innerHTML = `<b>${tx_}</b><span>${sub}</span>`; }
 }
 // ---------------------------------------------------------------- messages from the server
-const nm = id => id === mp.me?.id ? 'You' : mp.others.get(id)?.name || 'Someone', col = id => id === mp.me?.id ? '#ffffff' : mp.others.get(id)?.c || '#bcd7e8', HOW = { 0: 'shotgun', 2: 'rocket', 3: 'plasma', 5: 'plasma burst', 8: 'ship guns', 10: 'bullets', 11: 'air strike', 12: 'BFG', 13: 'BFG', 15: 'sniper rifle', 16: 'lightning gun', 17: 'gauntlet' }, OWN = { 20: ['fell to their death', 'fell to your death'], 21: ['suicides', 'suicide'], 22: ['was buried under a building', 'were buried under a building'] }, BLAST = ['discovers blast radius', 'discover blast radius'];
+const nm = id => id === mp.me?.id ? 'You' : mp.others.get(id)?.name || 'Someone', col = id => id === mp.me?.id ? '#ffffff' : mp.others.get(id)?.c || '#bcd7e8', HOW = { 0: 'shotgun', 2: 'rocket', 3: 'plasma', 5: 'plasma burst', 8: 'ship guns', 10: 'bullets', 11: 'air strike', 12: 'BFG', 13: 'BFG', 15: 'sniper rifle', 16: 'lightning gun', 17: 'digging gun', 30: 'earthbreaker', 31: 'BLACK HOLE' }, OWN = { 20: ['fell to their death', 'fell to your death'], 21: ['suicides', 'suicide'], 22: ['was buried under a building', 'were buried under a building'], 31: ['ripped apart the planet they were on', 'ripped apart the planet you were on'] }, BLAST = ['discovers blast radius', 'discover blast radius'];
 export function got(m) {
   const me = mp.me?.id; switch (m.t) {
     case 'say': { const mine = m.id === me, o = mine ? mp.me : mp.others.get(m.id); if (o) chat.got(m.id, o.name, mine ? '#f26822' : o.c, m.m); break; } case 'slow': chat.slow(); break; case 'typ': { const o = mp.others.get(m.id); if (o) chat.typing(m.id, o.name); break; }
