@@ -1,0 +1,205 @@
+// burrow.js v1.0 - burrowing with the saw. Hold it against the ground and you go where you look, as deep as you like and out the other side of the world.
+// Here: the drill, the trail back, the map of it, the escape rope and the dark. What lives down there is in deep.js, the holes themselves are dig.js's.
+import * as THREE from 'three';
+import * as M from './main.js'; import { S } from './main.js'; import * as DG from './dig.js'; import * as WD from './deep.js'; import * as FK from './folk.js'; import { axis } from './input.js'; import * as DB from './debris.js'; import { label } from './cmd.js';
+const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp, ex = (dt, k) => 1 - Math.exp(-dt * k), R = Math.random;
+const t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V();
+export const SAW = 9, SNAP = 1.1;                             // the gun that burrows. SNAP: look steeper than this and the drill goes dead straight, so "down" really goes to the middle of the world
+const MID = .0009, BEST = 'axle.burrow';                       // km: from your feet to your middle
+export const size = under => clamp(under * .00009, .0017, 100);          // km: how wide the tunnel is, under: metres down
+export const pace = under => 5 + .13 * Math.max(0, under);                // m/s: the deeper the faster, or the Moon would take a week
+export const B = { pause: 0, drill: null, rope: null, trail: [], top: null, last: null, body: null, depth: 0, deepest: 0, best: 0, passed: false, view: 0, zone: 0, note: null, done: null };
+// ---------------------------------------------------------------- depth, and what it is called down there
+export const ZONES = [        // from this many metres down: name, colour of the dark, colour of the bands of light, the screen's edge
+  [0, 'TOPSOIL', [.006, .0035, .0018], [1, .6, .25], '24,12,4'],
+  [15, 'BEDROCK', [.0025, .003, .006], [.5, .7, 1], '6,8,16'],
+  [80, 'CRYSTAL CAVES', [.002, .007, .013], [.15, .9, 1], '2,14,26'],
+  [400, 'WORM COUNTRY', [.011, .002, .008], [1, .25, .7], '24,3,18'],
+  [3000, 'THE DEEP DARK', [.0006, .0003, .0015], [.55, .3, 1], '4,0,10'],
+  [30000, 'THE MANTLE', [.04, .009, .001], [1, .35, .04], '40,9,0'],
+  [0, 'THE CORE', [.075, .045, .012], [1, .8, .3], '48,28,4'],
+];
+export const zoneOf = (under, toCore, radius) => under > 200 && toCore < radius * .15 ? 6 : ZONES.reduce((z, x, i) => i < 6 && under >= x[0] ? i : z, 0);
+// ---------------------------------------------------------------- the drill
+const live = () => S.mode === 'WALK' && !S.dead && !S.hop && !S.sea && S.F.rot;
+const sawing = () => live() && S.man.armed && S.gun && M.gun.on && M.gun.w === SAW && M.gun.want === SAW && M.gun.trig();
+const aim = (m, up, o) => { const p = m.pitch; return Math.abs(p) > SNAP ? o.copy(up).multiplyScalar(Math.sign(p)) : o.copy(m.h).multiplyScalar(Math.cos(p)).addScaledVector(up, Math.sin(p)); };
+function note(text, t = 2.6) { B.note = { text, t }; }
+function firstPerson() { if (!B.view) B.view = S.view; if (S.view !== 1) { S.view = 1; S.cut = true; } }
+function ownView() { if (B.view && B.view !== S.view) { S.view = B.view; S.cut = true; } B.view = 0; }
+// the saw bit into the ground at h, looking along d. True when this is the drill's business, so no small hole is to be cut
+export function bite(h, d) {
+  if (!live() || S.noclip || B.rope) return false; if (B.drill) return true;
+  if (!DG.rock(t1.copy(h).addScaledVector(d, .0003))) return false;          // a wall of a building, not the ground
+  const m = S.man, up = m.pos.clone().normalize(), tip = h.clone().addScaledVector(d, .0004); if (!DG.bore(tip, size(0))) return false;
+  B.drill = { p: m.pos.clone().addScaledVector(up, MID), tip, aim: h.clone().addScaledVector(d, .0012), dir: d.clone(), t: 0, rev: 0, fx: 0, speed: 0 };
+  if (!B.trail.length) B.top = m.pos.clone(); firstPerson(); WD.sfx.bite(); S.shake = Math.max(S.shake, .9); return true;
+}
+// every picture from walk(), in place of walking. True while the drill or the rope has you
+export function drive(m, dt, core) {
+  if (B.rope) { pull(m, dt); return true; }
+  const D = B.drill; if (!D) return false; if (!sawing()) { stop(m); return false; }
+  const up = m.pos.clone().normalize(), from = m.pos.clone(), under = Math.max(0, DG.under(m.pos)); D.t += dt; D.rev = Math.min(1, D.rev + dt / 1.1);
+  aim(m, up, D.dir); const go = D.t < .25 ? t2.copy(D.aim).sub(D.p).normalize() : t2.copy(D.dir), r = size(under);
+  if (B.pause > 0) { B.pause -= dt; D.rev = .2; }          // broke into somewhere: the drill idles while you look
+  D.speed = B.pause > 0 ? 0 : pace(under) * (.35 + .65 * D.rev) * (axis().boost ? 2 : 1); D.p.addScaledVector(go, D.speed * dt / 1000);
+  const want = t4.copy(D.p).addScaledVector(go, r * .5);
+  for (let n = 0; n < 12 && !(B.pause > 0) && D.tip.distanceTo(want) > r * .7; n++) { D.tip.add(t3.copy(want).sub(D.tip).setLength(r * .7)); if (!DG.bore(D.tip, r)) { clank(m, D.dir); return true; } WD.bored(D.tip, r, go, under); if (FK.dig(D.tip, r, go, under)) { B.pause = 2.8; note('YOU BROKE INTO SOMETHING', 3.5); } }
+  m.pos.copy(D.p).addScaledVector(t1.copy(D.p).normalize(), -MID); m.v.set(0, 0, 0); m.vz = 0; m.air = true; m.jh = false;
+  if (from.dot(m.pos) < 0) core(m, from);                                    // past the middle: down becomes up, and you carry straight on
+  else if (D.t > .6 && D.dir.dot(up) > .1 && DG.under(m.pos) < -1.2) emerge(m, D.dir);
+  return true;
+}
+function stop(m) { B.drill = null; B.pause = 0; m.air = true; m.vz = 0; m.v.set(0, 0, 0); }
+function clank(m, d) { const p = m.pos.clone().addScaledVector(d, .0016); stop(m); M.gun.S.spark(p, d.clone().multiplyScalar(-6), 24, 6); WD.sfx.thud(); S.shake = Math.max(S.shake, 1.6); note('TOO HARD TO DRILL'); }
+function dirt(at, up, speed = 14, n = 30) { DB.burst(at.clone(), null, { n, size: .16, speed, mix: [6], glow: 0, tint: M.near.al || [.35, .28, .2] }); for (let i = 0; i < 14; i++) M.emit(t1.copy(at).addScaledVector(t2.set(R() - .5, R() - .5, R() - .5), .002), t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.006).addScaledVector(up, .004 + R() * .006), .9 + R(), 1.4 + R() * 2, M.near.al || [.45, .36, .26], .8); }
+function emerge(m, d) {                                        // out into the open: jump clear of the hole
+  const up = m.pos.clone().normalize(), flat = d.clone().addScaledVector(up, -d.dot(up)); if (flat.lengthSq() < .04) flat.copy(m.h); flat.normalize(); B.drill = null; m.air = true; m.v.copy(flat).multiplyScalar(230); m.vz = 250;
+  dirt(m.pos, up, 20, 46); WD.sfx.pop(); S.shake = Math.max(S.shake, 1.8); m.pitch = clamp(m.pitch, -.3, .3);
+}
+// ---------------------------------------------------------------- guns against the walls, deep down: a lump comes off for every few hits
+let dent = null, chipped = 0;
+export function shot(p, d, dmg) {
+  if (!live() || S.noclip || B.depth < 8) return false; const dir = d.clone().normalize(), q = p.clone().addScaledVector(dir, .0003); if (!DG.rock(q)) return false;
+  const r0 = Math.max(.0008, size(B.depth) * .42); if (!dent || dent.p.distanceTo(q) > r0 * 2.5 || S.time - dent.t > 1.2) dent = { p: q.clone(), n: 0 }; dent.p.copy(q); dent.t = S.time; if ((dent.n += dmg) < 4 || S.time - chipped < .13) return true;          // .13: the server takes only so many holes a second
+  const r = r0 * Math.min(2, Math.sqrt(dent.n / 4)); dent.n = 0; chipped = S.time; if (DG.bore(q.addScaledVector(dir, r * .5), r)) { const at = q.clone().addScaledVector(dir, -r); dirt(at, dir.clone().negate(), 10, 12); WD.chip(at, r); }
+  return true;
+}
+// ---------------------------------------------------------------- the escape rope
+export const canRope = () => live() && !B.rope && (!!B.drill || B.trail.length > 0 && B.depth > 4);
+export function rope() {
+  if (!canRope()) return false; const m = S.man, L = B.trail; B.drill = null;
+  const entry = L.length ? L[0].p : m.pos, u = entry.clone().normalize(), at = u.clone().multiplyScalar(entry.length()), top = at.length() + DG.under(at) / 1000;
+  const side = m.h.clone().addScaledVector(u, -m.h.dot(u)); if (side.lengthSq() < .01) side.set(0, 1, 0).cross(u); side.normalize();
+  const lip = u.clone().multiplyScalar(top + .0016), exit = u.clone().multiplyScalar(top + .0012).addScaledVector(side, .0035);
+  const pts = [m.pos.clone(), ...L.slice(1).reverse().map(n => n.p.clone()), lip, exit], cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  const len = cum.at(-1); B.rope = { pts, cum, len, side, t: 0, i: 0, dur: clamp(.6 + Math.log10(1 + len * 1000) * .6, 1, 4.5) }; firstPerson(); WD.sfx.zip(B.rope.dur); S.shake = Math.max(S.shake, .6); return true;
+}
+function along(G, s, o) { while (G.i < G.pts.length - 2 && G.cum[G.i + 1] < s) G.i++; const a = G.pts[G.i], b = G.pts[G.i + 1], l = G.cum[G.i + 1] - G.cum[G.i]; return o.copy(a).lerp(b, l > 0 ? clamp((s - G.cum[G.i]) / l, 0, 1) : 1); }
+function pull(m, dt) {
+  const G = B.rope; G.t += dt; const f = clamp((G.t - .28) / G.dur, 0, 1), s = G.len * f * f * (3 - 2 * f); along(G, s, m.pos); m.v.set(0, 0, 0); m.vz = 0; m.air = true; m.jh = false;
+  const up = m.pos.clone().normalize(), d = t1.copy(G.pts[Math.min(G.i + 3, G.pts.length - 1)]).sub(m.pos);
+  if (f > 0 && d.lengthSq() > 1e-12) { d.normalize(); const v = d.dot(up); m.pitch += (clamp(Math.asin(clamp(v, -1, 1)), -1.3, 1.2) - m.pitch) * ex(dt, 5); d.addScaledVector(up, -v); if (d.length() > .35) m.h.lerp(d.normalize(), ex(dt, 4)).addScaledVector(up, -m.h.dot(up)).normalize(); S.shake = Math.max(S.shake, .35); }
+  if (f < 1) return;
+  B.rope = null; const u = m.pos.clone().normalize(); m.v.copy(G.side).addScaledVector(u, -G.side.dot(u)).setLength(120); m.vz = 190; m.h.copy(G.side).negate().addScaledVector(u, G.side.dot(u)).normalize(); m.face.copy(m.h); m.pitch = -.45;          // you land beside the hole, looking back at it
+  dirt(m.pos, u, 12, 24); WD.sfx.pop(); S.shake = Math.max(S.shake, 1.2); clear(); B.top = m.pos.clone(); note('SAFE', 2);
+}
+// ---------------------------------------------------------------- the trail: the shortest way back that you have dug or walked
+function clear() { B.trail = []; B.deepest = 0; B.passed = false; B.zone = 0; ownView(); }
+export function track(m, under) {
+  const L = B.trail; if (under < .4 && !B.drill) { if (L.length) { if (B.passed && L[0].p.dot(m.pos) < 0) through(); clear(); } B.top = m.pos.clone(); return; }
+  if (!L.length) { if (under < (B.drill ? .4 : 1.2)) return; const top = B.top && B.top.distanceTo(m.pos) < .5 + under * .001 ? B.top : m.pos.clone().setLength(m.pos.length() + under / 1000); L.push({ p: top.clone(), d: 0 }); }
+  const tol = Math.max(2.2, under * .04) / 1000; for (let i = 0; i < L.length - 6; i++) if (L[i].p.distanceTo(m.pos) < tol) { L.length = i + 1; break; }          // back where you have been: forget the loop
+  if (L.at(-1).p.distanceTo(m.pos) > Math.max(1, under * .03) / 1000) L.push({ p: m.pos.clone(), d: under }); if (L.length > 1400) B.trail = L.filter((n, i) => i < 2 || i % 2 === 0 || i > L.length - 8);
+}
+function through() { const b = S.F.b; B.done = { t: 7, pts: B.trail.map(n => n.p.clone()).concat(S.man.pos.clone()), name: b.key === 'moon' ? 'THE MOON' : b.name.toUpperCase(), km: Math.round(b.R * 2), R: b.R }; note('RIGHT THROUGH!', 7); WD.sfx.fanfare(); }
+// ---------------------------------------------------------------- every picture, after dig.js has set the lights
+let ui, mapT = 0, clock = 0, world;
+export function update(dt) {
+  if (!world) return; clock += dt; const b = S.F.b, m = S.man, on = live(); if (b !== B.body || !on) { if (B.trail.length || B.drill || B.rope) { B.drill = B.rope = null; clear(); } B.body = b; B.top = B.last = null; }
+  const under = on ? DG.under(m.pos) : 0; B.depth = Math.max(0, under);
+  if (on) {
+    if (B.last && !B.drill && !B.rope && B.last.distanceTo(m.pos) > .5 + B.depth * .001) { clear(); B.top = null; }          // moved there, not walked there
+    (B.last ||= new V()).copy(m.pos); if (!B.rope) track(m, under);
+    if (B.trail.length) { if (B.depth > B.deepest) { B.deepest = B.depth; if (B.depth > B.best + 1) { B.best = B.depth; B.dirty = 1; } } if (B.depth > b.R * 300) B.passed = true; }
+  }
+  const radius = b?.R * 1000 || 1, z = zoneOf(B.depth, m.pos.length() * 1000, radius); if (B.trail.length && z !== B.zone) { if (z > B.zone && B.depth > 10) { note(ZONES[z][1]); WD.entered(z); } B.zone = z; }
+  dark(dt, z); effects(dt, z);
+  WD.update(dt, frame(z)); FK.update(dt);
+  if (B.note && (B.note.t -= dt) <= 0) B.note = null; if (B.done && (B.done.t -= dt) <= 0) B.done = null;
+  if (B.dirty && (B.saved ?? 0) < clock - 4) { B.saved = clock; B.dirty = 0; try { localStorage.setItem(BEST, Math.round(B.best)); } catch { } }
+  panel(dt, z); line();
+}
+// what deep.js needs to know: where your head is, which way the drill faces, and the sideways and upward that go with it (km, planet axes)
+const HEAD = { p: new V(), f: new V(), s: new V(), u: new V(), up: new V() };
+function frame(z) {
+  const m = S.man, H = HEAD; H.on = live() && B.depth > 3; H.depth = B.depth; H.zone = z; H.drill = !!B.drill; H.speed = B.drill?.speed || 0; H.size = size(B.depth) * 1000 / 1.7; H.eye = M.camF; H.body = S.F.b; if (!H.on) return H;
+  H.up.copy(m.pos).normalize(); H.p.copy(m.pos).addScaledVector(H.up, .00165); if (B.drill) H.f.copy(B.drill.dir); else aim(m, H.up, H.f); H.s.crossVectors(m.h, H.up).normalize(); H.u.crossVectors(H.s, H.f).normalize(); H.trail = B.trail; return H;
+}
+// ---------------------------------------------------------------- the dark
+const fogC = [0, 0, 0], ringC = [1, .6, .25], edge = [24, 12, 4];
+function dark(dt, z) {
+  const d = B.depth, K = DG.D.dark, Z = ZONES[z], k = ex(dt, 1.6), dk = live() ? sm(d, 1.5, 35) : 0, lamp = DG.D.lit;          // floodlights drive the dark away
+  for (let i = 0; i < 3; i++) { fogC[i] += (Z[2][i] - fogC[i]) * k; ringC[i] += (Z[3][i] - ringC[i]) * k; edge[i] += (+Z[4].split(',')[i] - edge[i]) * k; }
+  const wide = size(d) * 1000; K.fill = lerp(1, .55, dk); K.fog = dk ? (1 - .9 * lamp) / (Math.max(24, wide * 15) * lerp(3, 1, dk)) : 0; K.col = fogC; K.reach = dk ? Math.max(1, wide / 3) : 1; K.ring = dk ? sm(d, 20, 130) * .15 * (1 - .6 * lamp) : 0; K.ringC = ringC;
+  ui.dark.style.opacity = (dk * (.45 + .4 * sm(d, 40, 900)) * (1 - .85 * lamp)).toFixed(3); if (dk) ui.dark.style.setProperty('--edge', edge.map(x => x | 0).join(','));
+  if (dk) { world.amb.intensity *= 1 - .72 * dk; world.scene.environmentIntensity *= 1 - .65 * dk; world.envK *= 1 - .65 * dk; }
+}
+function effects(dt, z) {
+  const D = B.drill; WD.sfx.grind(D ? .35 + .65 * D.rev : 0, D ? Math.min(2.4, .8 + D.speed / 160) : 1);
+  if (!D) return; S.shake = Math.max(S.shake, .25 + .4 * D.rev); const r = size(B.depth), al = M.near.al || [.36, .27, .18], tint = z > 1 ? ZONES[z][3].map(x => x * .7) : al.map(x => Math.min(1, x * 1.15 + .02)), face = t1.copy(D.p).addScaledVector(D.dir, r * 1.05).clone();
+  for (D.fx += dt * 40; D.fx >= 1; D.fx--) { const off = t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(r * 1.5); M.emit(t3.copy(face).add(off), t4.copy(D.dir).multiplyScalar(-D.speed * .00055 - .002).addScaledVector(off, 1.6), .22 + R() * .35, (.05 + R() * .13) * r / .0017, R() < .2 ? [1, .72, .3] : tint, .6); }
+}
+export const poke = (eye, d) => FK.poke(eye, d);          // a shot went by
+export const kick = () => B.rope ? 1.2 : B.drill ? 1 + .17 * B.drill.rev : 1;          // how much wider you see
+// ---------------------------------------------------------------- the rope you can see
+let cable, hook, grp;
+function line() {
+  const G = B.rope; grp.visible = !!G; if (!G) return; const b = S.F.b, eye = M.camF, up = t1.copy(S.man.pos).normalize(), hand = S.man.pos.clone().addScaledVector(up, .0011).addScaledVector(t2.crossVectors(S.man.h, up), .00022), s0 = G.cum[G.i] + G.pts[G.i].distanceTo(S.man.pos);
+  const wide = Math.max(1, size(B.depth) / .0017), thrown = sm(G.t, 0, .28), reach = Math.min(G.len, s0 + .12 * wide), at = [hand], o = new V(); let j = G.i + 1;          // the hook flies out first
+  while (j < G.pts.length - 1 && G.cum[j] < reach && at.length < 70) { if (G.cum[j] <= s0 + (reach - s0) * thrown) at.push(G.pts[j].clone().addScaledVector(t3.copy(G.pts[j]).normalize(), .0011)); j++; }
+  if (at.length < 2 || j >= G.pts.length - 1) at.push(o.copy(hand).lerp(G.pts[G.pts.length - 2], thrown).clone());
+  const rel = at.map(p => p.clone().sub(eye).multiplyScalar(1000)); cable.geometry.dispose(); cable.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rel), Math.min(220, rel.length * 5), .028 * Math.min(wide, 40), 5, false); hook.position.copy(rel.at(-1)); hook.scale.setScalar(.14 * Math.min(wide, 40)); hook.rotation.x += .4; grp.quaternion.copy(b.q);
+}
+// ---------------------------------------------------------------- the panel: how deep, the map, the way out
+const metres = m => m < 995 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 99500 ? 1 : 0)} km`;
+function arrow(to) {                                           // which way on your screen the way out lies
+  const m = S.man, up = t1.copy(m.pos).normalize(), d = to.clone().sub(m.pos).normalize(), right = t2.crossVectors(m.h, up), f = t3.copy(m.h).multiplyScalar(Math.cos(m.pitch)).addScaledVector(up, Math.sin(m.pitch)), top = t4.crossVectors(right, f), x = d.dot(right), y = d.dot(top), ahead = d.dot(f);
+  return ahead > .9 ? { a: 0, t: 'AHEAD' } : ahead < -.85 ? { a: 180, t: 'BEHIND' } : { a: Math.atan2(x, y) * 180 / Math.PI, t: '' };
+}
+function panel(dt, z) {
+  const show = live() && (B.depth > 8 || (B.rope && B.deepest > 8)), done = B.done; ui.map.classList.toggle('off', !(show || done) || !S.ui); ui.rope.classList.toggle('off', !canRope() || !S.ui); document.body.classList.toggle('burrow', canRope());
+  if (canRope()) { const k = label('reload', 'R'); if (ui.key.textContent !== k) ui.key.textContent = k; }
+  if (ui.map.classList.contains('off') || (mapT -= dt) > 0) return; mapT = .08;
+  const m = S.man, n = B.note; ui.head.textContent = n ? n.text : ZONES[z][1]; ui.map.classList.toggle('flash', !!n);
+  if (!show) { ui.depth.textContent = metres(done.km * 1000); ui.speed.textContent = 'of rock'; ui.way.textContent = `Out the other side of ${done.name}`; draw(done.pts, done.R, true, null); return; }
+  ui.depth.textContent = '▼ ' + metres(B.depth); ui.speed.textContent = B.drill ? `${metres(B.drill.speed)}/s` : '';
+  const L = B.trail; let back = 0; for (let i = 1; i < L.length; i++) back += L[i].p.distanceTo(L[i - 1].p); if (L.length) back += L.at(-1).p.distanceTo(m.pos);
+  const to = L[Math.max(0, L.length - 4)]?.p; if (to) { const a = arrow(to); ui.way.innerHTML = `<i style="transform:rotate(${a.a | 0}deg)">↑</i> WAY OUT ${metres(back * 1000)} ${a.t}`; } else ui.way.textContent = '';
+  const R0 = S.F.b.R, inner = L.length && L[0].p.dot(m.pos) < 0, far = inner ? B.depth : m.pos.length() * 1000;
+  ui.goal.textContent = B.deepest > 60 ? `${inner ? 'OTHER SIDE' : 'CORE'} ${metres(far)}` : `BEST ${metres(B.best)}`;
+  ui.bar.style.width = clamp(inner ? 100 - B.depth / (R0 * 1000) * 50 : B.depth / (R0 * 1000) * 50, 0, 100) + '%';
+  ui.loot.textContent = [WD.score.gems ? `◆ ${WD.score.gems} GEM${WD.score.gems > 1 ? 'S' : ''}` : '', WD.score.worms ? `§ ${WD.score.worms} WORM${WD.score.worms > 1 ? 'S' : ''}` : ''].filter(Boolean).join('   ');
+  draw(L.map(x => x.p).concat(m.pos), R0, B.deepest > R0 * 1000 * .02, m, L.map(x => x.d).concat(B.depth));
+}
+// the map: seen from the side, depth downwards. Once the tunnel counts against the size of the world, the whole world, cut open
+function draw(P, R0, whole, you, depth) {
+  const c = ui.cv, g = ui.g, w = c.width, h = c.height; g.clearRect(0, 0, w, h); if (P.length < 1) return;
+  const u = P[0].clone().normalize(), e = new V(); let far = 0; for (const p of P) { t1.copy(p).addScaledVector(u, -p.dot(u)); if (t1.lengthSq() > far) { far = t1.lengthSq(); e.copy(t1); } } if (far < 1e-10) e.set(0, 1, 0).cross(u); e.normalize();
+  let xy;
+  if (whole) {
+    const r = Math.min(w, h) / 2 - 16, cx = w / 2, cy = h / 2, k = r / R0; xy = p => [cx + p.dot(e) * k, cy - p.dot(u) * k];
+    const G = g.createRadialGradient(cx, cy, 0, cx, cy, r); G.addColorStop(0, '#ffe08a'); G.addColorStop(.16, '#d2641c'); G.addColorStop(.5, '#4a2416'); G.addColorStop(1, '#2b2420'); g.fillStyle = G; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.strokeStyle = '#8fb0c4'; g.lineWidth = 2; g.stroke();
+    g.setLineDash([3, 7]); g.strokeStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.moveTo(cx, cy - r); g.lineTo(cx, cy + r); g.stroke(); g.setLineDash([]);
+  } else {
+    const x = P.map(p => Math.atan2(p.dot(e), p.dot(u)) * p.length() * 1000), y = depth.map(d => Math.max(0, d)), lo = Math.min(0, ...x), hi = Math.max(0, ...x), deep = Math.max(14, ...y) * 1.12, k = Math.min((h - 44) / deep, (w - 36) / Math.max(14, hi - lo)), cx = w / 2 - (lo + hi) / 2 * k, top = 22;
+    for (let i = 0; i < 6; i++) { const at = top + ZONES[i][0] * k; if (at > h) break; const col = ZONES[i][3].map(v => v * 62 | 0); g.fillStyle = `rgb(${col.map(v => v + 12)})`; g.fillRect(0, at, w, h - at); }
+    g.strokeStyle = '#7fd68a'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, top); g.lineTo(w, top); g.stroke();
+    let i = 0; xy = () => { const j = i++; return [cx + x[j] * k, top + y[j] * k]; };
+  }
+  const Q = P.map(xy), stroke = (col, width, dash, off = 0) => { g.strokeStyle = col; g.lineWidth = width; g.setLineDash(dash); g.lineDashOffset = off; g.beginPath(); Q.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.stroke(); g.setLineDash([]); };
+  g.lineCap = g.lineJoin = 'round'; stroke('rgba(0,0,0,.75)', 13, []); stroke('#f26822', 7, []); if (you) stroke('#eafff0', 3, [5, 13], clock * 46 % 18);          // the dashes run toward the way out
+  const dot = (q, r, f) => { g.fillStyle = f; g.beginPath(); g.arc(q[0], q[1], r, 0, 7); g.fill(); };
+  dot(Q[0], 9, '#56f09a'); g.fillStyle = '#04140b'; g.font = '800 12px monospace'; g.textAlign = 'center'; g.fillText('⌂', Q[0][0], Q[0][1] + 4);
+  if (you) { const q = Q.at(-1); if (whole) for (const p of WD.blips()) dot(xy(p), 4, '#ff3a6a'); dot(q, 8 + Math.sin(clock * 7) * 1.5, '#fff'); dot(q, 4.5, '#f26822'); } else dot(Q.at(-1), 9, '#ffce54');
+}
+// ----------------------------------------------------------------
+export function init(w) {
+  world = w; try { B.best = +localStorage.getItem(BEST) || 0; } catch { }
+  const css = document.createElement('style'); css.textContent = `#bdark{position:fixed;inset:0;pointer-events:none;opacity:0;--edge:24,12,4;background:radial-gradient(ellipse 72% 66% at 50% 52%,rgba(var(--edge),0) 28%,rgba(var(--edge),.72) 72%,rgba(var(--edge),.97) 100%)}
+#bmap{position:fixed;right:var(--pad);top:54px;width:236px;z-index:3;pointer-events:none;background:rgba(5,11,20,.82);border:1px solid var(--line2);border-radius:6px;padding:8px 9px 9px;font:500 10px/1.5 "JetBrains Mono",monospace;color:#bcd7e8}
+#bmap header{font-weight:800;letter-spacing:.2em;color:#9dbdd0;white-space:nowrap}#bmap.flash header{color:#ffce54;animation:bflash .34s steps(2,end) 4}@keyframes bflash{50%{opacity:.15}}
+#bmap .d{display:flex;justify-content:space-between;align-items:baseline;margin:1px 0 4px}#bmap .d b{font-size:25px;line-height:1.15;color:#eaf6ff;font-weight:800;font-variant-numeric:tabular-nums}#bmap .d span{color:#f9a46a}
+#bmap canvas{display:block;width:216px;height:176px;border-radius:4px;background:#0a1b2b}#bmap .w{margin-top:6px;color:#56f09a;font-weight:800;min-height:15px}#bmap .w i{display:inline-block;font-style:normal;font-size:14px;line-height:12px}
+#bmap u{display:block;height:4px;margin:5px 0 3px;background:#16344d;border-radius:2px;text-decoration:none}#bmap u i{display:block;height:100%;width:0;border-radius:2px;background:linear-gradient(90deg,#34d6f4,#f26822,#ffce54)}#bmap .f{display:flex;justify-content:space-between;gap:8px;color:#9dbdd0;white-space:nowrap}#bmap .f span+span{color:#ffce54}
+#rope{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:9px;padding:9px 16px;font:800 12px "JetBrains Mono",monospace;letter-spacing:.16em;color:#fff;background:rgba(242,104,34,.9);border:1px solid #ffb079;border-radius:6px;box-shadow:0 3px 0 #8a3509,0 6px 18px rgba(0,0,0,.5);cursor:pointer;white-space:nowrap}#rope kbd{font:inherit;letter-spacing:0;min-width:22px;text-align:center;background:rgba(0,0,0,.3);border-radius:3px;padding:0 5px}
+.touch #rope{bottom:auto;top:96px}.touch #rope kbd{display:none}.touch #bmap{top:auto;bottom:auto;top:138px;right:auto;left:10px;width:158px;padding:6px}.touch #bmap canvas{width:144px;height:104px}.touch #bmap .d b{font-size:18px}.touch #bmap .f{display:none}
+@media(max-height:620px){#bmap canvas{height:118px}}`; document.head.append(css);
+  const dk = Object.assign(document.createElement('div'), { id: 'bdark' }); document.querySelector('#gl').after(dk);
+  const el = Object.assign(document.createElement('div'), { id: 'bmap', className: 'off' }); el.innerHTML = '<header></header><div class="d"><b></b><span></span></div><canvas width="432" height="352"></canvas><div class="w"></div><u><i></i></u><div class="f"><span></span><span></span></div>';
+  const rp = Object.assign(document.createElement('button'), { id: 'rope', className: 'off' }); rp.innerHTML = '<kbd>R</kbd>ESCAPE ROPE'; rp.dataset.a = 'rope'; rp.addEventListener('pointerdown', e => e.stopPropagation()); document.body.append(el, rp);
+  const q = s => el.querySelector(s), f = el.querySelectorAll('.f span'); ui = { dark: dk, map: el, rope: rp, key: rp.querySelector('kbd'), head: q('header'), depth: q('.d b'), speed: q('.d span'), cv: q('canvas'), g: q('canvas').getContext('2d'), way: q('.w'), bar: q('u i'), goal: f[0], loot: f[1] };
+  grp = new THREE.Group(); grp.visible = false; cable = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xc8934a })); hook = new THREE.Mesh(new THREE.TorusGeometry(.7, .22, 6, 14, 4.4), new THREE.MeshBasicMaterial({ color: 0xd8e2ea })); cable.frustumCulled = hook.frustumCulled = false; grp.add(cable, hook); w.scene.add(grp); w.hide.push(grp);
+  WD.init(w); FK.init(w);
+}
+export const spare = () => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.TorusGeometry(1, .2, 4, 8), hook.material), WD.spare(), FK.spare()); return g; };          // for warm.js

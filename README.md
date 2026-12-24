@@ -53,8 +53,7 @@ On foot the game follows Quake 1: 320 units a second, friction 4, air control 30
 | 7 | Super shotgun | both barrels, 20 pellets |
 | 8 | Minigun | spins up, 200 rounds |
 | 9 | Flamethrower | short range fire |
-| 0 | Lightning gun | a beam 24 metres long, about 115 a second |
-| . | Gauntlet | a saw for up close, 20 a bite, seven bites a second |
+| . or 0 | Gauntlet | a saw for up close, 20 a bite, seven bites a second. Held against the ground it burrows |
 
 The two ship guns fire lasers, also while driving. Trees can be blown up. `tools/add_guns.py`, `tools/add_mod_guns.py` (from the QCDE mod files) and `tools/make_fx.py` rebuild the gun and laser assets.
 
@@ -165,6 +164,16 @@ A rocket, a BFG ball, a ship laser or a crashing ship takes a bite out of the gr
 - `test/play/tocore.mjs world lat lon minutes` digs all the way down in the real game.
 - The server keeps the last 4000 blasts of each world for 30 days and gives them to whoever arrives. Every browser works out the same holes and ruins from that list. When it is full, small holes from guns go before crash craters. They are saved in `/var/lib/galaxy-mp/holes.json`, so a restart keeps them.
 
+## Burrowing
+
+Take the saw (`.` or `0`), aim at the ground and hold fire: you go where you look, as deep as you like. Look steeply down and it goes dead straight, so it comes out on the other side of the world. It gets faster the deeper you are (Shift doubles it), so the Moon takes about three minutes. Let go to stop. `R` (or the orange button) throws the escape rope from anywhere down there.
+
+The deeper, the darker: topsoil, bedrock, crystal caves, worm country, the deep dark, the mantle, the core. There are gems to drill through, worms, eyes, and things that have no business being there. A map shows your tunnel, the way out, and past a point the whole world cut open. Once deep, guns take lumps out of the walls, and floodlights (`B`) can be set up down there to light up the whole cave.
+
+A hundred creatures, each with its own look, voice and habits, hide in dens you break into, in out of the way spots on the surface, and very rarely out on a spacewalk. There is also a secret village. All very rare; the star map's LOG tab keeps what you found. Alone, the console's `folk 1` to `folk 100`, `folk <name>` and `folk village` bring one to you.
+
+- `src/burrow.js`: the drill, the rope, the map and the dark. `src/deep.js`: gems, crystals, worms and oddities. `src/folk.js`, `src/folktable.js`, `src/bodies.js`: the creatures and the village. `src/gloom.js`, `src/voice.js`: what they look and sound like.
+
 ## Streets, wrecks and the Moon flags
 
 - `src/roads.js`: turns the street layer of the map tiles into a picture of the streets, and says where cars, trees and lamps stand. `src/streets.js`: shows them near the player, runs the traffic and throws things over. Everybody sees the same cars, because they come from the map and the clock.
@@ -223,7 +232,7 @@ A new gun needs one row in each of three lists in `src/gunfx.js`: `SIDE` (its pi
 | `tools/build_gunvote.py` | makes `gun-vote.html`, the page for choosing guns from the QCDE mod (kept out of git) |
 | `src/quake.js` | Quake 1 movement and blast rules |
 | `src/cmd.js`, `cvar.js`, `console.js` | commands and binds, settings, the console window |
-| `src/gun.js`, `gunfx.js`, `gundata.js` | the eleven guns, their effects, and the generated picture index |
+| `src/gun.js`, `gunfx.js`, `gundata.js` | the ten guns, their effects, and the generated picture index |
 | `src/ranger.js` | the player everyone is: frames, colours, suits. `tools/build_ranger.py` makes his data from your own Quake `PAK0.PAK` |
 | `tools/build_hands.py` | the hands in the cockpit, out of the pilot `tools/build_pilot.py` makes |
 | `src/hud.js`, `input.js`, `audio.js` | screen text and map, controls, sound |
@@ -260,4 +269,4 @@ Planets are calculated and never go stale. Satellite orbits drift after a week o
 
 NASA JPL Horizons, astronomy-engine, CelesTrak, Solar System Scope textures (CC BY 4.0), NASA/JPL/USGS maps, Sentinel-2 cloudless by EOX (contains modified Copernicus Sentinel data), AWS Terrain Tiles, MOLA, LOLA, HYG star database, Natural Earth, OpenStreetMap buildings by OpenFreeMap, further buildings by Overture Maps (ODbL; Google Open Buildings, Microsoft and others), national aerial photos (listed in the game's help), ElevenLabs for sound.
 
-Guns, their animations and sounds, and the blood, come from Brutal Doom v21 by Sergeant Mark IV and contributors. The sniper rifle (after Unreal Tournament), the lightning gun (after Half-Life) and the gauntlet (after Quake 2) come from Quake Champions: Doom Edition v3.0 by the QCDE team. The boot comes from Brutal Duke Nukem 3D. Movement follows the published Quake source by id Software. The player is the original Quake player model, also by id Software. Downtown Bakersfield comes from the BakersfieldQuake mod. Doom and Quake belong to id Software, Duke Nukem to Gearbox. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.
+Guns, their animations and sounds, and the blood, come from Brutal Doom v21 by Sergeant Mark IV and contributors. The sniper rifle (after Unreal Tournament) and the gauntlet (after Quake 2) come from Quake Champions: Doom Edition v3.0 by the QCDE team. The boot comes from Brutal Duke Nukem 3D. Movement follows the published Quake source by id Software. The player is the original Quake player model, also by id Software. Downtown Bakersfield comes from the BakersfieldQuake mod. Doom and Quake belong to id Software, Duke Nukem to Gearbox. The original Doom data is not included, so the plasma ball picture and its hit sound are stand-ins.

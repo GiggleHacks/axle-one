@@ -3,11 +3,12 @@
 import { sn } from './noise.js';
 const MM = 1e-6, Q4 = 4 / Math.PI;
 export const ROUND = 5e5;                                  // seeds from here up make a rounder ball. For crash craters: so shallow a cut shows every bump many times over
+export const TUBE = 4e5, tube = s => s >= TUBE && s < ROUND;          // and from here to ROUND a link of a burrow (burrow.js): rounder too, and with fewer corners, since there are hundreds
 // ---------------------------------------------------------------- one ball: a cube blown up to a sphere, every corner pushed in or out by noise
 const grids = [], grid = N => { let G = grids[N]; if (!G) { G = grids[N] = new Float64Array(N + 1); for (let i = 0; i <= N; i++) G[i] = Math.tan((i / N * 2 - 1) / Q4); } return G; };
 export class Carve {
   constructor(x, y, z, r, seed = 1, n = 0) {
-    this.x = x; this.y = y; this.z = z; this.r = r; this.seed = seed; this.R = r * (seed >= ROUND ? 1.074 : 1.246); this.p = this.m = null; this.N = n || Math.max(12, Math.min(26, Math.round(9 + Math.log2(Math.max(1, r * 1000)) * 2.4)));          // R: no bump reaches further. The wall itself is only worked out when somebody comes near: a way down to the middle of a world is two thousand holes
+    this.x = x; this.y = y; this.z = z; this.r = r; this.seed = seed; this.R = r * (seed >= ROUND ? 1.074 : 1.246); this.p = this.m = null; this.N = n || (tube(seed) ? 10 : 0) || Math.max(12, Math.min(26, Math.round(9 + Math.log2(Math.max(1, r * 1000)) * 2.4)));          // R: no bump reaches further. The wall itself is only worked out when somebody comes near: a way down to the middle of a world is two thousand holes
   }
   get P() { if (!this.p) this.shape(); return this.p; }
   get M() { if (!this.m) this.shape(); this.hot = 1; return this.m; }
@@ -21,7 +22,7 @@ export class Carve {
     const M = this.m = new Float64Array(6 * N * N * 2 * 3); let o = 0; for (let f = 0; f < 6; f++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = (f * W * W + j * W + i) * 3, b = a + 3, c = a + W * 3, e = c + 3; o = this.plane(a, b, c, o); o = this.plane(e, c, b, o); }
   }
   dir(f, i, j, d) { const a = f >> 1, s = f & 1 ? -1 : 1, u = this.G[i], v = this.G[j], l = 1 / Math.sqrt(1 + u * u + v * v); d[a] = s * l; d[(a + 1) % 3] = u * l; d[(a + 2) % 3] = v * l; }
-  bump(x, y, z) { const s = this.seed % 1000 * 3.7 + 11, k = this.seed >= ROUND ? .3 : 1; return 1 + k * (.13 * sn(x * 1.3 + s, y * 1.3 - s, z * 1.3) + .08 * sn(x * 3.1 - s, y * 3.1, z * 3.1 + s) + .035 * sn(x * 7.3, y * 7.3 + s, z * 7.3 - s)); }
+  bump(x, y, z) { const s = this.seed % 1000 * 3.7 + 11, k = this.seed >= TUBE ? .3 : 1; return 1 + k * (.13 * sn(x * 1.3 + s, y * 1.3 - s, z * 1.3) + .08 * sn(x * 3.1 - s, y * 3.1, z * 3.1 + s) + .035 * sn(x * 7.3, y * 7.3 + s, z * 7.3 - s)); }
   plane(a, b, c, o) { const P = this.p, M = this.m, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, k = nx * P[a] + ny * P[a + 1] + nz * P[a + 2]; M[o] = nx / k; M[o + 1] = ny / k; M[o + 2] = nz / k; return o + 3; }
   // which triangle a direction goes through: an index into M
   tri(x, y, z) {
