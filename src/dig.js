@@ -118,7 +118,7 @@ export const bigAt = (k, p) => sizeAt(k, deepAt(p));        // km
 // my own shot went off at p, flying along d. k: which gun, see SIZE in carve.js. Says how big the hole is in km, 0 if there is none
 export function blast(p, d, k, scale = 1) {
   if (!S.F.rot || S.F.b !== S.nav || S.F.b.type === 'star' || !M.solid(S.F.b) || !world.planets.get(S.F.b)) return 0; const deep = deepAt(p), r = sizeAt(k, deep) * scale, c = p.clone().addScaledVector(d, r * .25), g = deep > -r * .8 && dry(p) && !(keep(S.F.b, c)) ? 1 : 0, town = RU.reach(c, r) ? 2 : 0; if (!g && !town) return 0; const e = [+c.x.toFixed(6), +c.y.toFixed(6), +c.z.toFixed(6), +(r * 1000).toFixed(2), 1 + Math.floor(R() * 99999), g | town];
-  hitWorld(S.F.b, e, true); if (mp.on) tx({ t: 'dig', d: e }); return g ? r : 0;
+  hitWorld(S.F.b, e, true); if (mp.on) tx({ t: 'dig', d: e }); if (g) D.onBlast?.(c, r, deep * 1000); return g ? r : 0;
 }
 // a ship went into a building at v m/s (p: where): it comes down. True when there was one to take
 export function ram(p, v) {
@@ -144,7 +144,7 @@ export function got(m) {                                     // news from the se
   if (m.t === 'dig') { const b = bodies[m.b]; if (b && ok(b, m.d)) hitWorld(b, m.d, true); } else if (m.t === 'digs') { const b = bodies[m.b]; if (!b) return; const W = open(b), has = new Set(W.ev.map(e => e.slice(0, 5).join())); for (const e of m.L) if (ok(b, e) && !has.has(e.slice(0, 5).join())) { put(W, e); if (e[5] & 2 && W.P) RU.blast(W, e, false); } }
 }
 const keep = (b, p, pad = 0) => b.key === 'earth' ? kept(p) : b.key === 'moon' && !!AP.kept(p, pad);          // places that stay whole: the hand made ones, and where people landed on the Moon
-const ok = (b, e) => Array.isArray(e) && e.length === 6 && e.every(Number.isFinite) && !(keep(b, { x: e[0], y: e[1], z: e[2] }, e[4] >= ROUND ? e[3] * .62 : 0)) && e[3] > .3 && e[3] <= Math.max(e[4] >= ROUND ? 250 : 14, 1000 * sizeAt(12, b.R + 12 - Math.hypot(e[0], e[1], e[2])));          // a stranger cannot take half a planet away with one message
+const ok = (b, e) => Array.isArray(e) && e.length === 6 && e.every(Number.isFinite) && !(keep(b, { x: e[0], y: e[1], z: e[2] }, e[4] >= ROUND ? e[3] * .62 : 0)) && e[3] > .3 && e[3] <= Math.max(e[4] >= ROUND ? 250 : 65, 1000 * sizeAt(24, b.R + 12 - Math.hypot(e[0], e[1], e[2])) * 2.5);          // a stranger cannot take half a planet away with one message
 export const fresh = () => D.asked.clear();                  // joined again: ask again
 // ---------------------------------------------------------------- every picture, after the planets are drawn
 export function init(h, w) { hud = h; world = w; TEX = low ? 128 : 256; grp = new THREE.Group(); grp.visible = false; mat = shader(); { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('normal', g.attributes.position.clone()); const m = new THREE.Mesh(g, mat); m.visible = false; grp.add(m); } w.scene.add(grp);          // never seen: it is there so warm.js learns the rock shader before the first hole

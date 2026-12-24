@@ -2,8 +2,8 @@
 import { S, touch, near } from './main.js'; import { label as any, keysFor, show } from './cmd.js'; import { B } from './build.js';
 const label = (c, none = '') => { const k = c === '+attack' ? null : keysFor(c).find(k => !/^m(ouse|wheel)/.test(k)); return k ? show(k) : any(c, none); };          // the keyboard key first, if there is one
 const FOOT = [
-  [() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'walk'], ['+jump', 'jump, hold to keep hopping, again in the air: jetpack'], ['+jet', 'hold: fly with the jetpack'], ['+attack', 'shoot'], [() => '0-9', 'choose a gun'], ['reload', 'reload'], ['kick', 'kick'],
-  ['use', 'get in the ship'], ['callship', 'call the ship to you'], ['build', 'build walls, lights, a sentry gun'], ['torch', 'flashlight'], ['view', 'see yourself, or not'],
+  [() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'walk'], ['+jump', 'jump, hold to keep hopping, again in the air: jetpack'], ['+jet', 'hold: fly with the jetpack'], ['+attack', 'shoot'], [() => '1-6', 'default guns (I: special arsenal)'], [() => 'G', 'drop equipped special gun'], ['reload', 'reload'], ['kick', 'kick'],
+  ['use', 'pick up weapon / enter ship'], ['callship', 'call the ship to you'], ['build', 'build walls, lights, a sentry gun'], ['torch', 'flashlight'], ['view', 'see yourself, or not'],
 ], DRIVE = [
   [() => ['+forward', '+back'].map(c => label(c)).join(' '), 'drive, reverse'], [() => ['+moveleft', '+moveright'].map(c => label(c)).join(' '), 'steer'], ['+speed', 'hold: go faster'], ['+attack', 'fire the lasers'], ['+jump', 'take off'], ['use', 'get out and walk'], ['eva', 'jump out'], ['impulse 1', 'stand up and shoot'], ['view', 'inside or outside'], ['map', 'star map'],
 ], SWIM = [
