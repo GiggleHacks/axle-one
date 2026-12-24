@@ -30,7 +30,7 @@ export class VM3D {
     cv.id = 'vm3d';
     Object.assign(cv.style, {
       position: 'fixed', inset: '0', width: '100vw', height: '100vh',
-      pointerEvents: 'none', zIndex: '2', display: 'none',
+      pointerEvents: 'none', display: 'none',                                // no z-index: it comes before the panels in the page, so ammo and radar stay readable on top of the gun
     });
     const ov = document.querySelector('#ov');
     if (ov) ov.before(cv); else document.body.append(cv);
@@ -195,11 +195,11 @@ export class VM3D {
     if (!this.vis) { this.cv.style.display = 'block'; this.vis = true; }
     if (this.activeId !== id) {
       this.activeId = id;
-      for (const [k, grp] of this.groups) grp.visible = k === id;
       this.recoil = 0;
     }
     const grp = this.groups.get(id);
-    if (!grp) return;
+    for (const g of this.groups.values()) g.visible = g === grp;             // every frame: the model may arrive after the gun was picked, and it used to stay hidden then
+    if (!grp) { this.ren.clear(); return; }                                  // nothing yet: not the gun before it either
 
     this.recoil *= Math.exp(-dt * 12);
     this.flash = Math.max(0, this.flash - dt * 11);

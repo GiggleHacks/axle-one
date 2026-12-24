@@ -127,14 +127,15 @@ void main() {
 
   float lifeFade = smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.45, 1.0, age));
   float shape = smoothstep(1.08, 0.12, dist + (n - 0.5) * (0.62 + 0.35 * y01));
-  float density = shape * lifeFade;
+  vec2 rim = 1.0 - smoothstep(0.55, 0.98, abs(p));                           // gone before the edge of its square: no straight cuts
+  float density = shape * lifeFade * rim.x * rim.y;
 
   if (kind > 0.5) {
     // Dark billowing soot smoke
-    float smk = smoothstep(1.02, 0.18, length(p) + (n - 0.5) * 0.58) * lifeFade * 0.42;
+    float smk = smoothstep(1.02, 0.18, length(p) + (n - 0.5) * 0.58) * lifeFade * 0.42 * rim.x * rim.y;
     if (smk < 0.008) discard;
     vec3 scol = mix(vec3(0.08, 0.06, 0.05), vec3(0.24, 0.21, 0.19), n * 0.8 + y01 * 0.3);
-    gl_FragColor = vec4(scol, smk);
+    gl_FragColor = vec4(scol * smk, smk);                                    // the blend wants it already multiplied: without, smoke was a pale paper cut-out
     return;
   }
 
