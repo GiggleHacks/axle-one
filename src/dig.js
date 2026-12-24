@@ -110,6 +110,11 @@ const RING = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Mat
 export function body(m, up) {                                // the pilot against rock and broken walls: out of the sides, and no head through the roof
   const inRock = near(m.pos), inTown = RU.near(m.pos); if (!inRock && !inTown) return; const bad = p => inRock && rock(p) || inTown && RU.solid(p), e = t1.set(-up.z, 0, up.x); if (e.lengthSq() < 1e-6) e.set(1, 0, 0); e.normalize(); const E = e.clone(), N = new V().crossVectors(up, E), q = new V(), d = new V();
   for (let n = 0; n < 3; n++) { let top = 0; const sum = t2.set(0, 0, 0); for (const [a, b] of RING) { d.copy(E).multiplyScalar(a).addScaledVector(N, b); let pen = 0; for (const h of [.62, 1.1, 1.6]) { const at = k => q.copy(m.pos).addScaledVector(up, h / 1000).addScaledVector(d, k / 1000); if (!bad(at(PAD))) continue; let lo = 0, hi = PAD; for (let i = 0; i < 4; i++) { const k = (lo + hi) / 2; bad(at(k)) ? hi = k : lo = k; } pen = Math.max(pen, PAD - lo); } if (pen) { sum.addScaledVector(d, -pen); top = Math.max(top, pen); } } if (!top || sum.lengthSq() < 1e-8) break; m.pos.addScaledVector(sum.normalize(), Math.min(top, .3) / 1000 + 1e-6); }
+  if (S.jet && inRock && bad(q.copy(m.pos).addScaledVector(up, .0021))) {          // on the jetpack under an overhang: a hole is seldom dug quite upright, so slip sideways to where the shaft goes on up
+    const over = o => { const r = q.copy(m.pos).addScaledVector(up, .0012).addScaledVector(d, o / 1000); return bad(r) ? 0 : room(r, up) * 1000; }, here = over(0); let best = null, k = 0;
+    for (const o of [.4, .8, 1.4, 2.2, 3.2]) { for (const [a, b] of RING) { d.copy(E).multiplyScalar(a).addScaledVector(N, b); const h = over(o) - here; if (h > .8 && h > k) { k = h; best = d.clone(); } } if (best) break; }
+    if (best) m.pos.addScaledVector(best, 6 * (S.dt || .016) / 1000);
+  }
   if (bad(q.copy(m.pos).addScaledVector(up, .00178))) { if (m.vz > 0) m.vz = 0; for (const k of [.06, .15, .3]) if (!bad(q.copy(m.pos).addScaledVector(up, .00178 - k / 1000))) { const g = M.groundAt(m.pos); m.pos.setLength(Math.max(g, m.pos.length() - k / 1000)); break; } }
 }
 export function floorNormal(o) { const F = cur()?.F; if (!F?.c) return null; F.c.normal(F.hit, o); return o; }

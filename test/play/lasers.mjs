@@ -6,5 +6,5 @@ for (const [alt, boost] of [[3, 0], [12, 1], [26, 1]]) {
   const r = await p.evaluate(async () => { const S = AX.S, G = AX.M.gun, o = []; AX.I.lmb = true; const t0 = performance.now(); let v = 0, hot = 0; while (performance.now() - t0 < 1100) { await new Promise(requestAnimationFrame); v = Math.max(v, S.speed); hot += !!S.hot; const f = S.vel.clone().normalize(); for (const t of G.tr) if (t.t && t.laser && t.m.visible) o.push(t.p.clone().addScaledVector(t.d, t.x / 1000).sub(S.pos).dot(f) * 1000); } AX.I.lmb = false; return { v: +v.toFixed(2), hot, n: o.length, behind: o.filter(x => x < -4).length, min: Math.round(Math.min(...o)), max: Math.round(Math.max(...o)) }; });
   await p.keyboard.up('w'); if (boost) await p.keyboard.up('Shift'); ok(`lasers stay ahead at ${r.v} km/s`, r.n > 20 && r.behind === 0, r); await W(400);
 }
-const names = await p.evaluate(() => [...document.querySelectorAll('#ammo u')].length); ok('six guns and a place for a found one', names === 7, names);
+const names = await p.evaluate(() => [...document.querySelectorAll('#ammo u')].length); ok('ten guns and a place for a found one', names === 11, names);
 await g.end();

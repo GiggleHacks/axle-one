@@ -217,7 +217,7 @@ float a = smoothstep(0.0, 0.1, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 2.2) * pow(ab
 if (a < 0.004) discard;
 gl_FragColor = vec4(1.0, 0.84, 0.34, a);
 }`, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), f = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.8, 20, 14, 1, true), A);
-  f.position.y = 10, e.add(f), grp.add(e); const face = t.clone().sub(S.man.pos), un = upOf(t).clone(); face.addScaledVector(un, -face.dot(un)); if (face.lengthSq() < 1e-14) face.copy(S.man.h); how.shut || snd.play("ev_chest", 0.9), MON.chest = { h: face.normalize(), root: e, lidPivot: l, core: u, beacon: f, bMat: A, p: t, t: 0, burst: false, guns: how.guns ?? 10, pool: how.pool, shut: !!how.shut };
+  f.position.y = 10, e.add(f), grp.add(e); const face = t.clone().sub(S.man.pos), un = upOf(t).clone(); face.addScaledVector(un, -face.dot(un)); if (face.lengthSq() < 1e-14) face.copy(S.man.h); how.shut || snd.play("ev_chest", 0.9), MON.chest = { h: face.normalize(), root: e, lidPivot: l, core: u, beacon: f, bMat: A, p: t, t: 0, burst: false, guns: how.guns ?? 4, pool: how.pool, shut: !!how.shut };
 }
 function openChest() { const c = MON.chest; if (!c?.shut) return false; c.shut = false; c.t = 0; snd.play("ev_chest", 0.9); return true; }
 function dropChest() { MON.chest?.root.removeFromParent(); MON.chest = null; }

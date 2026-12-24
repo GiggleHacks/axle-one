@@ -1,7 +1,7 @@
 // ram.mjs v1.0 - the ship against real buildings: slow it bounces off, fast the building blows apart. In flight, on wheels and onto a roof. node test/play/ram.mjs
 import { rig, ok } from './rig.mjs'; const g = await rig(1, { query: '&noaliens' }), p = g.pg, W = ms => p.waitForTimeout(ms), E = (f, a) => p.evaluate(f, a); await p.click('#go'); await W(500);
 await E(async () => {
-  const { S, M } = AX, V = S.pos.constructor; S.freeze = Date.UTC(2026, 11, 23, 17) - Date.now(); tpl('earth', 40.7545, -73.9845, .12); S.god = 1; document.querySelector('#toasts').style.display = 'none';
+  const { S, M } = AX, V = S.pos.constructor; S.freeze = Date.UTC(2026, 11, 23, 17) - Date.now(); tpl('earth', 41.8819, -87.6290, .12); S.god = 1; document.querySelector('#toasts').style.display = 'none';
   const P = () => AX.world.planets.get(S.F.b); for (let i = 0; i < 150 && (!P()?.city.count || AX.net.busy); i++) await zz(100); await zz(2000);
   const used = [], home = S.pos.clone();          // every test gets a building of its own, well away from those already hit
   const frame = q => { const up = q.clone().normalize(), la = Math.asin(up.y), lo = Math.atan2(-up.z, up.x), e = new V(-Math.sin(lo), 0, -Math.cos(lo)); return { up, e, n: new V().crossVectors(up, e) }; };
