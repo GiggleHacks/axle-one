@@ -41,7 +41,7 @@ for (const def of E.LIST) test(`${def.key}: in at the mouth, through the seal, o
   // a barrier stops you, a shot and a hole; it gives way to fire
   const q = c.plugs[0], at = G.toWorld(c.F, q.at.x, q.at.y - 3, q.at.z, new V()); assert.ok(M.mpx.inside(G.toWorld(c.F, q.at.x, q.at.y, q.at.z, new V())));
   const body = { pos: at.clone(), vz: 0 }; assert.ok(M.mpx.walls(body), 'pushed out of the plug');
-  assert.equal(E.DG.D.soft(b, G.toWorld(c.F, 0, c.yc, 0, new V()), .005), 0, 'no hole into the chamber'); assert.ok(E.DG.D.soft(b, G.toWorld(c.F, -300, -100, 0, new V()), .005) < 1, 'hard rock, small holes');
+  { const s = E.DG.D.soft(b, G.toWorld(c.F, 0, c.yc + c.R, 0, new V()), .005); assert.ok(s >= .45 && s <= 1, 'the roof of the chamber can be dug'); } assert.ok(E.DG.D.soft(b, G.toWorld(c.F, -300, -100, 0, new V()), .005) < 1, 'hard rock, small holes');
   assert.ok(E.visit('p0')); run(20);
   for (const p of c.plugs) { E.fire(p.id); assert.ok(c.st.broken.has(p.id)); }
   assert.ok(!M.mpx.inside(G.toWorld(c.F, q.at.x, q.at.y, q.at.z, new V())), 'the way is clear');

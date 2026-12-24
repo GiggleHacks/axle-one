@@ -13,6 +13,7 @@ import { mp, tx } from '../mp.js';
 import { bodies, dirOf } from '../ephem.js';
 import * as DG from '../dig.js';
 import * as Q1 from '../quake.js';
+import { cut, fine } from '../carve.js';
 import * as snd from '../audio.js';
 import * as MON from '../monsters.js';
 import * as AR from '../arsenal.js';
@@ -36,10 +37,30 @@ export function init(h, w) {
   mpx.wind = (p, d, dt) => { const c = CO.cur; if (!c?.inside || !c.windNow.lengthSq()) return; G.toLocal(c.F, p, L); if (Math.hypot(L.x, L.y - c.yc, L.z) < c.R) d.addScaledVector(bodyOf(c, c.windNow, t2), dt * 4); };
   DG.D.soft = soft; DG.D.calm = p => { const c = CO.cur; if (!c) return false; G.toLocal(c.F, p, L); return Math.hypot(L.x, L.z) < c.R * 2.2 && L.y < 10; };
 }
-function soft(b, p, r) {          // how big a hole may be here: none into the chamber or the walls of the way, smaller the harder the layer
-  const c = CO.cores.get(b?.key); if (!c) return 1; G.toLocal(c.F, p, L); const rm = r * 1000; if (Math.hypot(L.x, L.z) > 600 || L.y > 40) return 1;
-  if (Math.hypot(L.x, L.y - c.yc, L.z) < c.R + rm + 4) return 0; const n = G.nearPath(c.path, L.x, L.y, L.z); if (n.d < n.r + rm + 1.5 && c.groundY(L.x, L.z) - L.y > 6) return 0;
-  return R.digScale(c.def, c.groundY(L.x, L.z) - L.y);
+function soft(b, p) {          // how big a hole may be here: smaller the harder the layer. The walls of the way and of the chamber are rock like any other: dig round the barriers, in through the roof or out through the floor
+  const c = CO.cores.get(b?.key); if (!c) return 1; G.toLocal(c.F, p, L); if (Math.hypot(L.x, L.z) > 600 || L.y > 40) return 1; return Math.max(.45, R.digScale(c.def, c.groundY(L.x, L.z) - L.y));
+}
+// holes of yours in the walls we draw: what is in a hole is cut out of them, exactly as dig.js does with its own
+function gouge(c) {
+  const W = DG.field(c.b); if (!c.vis || !W || c.cutSv === W.sv) return; c.cutSv = W.sv; const here = new Set(), q = {};
+  for (const o of W.F.list) if (!o.core && !o.wait) { G.toLocal(c.F, o, q); if (Math.hypot(q.x, q.y - c.yc, q.z) < c.R * 2 + 260) here.add(o); }
+  const lost = [...c.cut].some(o => !here.has(o)); if (lost) c.cut.clear(); const fresh = [...here].filter(o => !c.cut.has(o)); if (!lost && !fresh.length) return; for (const o of here) c.cut.add(o);
+  const at = {}, d = {};
+  for (const w of c.walls) {
+    let touched = lost; if (lost) for (const u of w.parts) u.V = u.V0;
+    for (const o of lost ? here : fresh) {
+      G.toLocal(c.F, o, at); const f = w.ball && c.flip ? -1 : 1, cx = at.x, cy = w.ball ? (at.y - c.yc) * f : at.y, cz = at.z * f, r = o.R * 1000, k = Math.min(.05, o.r * 12), e = Math.max(.35, o.r * 420), box = Q => Math.max(Q[0] - cx, cx - Q[3], Q[1] - cy, cy - Q[4], Q[2] - cz, cz - Q[5]) > r;
+      for (const u of w.parts) { if (box(u.box)) continue; const was = u.V; u.V = cut(fine(was, 9, cx, cy, cz, r, e), 9, (x, y, z) => { x -= cx; y -= cy; z -= cz; if (x * x + y * y + z * z > r * r) return -1; G.dirBody(c.F, x, y * f, z * f, d); return o.sd(d.x / 1000, d.y / 1000, d.z / 1000) * 1000 - k; }); if (u.V !== was) touched = true; }
+    }
+    if (touched) { let n = 0; for (const u of w.parts) n += u.V.length; const all = new Float32Array(n), b = new THREE.InterleavedBuffer(all, 9); n = 0; for (const u of w.parts) { all.set(u.V, n); n += u.V.length; } w.mesh.geometry.dispose(); const g = w.mesh.geometry = new THREE.BufferGeometry(); for (const [name, off] of [['position', 0], ['normal', 3], ['aCol', 6]]) g.setAttribute(name, new THREE.InterleavedBufferAttribute(b, 3, off)); }
+  }
+}
+function cuttable(c, mesh, ball) {          // a wall as plain numbers, in lumps of 12 m so that one shot does not go through all of it: place, normal, colour of every corner
+  const a = mesh.geometry.attributes, n = a.position.count, P = a.position.array, M3 = new Map(); for (let t = 0; t < n; t += 3) {
+    const key = [0, 1, 2].map(k => Math.floor(P[t * 3 + k] / 12)).join(); let u = M3.get(key); if (!u) M3.set(key, u = { V: [], box: [1e9, 1e9, 1e9, -1e9, -1e9, -1e9] });
+    for (let i = t; i < t + 3; i++) { for (let k = 0; k < 3; k++) { const v = P[i * 3 + k]; u.V.push(v); u.box[k] = Math.min(u.box[k], v); u.box[k + 3] = Math.max(u.box[k + 3], v); } for (let k = 0; k < 3; k++) u.V.push(a.normal.array[i * 3 + k]); for (let k = 0; k < 3; k++) u.V.push(a.aCol.array[i * 3 + k]); }
+  }
+  const parts = [...M3.values()]; for (const u of parts) u.V0 = u.V; c.walls.push({ mesh, ball, parts });
 }
 function standOn(p, g) {
   const c = CO.cur; if (!c) return g; G.toLocal(c.F, p, L); const mine = p.distanceToSquared(S.man.pos) < 4e-6, fall = mine ? Math.max(0, c.lastY - L.y) : 0, f = G.floorUnder(c.solids, L.x, L.z, L.y, .6 + Math.min(3, fall));
@@ -134,11 +155,12 @@ const worldOf = (c, v, out = new V()) => out.copy(G.toWorld(c.F, v.x, c.yc + (c.
 const airAt = (c, x, y, z) => { let best = -1e9; for (const s of c.air) { const d = G.inside(s, x, y, z); if (d > best) best = d; } return best; };
 // ---------------------------------------------------------------- the pictures, made when you come near and thrown away when you leave
 function show(c) {
+  c.walls = []; c.cut = new Set(); c.cutSv = -1;
   const U = A.lights(c.def.theme), root = new THREE.Group(), fixed = new THREE.Group(), content = new THREE.Group(), def = c.def, th = def.theme, seed = def.key; content.position.y = c.yc; root.add(fixed, content); world.scene.add(root); world.hide.push(root);
   const wall = o => A.mat(U, '#ffffff', { vcol: true, grain: .7, side: THREE.DoubleSide, ...o }), mesh = (g, m, to = fixed) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; to.add(o); return o; };
-  mesh(A.tunnel(c.path, c.groundY, def.strata, [c.ball, ...c.alcoves], seed), wall({ vein: .55, veinC: th.vein }));
-  for (const a of c.alcoves) mesh(A.alcove(a, def.strata[a.stratum].color, [...c.tubes, c.ball], seed), wall({ vein: .9, veinC: th.vein }));
-  mesh(A.shell(c.R, c.yc, th, c.tubes, seed), wall({ vein: .4, veinC: th.vein, grain: .9 }), content);
+  cuttable(c, mesh(A.tunnel(c.path, c.groundY, def.strata, [c.ball, ...c.alcoves], seed), wall({ vein: .55, veinC: th.vein })));
+  for (const a of c.alcoves) cuttable(c, mesh(A.alcove(a, def.strata[a.stratum].color, [...c.tubes, c.ball], seed), wall({ vein: .9, veinC: th.vein })));
+  cuttable(c, mesh(A.shell(c.R, c.yc, th, c.tubes, seed), wall({ vein: .4, veinC: th.vein, grain: .9 }), content), true);
   const frameR = A.frameRing(U, NECK, th.rock2); frameR.position.set(c.R - .5, c.yc, 0); fixed.add(frameR);
   // the mouth: stones round the hole, and a light that can be seen from far off
   const m = c.mouth, lip = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), A.mat(U, def.strata[0].color, { grain: .9, glow: .03 }), 26); for (let i = 0; i < 26; i++) { const a = i / 26 * TAU, x = m.x + Math.cos(a) * (m.r + 2.4), z = m.z + Math.sin(a) * (m.r + 2.4), s = .7 + (i * 7 % 5) * .28; lip.setMatrixAt(i, mx.compose(t1.set(x, c.groundY(x, z), z), qa.setFromEuler(new THREE.Euler(i, i * 2.1, i * .7)), t2.set(s, s * 1.3, s))); } lip.frustumCulled = false; fixed.add(lip);
@@ -154,7 +176,7 @@ function show(c) {
   twists(c); seat(c, true); apply(c);
   if (typeof snd.preload === 'function') snd.preload([...Object.keys(def.sounds).map(k => `core_${def.key}_${k}`), ...Object.keys(COMMON).map(k => 'core_' + k), ...[1, 2, 3].map(i => `step_${def.footstep}${i}`)]);
 }
-function hide(c) { if (!c.vis) return; const i = world.hide.indexOf(c.vis.root); if (i >= 0) world.hide.splice(i, 1); A.free(c.vis.root); c.vis = null; c.twists.length = 0; c.targets.length = 0; c.propSolids = null; c.vault.length = 0; c.was = null; c.cham = c.cham.filter(q => !q.own); for (const q of c.cham) q.mesh = null; for (const q of c.plugs) q.mesh = null; c.static = c.static.filter(s => s.tag !== 'pylon'); if (c.U) c.U = null; }
+function hide(c) { if (!c.vis) return; const i = world.hide.indexOf(c.vis.root); if (i >= 0) world.hide.splice(i, 1); A.free(c.vis.root); c.vis = null; c.walls = []; c.twists.length = 0; c.targets.length = 0; c.propSolids = null; c.vault.length = 0; c.was = null; c.cham = c.cham.filter(q => !q.own); for (const q of c.cham) q.mesh = null; for (const q of c.plugs) q.mesh = null; c.static = c.static.filter(s => s.tag !== 'pylon'); if (c.U) c.U = null; }
 function vaultPlaces(c) {
   const v = c.def.vault, n = v.count, out = [];
   for (let i = 0; i < n; i++) {
@@ -279,7 +301,7 @@ export function update(dt) {
   if (walking && c.inside && m.air && def.chamber.invert !== false && l.y - c.yc > 12 && Math.hypot(l.x, l.z) < c.R - 2) { flip(c); G.toLocal(c.F, m.pos, l); }
   c.lastY = l.y;
   if (walking) { ambient(c, l, under, dt); if (near) creatures(c, l, dt); } else quiet();
-  if (c.vis) draw(c, l, under, walking, dt);
+  gouge(c); if (c.vis) draw(c, l, under, walking, dt);
   treasure(c, dt); panelFor(c, l, under && walking);
 }
 function draw(c, l, under, walking, dt) {
@@ -344,3 +366,4 @@ export function visit(where = 'mouth') {
 export function open() { const c = CO.cur; if (!c) return false; R.mergeSeal(c.def, c.st, [...R.plugs(c.def).map(p => p.id), ...c.def.seal.stages.map((_, i) => 's' + i)]); apply(c); seat(c, true); opened(c, true); share(c); return true; }
 export function info() { const c = CO.cur; if (!c) return null; const l = G.toLocal(c.F, S.man.pos, {}); return { key: c.def.key, local: [l.x, l.y - c.yc, l.z].map(v => +v.toFixed(1)), depth: +c.deep.toFixed(1), inside: c.inside, flip: c.flip, open: R.isOpen(c.def, c.st), goal: R.objective(c.def, c.st), broken: [...c.st.broken], targets: c.targets.filter(t => !t.off).length, solids: c.solids.length, shapes: c.shapes.length, monsters: MON.MON.live.filter(m => m.core && !m.dead).length, drops: AR.AR.drops.filter(d => d.spotKey?.startsWith('core:')).map(d => d.spotKey), seal: c.def.seal.stages.length }; }
 export const fire = id => { const c = CO.cur; if (!c) return null; hit(c, id, 1e5, true); seat(c, false); return info(); };          // break one thing by its id: p0, s0, s1n2
+export const siteOf = k => WORLDS[k]?.site;

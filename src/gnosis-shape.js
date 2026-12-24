@@ -46,3 +46,4 @@ export function height(G, x, y, z, R, cell = 0) {
   for (const [L, a] of RIPPLE) { if (cell && L < cell * 2.2) continue; const f = R / L; h += a * noise(x * f + L * 7.3, y * f, z * f - L * 3.1); }
   return h;
 }
+export function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }          // the same dice every time

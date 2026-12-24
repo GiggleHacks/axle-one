@@ -12,4 +12,4 @@ const D = Math.PI / 180, GR = 1737.4;
 export const spot = f => f.c ||= [Math.cos(f.la * D) * Math.cos(f.lo * D), Math.sin(f.la * D), -Math.cos(f.la * D) * Math.sin(f.lo * D)];          // a unit vector in the Moon's own axes
 // the landing place at p ({x, y, z}, any length) and how far off it is in metres, when nearer than max. o: [place, metres] or null
 export function nearest(p, max) { const l = Math.hypot(p.x, p.y, p.z); for (const f of FLAGS) { const c = spot(f), dx = p.x / l - c[0], dy = p.y / l - c[1], dz = p.z / l - c[2], d = Math.hypot(dx, dy, dz) * GR * 1000; if (d < max) return [f, d]; } return null; }
-export const kept = (p, pad = 0) => nearest(p, 60 + pad)?.[0] || null;          // nobody digs here. pad: metres more
+export const kept = (p, pad = 0) => nearest(p, 14 + pad)?.[0] || null;          // nobody digs here. pad: metres more
