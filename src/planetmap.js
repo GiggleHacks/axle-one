@@ -466,7 +466,7 @@ export function updateUnderBadge() {
     document.body.append(el);
   }
   const show = S.mode === 'WALK' && S.under > 12 && !S.dead && S.ui !== false && !window.AX?.hud?.isOpen;
-  el.classList.toggle('off', !show);
+  el.classList.toggle('off', !show); document.body.classList.toggle('under', show);          // the night vision button makes room for it
   if (show) {
     const d = S.under >= 1000 ? `${(S.under / 1000).toFixed(2)} km` : `${Math.round(S.under)} m`;
     const t = `<b>INTERNAL MAP</b><span>${d} · TAB</span>`;

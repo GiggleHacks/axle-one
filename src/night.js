@@ -18,7 +18,7 @@ export function toggle() { if (on) set(false); else if (S.dark > .5) set(true); 
 // every frame. here: on foot or low in the ship, where there is a world around to look at
 export function update(here) {
   if (!btn) {
-    const css = document.createElement('style'); css.textContent = `#nv{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:4;display:none;cursor:pointer;font:700 11px "JetBrains Mono",monospace;letter-spacing:.18em;color:#7dffa0;background:rgba(3,18,8,.7);border:1px solid rgba(90,255,130,.45);border-radius:4px;padding:8px 14px;white-space:nowrap}#nv.on{color:#021207;background:#5cf584}body.touch #nv{top:auto;bottom:176px}`;
+    const css = document.createElement('style'); css.textContent = `body.under #nv{top:94px}#nv{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:4;display:none;cursor:pointer;font:700 11px "JetBrains Mono",monospace;letter-spacing:.18em;color:#7dffa0;background:rgba(3,18,8,.7);border:1px solid rgba(90,255,130,.45);border-radius:4px;padding:8px 14px;white-space:nowrap}#nv.on{color:#021207;background:#5cf584}body.touch #nv{top:auto;bottom:176px}`;
     btn = Object.assign(document.createElement('button'), { id: 'nv' }); btn.dataset.a = 'nightvision'; document.head.append(css); document.body.append(btn);
   }
   if (on && (!here || S.dark < .2)) set(false);
