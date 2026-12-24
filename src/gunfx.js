@@ -67,10 +67,10 @@ const AN = 26; export class Arc {
   }
 }
 // ---------------------------------------------------------------- the side view of each gun, given thickness pixel by pixel. Origin in the grip, barrel along -z
-const SIDE = [SIDE2[1], SIDE3[0], S1[2], S1[3], S1[5], SIDE3[2]];        // one per gun, in gun.js order
-export const HOLD = [[20, 8, 36, 4, 53, 2, .0165], [16, 13, 44, 10, 79, 8, .0155], [26, 15, 39, 13, 61, 8, .0155], [6, 12, 27, 11, 54, 7, .0145], [29, 21, 46, 23, 63, 16, .0165], [10, 22, 16, 28, 50, 19, .012]].map(([gx, gy, fx, fy, mx, my, s]) => ({ gx, gy, s, fore: new V(0, (gy - fy) * s, -(fx - gx) * s), muzzle: new V(0, (gy - my) * s, -(mx - gx) * s - .02) }));
+const SIDE = [SIDE2[1], SIDE3[0], S1[2], S1[3], S1[5], SIDE3[2], S1[2], S1[3]];        // one per gun, in gun.js order
+export const HOLD = [[20, 8, 36, 4, 53, 2, .0165], [16, 13, 44, 10, 79, 8, .0155], [26, 15, 39, 13, 61, 8, .0155], [6, 12, 27, 11, 54, 7, .0145], [29, 21, 46, 23, 63, 16, .0165], [10, 22, 16, 28, 50, 19, .012], [26, 15, 39, 13, 61, 8, .0155], [6, 12, 27, 11, 54, 7, .0145]].map(([gx, gy, fx, fy, mx, my, s]) => ({ gx, gy, s, fore: new V(0, (gy - fy) * s, -(fx - gx) * s), muzzle: new V(0, (gy - my) * s, -(mx - gx) * s - .02) }));
 // how the player moves when it goes off, in the same order: the names of his frames in Quake
-export const FIRE = ['shotatt', 'shotatt', 'rockatt', 'nailatt', 'rockatt', 'nailatt'];
+export const FIRE = ['shotatt', 'shotatt', 'rockatt', 'nailatt', 'rockatt', 'nailatt', 'rockatt', 'nailatt'];
 export const MADE = SIDE.length;                           // a new gun needs a row in SIDE, HOLD and FIRE. test/look.test.mjs fails until it has all three
 let geos = null, mat = null; const lin = c => { c /= 255; return Math.max(.012, c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); };
 function build(i) {
