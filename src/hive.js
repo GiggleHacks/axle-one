@@ -4,7 +4,7 @@ import { hash, storm, stage } from './climate.js'; import { tierPool } from './g
 // nests: one square of so many km (grid), in some of them (chance). night: in every slot of so many minutes one bad night with this chance. first, more, bend: how many come in wave n, up to most. fits: who lives there
 const small = d => d.h < 1.7, HIVE = { role: 'hive', nests: { grid: 3, chance: .6, pad: .2 }, night: { slot: 30, chance: .6 }, first: 5, more: 3, bend: .25, most: 60 }, UNEASY = { role: 'uneasy', nests: { grid: 26, chance: .35, pad: .2 }, night: { slot: 40, chance: .35 }, first: 3, more: 2, bend: 0, most: 24, fits: d => d.hab === 'surface' && d.hp < 350 };
 export const WORLDS = {
-  io: { ...HIVE, fits: d => d.beh === 'charger' }, venus: { ...HIVE, fits: d => d.role === 'brute' }, uranus: { ...HIVE, fits: d => !!d.fly }, proximab: { ...HIVE, fits: small },
+  io: { ...HIVE, fits: d => d.beh === 'charger' && !d.fly && !d.rng }, venus: { ...HIVE, fits: d => d.role === 'brute' }, uranus: { ...HIVE, fits: d => !!d.fly }, proximab: { ...HIVE, fits: small },
   mars: UNEASY, titan: UNEASY, mercury: UNEASY,
 };
 export const role = key => WORLDS[key]?.role || (key === 'earth' ? 'earth' : key === 'gnosis' ? 'own' : 'silent');          // gnosis has waves of its own, and the Earth its cities
