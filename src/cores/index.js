@@ -35,7 +35,7 @@ export function init(h, w) {
   const struck = mpx.struck; mpx.struck = (w2, p, d, dmg) => w2?.core ? shot(w2.core, p, Math.min(80, dmg * 13)) : struck?.(w2, p, d, dmg);
   const drones = mpx.drones, dhit = mpx.dhit; mpx.drones = () => { const d = drones ? drones() : [], c = CO.cur; return c?.targets.length ? [...d, ...c.targets.filter(t => !t.off)] : d; }; mpx.dhit = (o, w2, n) => o.coreT ? o.coreT(w2 === 24 ? n : w2 === 2 || w2 === 12 ? 0 : ({ 0: 13 * n, 3: 38, 5: 45, 8: 28, 9: 18, 10: 16, 13: 24 * n, 14: 45, 15: 95 * n, 17: 26 }[w2] ?? 20 * n)) : dhit?.(o, w2, n);          // rockets and BFG balls count once, by their blast
   const blast = mpx.blast; mpx.blast = (p, r, dmg) => { boomAt(p, r, Math.min(400, dmg * 4)); blast?.(p, r, dmg); };
-  mpx.gee = (p, g) => { const c = CO.cur; if (!c) return g; G.toLocal(c.F, p, L); return Math.hypot(L.x, L.y - c.yc, L.z) < c.R ? c.def.chamber.gravity * (c.gk ?? 1) : g; };
+  mpx.gee = (p, g) => { const c = CO.cur; if (!c) return g; G.toLocal(c.F, p, L); const d = Math.hypot(L.x, L.y - c.yc, L.z); return d < c.R ? c.def.chamber.gravity * (c.gk ?? 1) : c.mid && d < c.R * 5 ? Math.max(g, c.def.chamber.gravity) : g; };          // a small moon hardly pulls, and you would sail out of the far side of its middle
   mpx.normal = p => { const c = CO.cur; if (!c) return null; G.toLocal(c.F, p, L); const f = floorAt(c, L.x, L.z, L.y, .8); return f.on && (c.mid ? Math.hypot(L.x, L.y, L.z) : L.y) - f.top < .8 ? p.clone().normalize() : null; };
   mpx.step = () => { const c = CO.cur; if (!c || !(c.inside || !c.mid && c.deep > 3)) return undefined; for (const t of c.twists) { const s = t.step?.(); if (s !== undefined) return s; } return `step_${c.def.footstep}${1 + (Math.random() * 3 | 0)}`; };
   mpx.wind = (p, d, dt) => { const c = CO.cur; if (!c?.inside || !c.windNow.lengthSq()) return; G.toLocal(c.F, p, L); if (Math.hypot(L.x, L.y - c.yc, L.z) < c.R) d.addScaledVector(bodyOf(c, c.windNow, t2), dt * 4); };
@@ -388,6 +388,8 @@ function deepDown(dt, b, def, P, walking, me) {
   const l = G.toLocal(c.F, me, {}), far = Math.hypot(l.x, l.y, l.z), top = (P.terrain(me) - me.length()) * 1000;
   if (far < c.R * 6 && !c.vis) show(c); else if (far > c.R * 12 && c.vis) hide(c);
   c.deep = top; c.far = far; c.inside = far < c.R - .3; c.lastY = l.y; const near = far < c.R * 3;
+  // falling in at full speed you would go past the heart and out the other side: the middle takes the speed off
+  if (walking && S.man.air && far < c.R * 2.5) { const m = S.man, most = 9 + Math.max(0, far - c.R) * .3; if (m.vz < -most * 32) m.vz = -most * 32; const h = m.v.length(); if (h > most * 32) m.v.multiplyScalar(most * 32 / h); }
   place(c);
   if (walking) { ambient(c, l, near, dt); if (near) creatures(c, l, dt); if (!said.has(def.key + 'below') && top < 3 && S.ui !== false) { said.add(def.key + 'below'); hud.toast(`${def.name}: at the heart of ${b.name}`, 'Dig straight down, anywhere. Its core is at the very middle of the world.'); } } else quiet();
   gouge(c); if (c.vis) draw(c, l, near, walking, dt);
