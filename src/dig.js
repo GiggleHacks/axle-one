@@ -98,7 +98,8 @@ void main(){
   if(uFlash.w > 0.){ vec3 k = uFlash.xyz - vR; float ld = length(k); L += vec3(1.,.52,.2)*uFlash.w*max(dot(N,k/max(ld,.01))*.7+.3,0.)/(1.+ld*ld*.02); }
   if(uFoot.w > 0.){ vec3 k = vR-uFoot.xyz; float up = dot(k,uUp), r = length(k-uUp*up); L *= 1.-.62*(1.-smoothstep(.12,.55,r))*smoothstep(-1.2,-.0,up)*step(up,.4); }
   vec3 o = col*L*uExp + uOre*vein*(.05+.09*sin(uTime*1.3+vP.x*.4+vP.z*.3)*.5) + heat*(vec3(1.9,.5,.07)*crack*2.2 + vec3(.05,.011,.003)); float gl = pow(max(dot(N,normalize(uSun-rd)),0.),24.)*vL.x; o += uSunC*gl*.035;
-  o = mix(o, uFog.rgb, 1.-exp(-dm*uFog.w)); gl_FragColor = vec4(o,  if(uRing > 0.){ float g = log(max(dep,1.))*55. + b.w*1.4; o += uRingC*uRing*pow(max(0.,sin(g)),24.)*(.75+.25*sin(uTime*5.-g*2.))*(1.-smoothstep(.25,.9,fwidth(g))); }          // bands of light round a burrow, closer together the higher up: you see how fast you go
+  o = mix(o, uFog.rgb, 1.-exp(-dm*uFog.w));
+  if(uRing > 0.){ float g = log(max(dep,1.))*55. + b.w*1.4; o += uRingC*uRing*pow(max(0.,sin(g)),24.)*(.75+.25*sin(uTime*5.-g*2.))*(1.-smoothstep(.25,.9,fwidth(g))); }          // bands of light round a burrow, closer together the higher up: you see how fast you go
   float fd = dm*uFogD; o = mix(uFogC, o, exp(-fd*fd));
   for(int i = 0; i < 4; i++){ float far = uFloodP[i].w; if(far <= 0.) continue; vec3 k = uFloodP[i].xyz - vR; float ld = length(k), x = ld/far; if(x >= 1.7) continue; o += (col+.03)*vec3(.85,.92,1.)*(max(dot(N,k/max(ld,.01)),0.)*.85+.3)*(1.7/(1.+x*x*2.6))*(1.-smoothstep(1.,1.7,x))*uExp; }          // floodlights: after the fog, which they cut through
   gl_FragColor = vec4(o,1.);
