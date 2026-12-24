@@ -1,7 +1,7 @@
 // horde.js v2.0 - a floating head. Seeing one is rare: every long while one drifts up, looks you over, and leaves again unless you start something. Uranus, where they live, sees them more often.
 import * as THREE from 'three';
 import { bleed, gibs as guts } from './blood.js';
-import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as A from './arena.js'; import { label } from './cmd.js'; import { bodies } from './ephem.js'; import { MAG } from './gun.js'; import { waveOf, headHp } from './rules.js'; import * as RN from './run.js';
+import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as A from './arena.js'; import { label } from './cmd.js'; import { bodies } from './ephem.js'; import { MAG } from './gun.js'; import { waveOf, headHp } from './rules.js'; import * as RN from './run.js'; import { role } from './hive.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new QU(), m4 = new THREE.Matrix4(), col = new THREE.Color(), R = Math.random, rnd = a => (R() - .5) * 2 * a;
 export const ALIENS = true;                                                    // the head is a real person's face; the user confirmed on 2026-12-22 that they agreed. false leaves it out of dist/
 const QUIET = /[?&]noaliens/.test(location.search);                             // for the tests of guns and movement, which would otherwise be bitten
@@ -76,7 +76,7 @@ function provoke(h) { if (h.angry) return; h.angry = 1; if (h.until) h.until = S
 
 // ---------------------------------------------------------------- runs
 export function start(w = 1, kinds = null) { clear(); RN.begin(); H.wave = w - 1; H.next = kinds; H.phase = 'pause'; H.t = 2; gone = 0; S.hp = 100; S.bit = 0; M.gun.n = [...MAG]; }      // wave w in 2 s, fresh
-export function again() { if (!RN.showing() || !onFoot()) return false; start(); return true; }
+export function again() { if (!RN.showing() || !onFoot() || S.hush) return false; start(); return true; }
 export function died() { RN.end('death'); }                                    // any death that was not by heads
 
 // ---------------------------------------------------------------- hurting and bursting
@@ -93,7 +93,7 @@ function burst(h, by) {
   h.dead = 1; h.m.removeFromParent(); const i = H.heads.indexOf(h); if (i >= 0) H.heads.splice(i, 1);
   const u = up(h.p).clone(), v = vol(h.p, 30), near = h.p.distanceTo(S.man.pos) * 1000;
   const mine = by === 'you' || by === 'boon' || by === 'chain';            // boon: an upgrade of yours. chain: a chain you or a gun of yours started
-  if (!RN.RUN.on && onFoot()) { RN.begin(); H.phase = 'pause'; H.t = 2.5; for (const o of H.heads) o.until = 0; }  // the first burst on foot starts a run. From the ship a head just bursts
+  if (!RN.RUN.on && onFoot() && !S.hush && role(S.F.b?.key) !== 'silent') { RN.begin(); H.phase = 'pause'; H.t = 2.5; for (const o of H.heads) o.until = 0; }  // the first burst on foot starts a run. From the ship a head just bursts, and on a silent world nobody comes to see (hive.js)
   RN.popped(mine); const c = RN.RUN.combo;
   if (mine && c > 1) pop(`x${c}${c >= 12 ? '  GARGLE APOCALYPSE' : c >= 8 ? '  HEAD HURRICANE' : c >= 5 ? '  SPLATTERFEST' : ''}`, c >= 8 ? '#ff5ad0' : c >= 5 ? '#ffce54' : '#eaf5fc', Math.min(58, 28 + c * 3));
   snd.play('h_boom', .85 * v + .06, .9 + R() * .3); snd.play('h_splat', .8 * v + .04, .8 + R() * .5); if (R() < .35) snd.play(R() < .5 ? 'bd_explode1' : 'bd_explode2', .25 * v, 1.3);
@@ -164,7 +164,7 @@ export function update(dt) {
   if (at && down && !still && S.time > gone) {
     if (onFoot() && H.phase === 'idle' && !RN.showing()) {                    // the clock only runs while you are out there to see it
       if (H.visit <= 0) H.visit = S.time + (H.visit < 0 ? 4 : gap(true));
-      else if (S.time > H.visit && !H.heads.length) { visit(); H.visit = S.time + gap(false); }
+      else if (S.time > H.visit && !H.heads.length && !S.hush) { visit(); H.visit = S.time + gap(false); }
     }
     if (S.mode === 'WALK' && H.phase === 'pause' && (H.t -= dt) <= 0) { for (const h of H.heads) if (h.p.distanceTo(S.man.pos) * 1000 < 45) provoke(h); nextWave(); }
     if (H.phase === 'fight') {
@@ -175,7 +175,7 @@ export function update(dt) {
   }
   for (const h of [...H.heads]) {
     if (!H.heads.includes(h)) continue;                                       // the one before may have ended the run
-    if (h.until && (h.p.distanceTo(S.man.pos) > .4 || h.alt > 45)) { h.m.removeFromParent(); H.heads.splice(H.heads.indexOf(h), 1); continue; }
+    if (h.until && (h.p.distanceTo(S.man.pos) > .4 || h.alt > 45)) { h.m.removeFromParent(); H.heads.splice(H.heads.indexOf(h), 1); continue; } if (h.until && S.hush) h.until = Math.min(h.until, S.time);      // a visitor leaves, at once when something worse is coming
     if (!still) { if (h.p.distanceTo(S.man.pos) > .4 && S.mode === 'WALK') { if (h.angry) { h.p.copy(place(60 + R() * 30, rnd(3.14))); } else { h.p.copy(place(30 + R() * 80, rnd(3.14))); } h.p.setLength(M.groundAt(h.p) + h.alt / 1000); } think(h, dt); if (!H.heads.includes(h)) continue; }
     draw(h, f);
   }

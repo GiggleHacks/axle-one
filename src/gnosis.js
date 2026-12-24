@@ -6,8 +6,7 @@ import * as snd from './audio.js';
 import { bodies } from './ephem.js';
 import * as DG from './dig.js';
 import * as SG from './sentry.js';
-import * as BD from './build.js';
-import { MON, spawnMonster, spawnTreasureChest } from './monsters.js';
+import { MON, chew, spawnMonster, spawnTreasureChest } from './monsters.js';
 import { AR, spawnGroundDrop } from './arsenal.js';
 import { shape } from './gnosis-head.js';
 import * as DP from './gnosis-deep.js';
@@ -94,10 +93,7 @@ function steer(n, was, dt) {
     const up = t1.copy(was).normalize().clone(), bad = p => { const g = groundAt(p); return g - was.length() > (n.fly ? .03 : .007) || DG.rock(t2.copy(p).setLength(g + .0012)); };
     if (bad(n.p)) { const d = n.p.clone().sub(was); d.addScaledVector(up, -d.dot(up)); n.side ||= R() < .5 ? 1 : -1; const c = new V().crossVectors(up, d).multiplyScalar(n.side); n.p.copy(was).add(c); if (bad(n.p)) { n.p.copy(was); n.side *= -1; n.yaw += 2; } }          // sidle round it
   }
-  if (!n.hostile) return; const blocked = BD.creatureWall(n.p, Math.min(n.r, 1.6)); if (!blocked) { n.gnaw = .4; return; }
-  if ((n.gnaw = (n.gnaw ?? .4) - dt) > 0) return; n.gnaw = 1.1; let q = null, d = (n.r + 3) / 1000;
-  for (const b of BD.B.pieces) { const k = b.p.distanceTo(n.p); if (k < d && b.hp > 0 && !b.far) { d = k; q = b; } }
-  if (q) { n.anim = 'a'; n.fi = n.ft = 0; BD.struck(q, q.p.clone(), q.p.clone().sub(n.p).normalize(), 3 + n.maxHp * .01); snd.play('gn_barricade', .7 * heard(q.p, 60), .85 + R() * .3); }
+  if (n.hostile) chew(n, dt);
 }
 
 // ---------------------------------------------------------------- the way down

@@ -70,6 +70,18 @@ When you are killed, your ship blows up where it is and a new one puts you in sp
 
 What you build can be shot to pieces. Set the ship down on open sea on Earth, or hold `C` while floating, and you are under water: a sea bed made from noise around the place you went in, with fish to shoot. `F` by the ship goes back up. Flying into the Sun burns the ship up unless `F` lands it in time.
 
+## Nests and bad nights
+
+Most worlds stay empty for good, and that is what makes the few others count (`src/hive.js` holds the rules, `src/nest.js` puts them into the world).
+
+- **Silent** (the Moon, Pluto, Europa and every world not named here): never a wave. One lone creature at most, a quarter of an hour apart, and it leaves you alone unless you shoot it. Bursting a floating head there starts nothing.
+- **Uneasy** (Mars, Titan, Mercury): few nests, far apart, and now and then a bad night. **Hive** (Io, Venus, Uranus, Proxima b): a nest within a few km, and bad nights more often. Each hive has its own kind of creature: chargers, brutes, fliers, small ones.
+- **A nest** hums, pings and blinks on the radar. F or a shot wakes it. First come the signs: the animals run, the lights sink, something calls from one side. Then wave after wave. After each one you have 20 seconds to take the chest and end it, or stay and let it grow. Dying loses the chest, not your best wave for that world. Going 300 m away, or 20 seconds in the ship, ends it too.
+- **A bad night** comes by the clock, the same for everybody, once you have been on foot for 4 minutes in the dark. It stops by itself after 3 to 5 waves and leaves its chest.
+- **Afterwards** nothing at all turns up for 5 minutes (`S.hush`). A nest and a run of the floating heads (`src/run.js`) never happen at the same time.
+
+Gnosis has waves of its own, and the Earth its cities. In the console, alone: `nest` and `night`. Records are kept in the browser as `axle.waves`.
+
 ## The quiet worlds
 
 Everywhere but Earth it is calm nearly all the time. What does happen is rare, starts slowly, and is never announced in words.
@@ -187,7 +199,8 @@ A new gun needs one row in each of three lists in `src/gunfx.js`: `SIDE` (its pi
 | `src/weather.js`, `climate.js` | weather on the other worlds, and its timing and shelter rules |
 | `src/anomalies.js`, `poi.js`, `mystery.js` | things to find, geysers and plumes, rare encounters |
 | `src/outpost.js` | beacons and bases shared between players |
-| `src/sentry.js`, `horde.js` | the sentry gun (any world), and the head aliens (one at a time, rarely; more often on Uranus). The head is a real person's face: the user confirmed they agreed to it being public (2026-12-22). Set `ALIENS = false` in horde.js to take it out of the build. `public/horde/head.*` is not in git |
+| `src/hive.js`, `nest.js` | nests and bad nights: the rules, without a page, and the nests, signs, waves and chest in the world |
+| `src/sentry.js`, `horde.js` | the sentry gun (any world), and the head aliens (one at a time, rarely; more often on Uranus). Burst one and a run starts, except on the silent worlds. The head is a real person's face: the user confirmed they agreed to it being public (2026-12-22). Set `ALIENS = false` in horde.js to take it out of the build. `public/horde/head.*` is not in git |
 | `src/torch.js`, `torchu.js` | your flashlight |
 | `src/wheels.js`, `map3d.js` | tyres, skids and burnouts, the 3D map |
 | `src/net.js` | plays other people back from a short buffer, so a late or lost report does not show |

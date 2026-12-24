@@ -175,7 +175,13 @@ function arrive() {                                            // a fresh landin
   C.landed = S.time; C.at = ear().clone(); clock = { call: S.time + 9, foe: S.time + (C.dark ? 55 + R() * 60 : 90), tame: S.time + 40 }; herd = [...TAME].sort(() => R() - .5).slice(0, 3); const spread = rnd(3.14);
   for (let i = 0, n = low ? 3 : 5; i < n; i++) spawn(i < 3 ? herd[i] : pick(herd), 28 + R() * 45, spread + rnd(1.3));
 }
+// something bigger is on its way, or has just been: the animals run, whatever crept up on you is gone, and nobody calls
+function hushed() {
+  const e = ear(); for (const c of [...C.list]) { if (c.ufo || c.held) continue; if (c.tame) { c.state = 'flee'; c.st = 2; if (c.foot.distanceTo(e) > .07) remove(c); } else if (c.foot.distanceTo(e) > .02) remove(c); }
+  for (const k in clock) clock[k] = Math.max(clock[k], S.time + 12 + k.length * 37 % 80);          // and not all at once afterwards
+}
 function director() {
+  if (S.hush) return hushed();
   if (!walking()) { C.stepped = 0; clock.call = Math.max(clock.call, S.time + 2.5); }
   else if (!C.stepped) { C.stepped = S.time; clock.foe = S.time + (C.dark ? 55 + R() * 60 : 90); clock.call = S.time + 9; }                // the fear starts when your boots touch the ground
   const age = S.time - (C.stepped || S.time);
@@ -209,7 +215,7 @@ export function update(dt) {
   if (!ok) { if ((gone += dt) > 1) { clear(); C.landed = 0; } } else gone = 0;
   if (ok) { const u = t1.copy(ear()).normalize(); if (S.F.rot) toW(u, u); const h = u.dot(M.world.sunDir); C.dark = h < .04; C.deep = h < -.45; }
   if (ok && C.landed && C.at.distanceTo(ear()) > .6) { clear(); C.landed = 0; }               // somewhere else: it all starts again
-  if (ok && grounded()) { if (PARADE) { if (!paraded && walking() && !S.hop) { paraded = true; C.landed = S.time; C.at = ear().clone(); parade(); } } else { if (!C.landed) arrive(); director(); } }
+  if (ok && grounded()) { if (PARADE) { if (!paraded && walking() && !S.hop) { paraded = true; C.landed = S.time; C.at = ear().clone(); parade(); } } else { if (!C.landed && !S.hush) arrive(); director(); } }
   const e = ear(); GO.update(dt);
   for (const c of [...C.list]) {
     if (c.dead) continue; if (c.ufo) { fly(c, dt); if (!c.dead) draw(c, dt); continue; }

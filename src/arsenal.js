@@ -313,7 +313,8 @@ function spawnGroundDrop(n, t, e, i = "", s = false, o = null) {
   let a = marker(n, r), l = { id: o || "local-" + Math.random().toString(36).slice(2), mpId: o, wid: n, ammo: t ?? r.ammo, p: e.clone(), mesh: a, by: i, world: false, ph: Math.random() * 6.28 };
   return AR.drops.push(l), l;
 }
-function spawnRewardFountain(n, t = 4) {
+// pool: draw from these only, numbers in the list
+function spawnRewardFountain(n, t = 4, pool = null) {
   if (!AR.ready || !AR.list.length) return;
   let e = n.clone().normalize(), i = new V(0, 1, 0).cross(e);
   i.lengthSq() < 1e-4 && i.set(1, 0, 0), i.normalize();
@@ -321,7 +322,7 @@ function spawnRewardFountain(n, t = 4) {
   for (let r = 0; r < t; r++) {
     let a = r / t * Math.PI * 2 + Math.random() * 0.3, l = 2.6 + Math.random() * 3.8, h = n.clone().addScaledVector(i, Math.cos(a) * l / 1e3).addScaledVector(s, Math.sin(a) * l / 1e3);
     h.setLength(groundAt(h));
-    let u = r < Math.ceil(t * 0.5) && o.length ? o : AR.list.filter((w) => w.tier < 2), A = u[Math.floor(Math.random() * u.length)];
+    let u = pool?.length ? pool.map((x) => AR.by[x]).filter(Boolean) : r < Math.ceil(t * 0.5) && o.length ? o : AR.list.filter((w) => w.tier < 2), A = u[Math.floor(Math.random() * u.length)];
     spawnGroundDrop(A.idx, A.ammo, h, "Wave Chest", mp.on);
   }
 }

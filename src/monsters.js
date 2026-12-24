@@ -1,10 +1,10 @@
 // monsters.js v2.0 - what you see is what you hit: every picture stands upright on its feet and is hit exactly where its frame has something in it. They die in their own pictures, or burst into pieces.
-// wild alien creatures: a few wander on every world, some are dug up from deep down, and very rarely a cry brings nine waves of them and then a chest.
+// wild alien creatures: a few wander about, next to none on the silent worlds, and some are dug up from deep down. nest.js sends them in waves.
 // Recovered from the live v1.12.4, whose source was never pushed: names and comments are new, the working is the same
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, cam, groundAt, small, solid, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as DG from './dig.js'; import { bleed, gibs } from './blood.js'; import { spawnRewardFountain } from './arsenal.js'; import { cast } from './sight.js'; import { pace } from './spawns.js'; import { cellOf } from './repair.js';
+import * as M from './main.js'; import { S, cam, groundAt, small, solid, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as DG from './dig.js'; import { bleed, gibs } from './blood.js'; import { spawnRewardFountain } from './arsenal.js'; import { cast } from './sight.js'; import { pace } from './spawns.js'; import { role } from './hive.js'; import * as BD from './build.js'; import { cellOf } from './repair.js';
 const V = THREE.Vector3, QU = THREE.Quaternion;
-let t1 = new V(), t2 = new V(), t3 = new V(), tu = new V(), qa = new QU(), R = Math.random, clamp = THREE.MathUtils.clamp, TIC = 1 / 35, VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', NONE = /[?&]noaliens/.test(location.search), WAVES = [2, 4, 6, 8, 16, 32, 64, 128, 250], PREP = [12, 18, 18, 20, 22, 24, 26, 28, 30], LONELY = new Set(["phobos", "deimos", "europa", "enceladus", "pluto", "triton", "mimas", "vesta", "ceres", "charon", "iapetus", "miranda", "oberon", "ariel", "umbriel", "rhea", "dione", "tethys"]), MON = { list: [], ready: false, live: [], bolts: [], wave: null, chest: null, kills: 0 }, texes = new Map(), grp, hud, world, plane, shards, boltG, bar, hurtEl, onBody = "", nextAt = 0, stirredAt = -99;
+let t1 = new V(), t2 = new V(), t3 = new V(), tu = new V(), qa = new QU(), R = Math.random, clamp = THREE.MathUtils.clamp, TIC = 1 / 35, VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', NONE = /[?&]noaliens/.test(location.search), LONELY = new Set(["phobos", "deimos", "europa", "enceladus", "pluto", "triton", "mimas", "vesta", "ceres", "charon", "iapetus", "miranda", "oberon", "ariel", "umbriel", "rhea", "dione", "tethys"]), MON = { list: [], ready: false, live: [], bolts: [], chest: null, kills: 0 }, texes = new Map(), grp, hud, world, plane, shards, boltG, hurtEl, onBody = "", nextAt = 0, stirredAt = -99;
 function hash(n) {
   let t = 2166136261;
   for (let e = 0; e < n.length; e++) t ^= n.charCodeAt(e), t = Math.imul(t, 16777619) >>> 0;
@@ -77,23 +77,12 @@ async function init(n, t) {
 function page() {
   let n = document.createElement("style");
   n.textContent = `
-#wavebar{position:fixed;left:50%;top:56px;transform:translateX(-50%);z-index:11;display:none;align-items:center;gap:12px;background:rgba(16,6,12,.86);border:1px solid rgba(255,77,109,.65);border-radius:8px;padding:8px 16px;font:700 12.5px "JetBrains Mono",monospace;color:#ffe6ec;box-shadow:0 6px 28px rgba(0,0,0,.65),0 0 22px rgba(255,77,109,.18);backdrop-filter:blur(6px);white-space:nowrap}
-#wavebar.prep{background:rgba(6,16,28,.88);border-color:rgba(52,214,244,.65);color:#dff6ff;box-shadow:0 6px 28px rgba(0,0,0,.65),0 0 22px rgba(52,214,244,.16)}
-#wavebar button{font:700 11.5px "JetBrains Mono",monospace;border:0;border-radius:4px;padding:5px 10px;cursor:pointer;background:#34d6f4;color:#041a24}
-#wavebar button.b2{background:#56f09a;color:#041a10}
-#mhurt{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(ellipse at center,transparent 46%,rgba(175,18,52,.78))}
-body.touch #wavebar{top:auto;bottom:215px;font-size:11px;gap:7px;padding:6px 10px}`, document.head.append(n), bar = document.createElement("div"), bar.id = "wavebar", bar.innerHTML = '<span id="wb-txt"></span><button id="wb-bld" class="b2">BUILD [B]</button><button id="wb-go">READY NOW</button>', document.body.append(bar), bar.querySelector("#wb-go").onclick = () => {
-    MON.wave?.prep > 0 && (MON.wave.prep = 0.2);
-  }, bar.querySelector("#wb-bld").onclick = () => window.AX?.action?.("build"), hurtEl = document.createElement("div"), hurtEl.id = "mhurt", document.body.append(hurtEl);
+#mhurt{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(ellipse at center,transparent 46%,rgba(175,18,52,.78))}`, document.head.append(n), hurtEl = document.createElement("div"), hurtEl.id = "mhurt", document.body.append(hurtEl);
 }
-function choose(n, t, e = false) {
+function choose(n, t) {
   if (!MON.list.length) return null;
   let i = MON.list.filter((r) => r.hab === t);
-  if (i.length || (i = MON.list), e) {
-    i = MON.list.filter((h) => h.hab !== "ultra_rare");
-    let r = hash(n + ":wave"), a = 40, l = r % Math.max(1, i.length - a);
-    return i[l + Math.floor(R() * a)];
-  }
+  if (!i.length) i = MON.list;
   if (LONELY.has(n)) {
     let r = MON.list.filter((a) => a.hab === "ultra_rare" || a.role === "boss");
     return r[hash(n + ":solo") % r.length];
@@ -136,10 +125,10 @@ function clearAll() {
   for (let n of MON.live) n.m.removeFromParent(), n.mat.dispose();
   MON.live.length = 0;
   for (let n of MON.bolts) n.m.removeFromParent();
-  MON.bolts.length = 0, MON.chest && (MON.chest.root.removeFromParent(), MON.chest = null), MON.wave && (MON.wave = null, bar.style.display = "none");
+  MON.bolts.length = 0, MON.chest && (MON.chest.root.removeFromParent(), MON.chest = null);
 }
 function stirred(n, t, e) {
-  if (NONE || MON.calm?.() || !MON.ready || !S.F.rot || !S.F.b || MON.wave || e < 14 || S.time - stirredAt < 14 || MON.live.filter((l) => !l.dead && l.underground).length >= 3) return;
+  if (NONE || MON.calm?.() || !MON.ready || !S.F.rot || !S.F.b || S.hush || e < 14 || S.time - stirredAt < 14 || MON.live.filter((l) => !l.dead && l.underground).length >= 3) return;
   let s = e > 180 ? 0.24 : e > 75 ? 0.17 : 0.11;
   if (R() > s) return;
   // Never spawn monsters inside solid rock walls: only emerge from an existing open carved tunnel cavity!
@@ -162,19 +151,20 @@ const bako = () => S.F.b?.key === 'earth' && cellOf([S.man.pos.x, S.man.pos.y, S
 function wander() {
   let n = S.F.b;
   if (NONE || MON.calm?.() || !MON.ready || !n || !S.F.rot || small(n) || !solid(n) || n.type === "star" || !afoot() || S.under > 8) return;
-  const home = bako(), t = pace(n.key, home, LONELY.has(n.key)).cap;
+  const home = bako(), t = pace(n.key, home).cap;
   if (MON.live.filter((f) => !f.dead && !f.wave && !f.underground).length >= t) return;
   let i = home ? 32 + R() * 50 : 52 + R() * 75, s = R() * Math.PI * 2, o = S.man, r = upOf(o.pos).clone(), a = new V().crossVectors(o.h, r).normalize(), l = o.pos.clone().addScaledVector(o.h, Math.cos(s) * i / 1e3).addScaledVector(a, Math.sin(s) * i / 1e3);
   l.setLength(groundAt(l));
   let h = R() < 0.08 ? "ultra_rare" : "surface", u = choose(n.key, h);
   if (!u) return;
-  spawnMonster(u, l) && u.s?.see && R() < 0.45 && snd.playUrl(u.s.see, 0.22 * nearness(l, 50), 0.9 + R() * 0.2);
+  const w = spawnMonster(u, l); if (w && role(n.key) === 'silent') { w.hostile = false; w.beh = 'passive'; w.tame = true; }          // on a silent world nothing starts a fight but you
+  w && u.s?.see && R() < 0.45 && snd.playUrl(u.s.see, 0.22 * nearness(l, 50), 0.9 + R() * 0.2);
 }
 function damageMonster(n, t, e, w) {
   if (!n || n.dead || !(t > 0)) return;
   n.hp -= t, n.flinch = 0.16, !n.hostile && n.beh !== "indifferent" ? (n.hostile = true, n.tame = false, n.def.s?.see && snd.playUrl(n.def.s.see, 0.42 * nearness(n.p, 40), 0.95)) : n.beh === "indifferent" && n.hp < n.maxHp * 0.5;
   let i = S.mode === "WALK" ? S.man.pos : S.pos, s = t1.copy(n.p).sub(i).normalize();
-  n.kv.addScaledVector(s, Math.min(8, t * 0.06)), bleed(n.mid, n.def.bl, s.clone(), clamp(t / 35, 0.6, 2)), !MON.wave && e === "you" && n.def.sen && !n.wave && afoot() && R() < 0.035 && triggerWaveEvent(n), n.hp <= 0 && die(n, s, n.def.sh || BLAST.has(w) || t > 90 || n.hp < -60);
+  n.kv.addScaledVector(s, Math.min(8, t * 0.06)), bleed(n.mid, n.def.bl, s.clone(), clamp(t / 35, 0.6, 2)), n.hp <= 0 && die(n, s, n.def.sh || BLAST.has(w) || t > 90 || n.hp < -60);
 }
 const BLAST = new Set([2, 12, 26]), BURNS = new Set(['m', 'f', 'g', 'p']);
 // blown: hit by something that leaves nothing whole, or it has no pictures of dying. Then it flies apart. Otherwise it falls the way it was drawn, and machines and fiery things go off at the end of it
@@ -188,65 +178,10 @@ function shatter(n) {
 function die(n, t, blown) {
   n.dead = 1, n.deadT = 0, n.anim = "d", n.fi = 0, n.ft = 0, MON.kills++;
   let e = upOf(n.p).clone(), i = nearness(n.p, 40);
-  n.def.s?.die && snd.playUrl(n.def.s.die, 0.8 * i + 0.04, 0.9 + R() * 0.2), blown ? shatter(n) : (gibs(n.mid, n.def.bl, t, clamp(n.h * 0.45, 0.6, 1.6)), spray(n, 8)), S.shake = Math.max(S.shake, clamp(n.h * 0.35, 0.3, 1.4) * i), n.wave && MON.wave && (MON.wave.rem = Math.max(0, MON.wave.rem - 1), MON.wave.rem === 0 && MON.wave.queued === 0 && waveDone());
+  n.def.s?.die && snd.playUrl(n.def.s.die, 0.8 * i + 0.04, 0.9 + R() * 0.2), blown ? shatter(n) : (gibs(n.mid, n.def.bl, t, clamp(n.h * 0.45, 0.6, 1.6)), spray(n, 8)), S.shake = Math.max(S.shake, clamp(n.h * 0.35, 0.3, 1.4) * i);
 }
-function triggerWaveEvent(n = null) {
-  if (MON.wave || !MON.ready || S.mode !== "WALK") return false;
-  let t = (n ? n.p : S.man.pos).clone();
-  return snd.play("ev_alert", 0.85), S.shake = Math.max(S.shake, 1.1), n && M.gun.S.add({ f: ["FLARB"], life: 22, p: n.p, s: 3.5, a: 0.9, k: 0.04, m: 2, c: [1.5, 0.25, 0.4] }), MON.wave = { idx: 0, prep: PREP[0], queued: 0, rem: 0, spawnCd: 0, center: t, body: S.F.b.key }, hud.toast("WARNING: Something heard that!", `A strange cry echoed across ${S.F.b.name}... Wave 1 (2 creatures) incoming! Press [B] to build forts & sentry guns.`), true;
-}
-function startWave() {
-  let n = MON.wave;
-  if (!n) return;
-  let t = WAVES[n.idx];
-  n.queued = t, n.rem = t, n.prep = 0, n.spawnCd = 0.2, snd.play("ev_wave", 0.8);
-  let e = n.idx === WAVES.length - 1 ? `FINAL WAVE (${t} CREATURES)` : `WAVE ${n.idx + 1} / ${WAVES.length} (${t} CREATURES)`;
-  hud.toast(e, "Hold your ground! Defend the perimeter!");
-}
-function waveDone() {
-  let n = MON.wave;
-  if (n) {
-    if (snd.play("ev_clear", 0.78), n.idx++, n.idx >= WAVES.length) {
-      MON.wave = null, bar.style.display = "none", spawnTreasureChest(), hud.toast("ALL 9 WAVES DEFEATED!", "A massive treasure chest has appeared \u2014 weapons incoming!");
-      return;
-    }
-    n.prep = PREP[n.idx], hud.toast(`Wave ${n.idx} cleared!`, `Prepare defenses (${n.prep}s) before Wave ${n.idx + 1} (${WAVES[n.idx]} creatures). Press [B] to build sentries & walls.`);
-  }
-}
-function waves(n) {
-  let t = MON.wave;
-  if (!t) {
-    bar.style.display = "none";
-    return;
-  }
-  if (S.F.b?.key !== t.body || S.dead || S.mode !== "WALK") {
-    S.dead && (MON.wave = null, bar.style.display = "none");
-    return;
-  }
-  if (t.prep > 0) {
-    t.prep -= n, bar.style.display = "flex", bar.classList.add("prep"), bar.querySelector("#wb-txt").textContent = `WAVE ${t.idx + 1}/${WAVES.length} (${WAVES[t.idx]} CREATURES) \xB7 PREPARE: ${Math.ceil(t.prep)}s`, bar.querySelector("#wb-go").style.display = "inline-block", t.prep <= 0 && startWave();
-    return;
-  }
-  bar.style.display = "flex", bar.classList.remove("prep"), bar.querySelector("#wb-go").style.display = "none";
-  let e = MON.live.filter((s) => s.wave && !s.dead).length;
-  bar.querySelector("#wb-txt").textContent = `${t.idx === WAVES.length - 1 ? "FINAL WAVE" : `WAVE ${t.idx + 1}/${WAVES.length}`} \xB7 ${t.rem} REMAINING`;
-  let i = low ? 18 : 34;
-  if (t.spawnCd -= n, t.queued > 0 && e < i && t.spawnCd <= 0) {
-    let s = Math.min(t.queued, Math.min(4, i - e));
-    t.spawnCd = t.idx >= 6 ? 0.35 : 0.75;
-    let o = S.man, r = upOf(o.pos).clone(), a = new V().crossVectors(o.h, r).normalize();
-    for (let l = 0; l < s; l++) {
-      let h = R() * Math.PI * 2, u = 34 + R() * 44, A = o.pos.clone().addScaledVector(o.h, Math.cos(h) * u / 1e3).addScaledVector(a, Math.sin(h) * u / 1e3);
-      A.setLength(groundAt(A));
-      let f = choose(t.body, "surface", true);
-      if (f) {
-        let d = t.idx >= 7 ? 0.45 : t.idx >= 5 ? 0.65 : 0.85;
-        spawnMonster(f, A, { forceHostile: true, wave: true, hpMul: d, spdMul: 1.05 + t.idx * 0.03 }), t.queued--;
-      }
-    }
-  }
-}
-function spawnTreasureChest(n = null) {
+// n: where, beside you when nothing is said. how: { guns, pool, shut }. A shut one waits until openChest()
+function spawnTreasureChest(n = null, how = {}) {
   MON.chest && MON.chest.root.removeFromParent();
   let t = n ? n.clone() : S.man.pos.clone().addScaledVector(S.man.h, 55e-4);
   t.setLength(groundAt(t));
@@ -282,21 +217,26 @@ float a = smoothstep(0.0, 0.1, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 2.2) * pow(ab
 if (a < 0.004) discard;
 gl_FragColor = vec4(1.0, 0.84, 0.34, a);
 }`, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), f = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.8, 20, 14, 1, true), A);
-  f.position.y = 10, e.add(f), grp.add(e), snd.play("ev_chest", 0.9), MON.chest = { root: e, lidPivot: l, core: u, beacon: f, bMat: A, p: t, t: 0, burst: false };
+  f.position.y = 10, e.add(f), grp.add(e); const face = t.clone().sub(S.man.pos), un = upOf(t).clone(); face.addScaledVector(un, -face.dot(un)); if (face.lengthSq() < 1e-14) face.copy(S.man.h); how.shut || snd.play("ev_chest", 0.9), MON.chest = { h: face.normalize(), root: e, lidPivot: l, core: u, beacon: f, bMat: A, p: t, t: 0, burst: false, guns: how.guns ?? 10, pool: how.pool, shut: !!how.shut };
 }
+function openChest() { const c = MON.chest; if (!c?.shut) return false; c.shut = false; c.t = 0; snd.play("ev_chest", 0.9); return true; }
+function dropChest() { MON.chest?.root.removeFromParent(); MON.chest = null; }
+function sweep() { for (let i = MON.live.length - 1; i >= 0; i--) { const u = MON.live[i]; if (u.nest && !u.dead) u.m.removeFromParent(), u.mat.dispose(), MON.live.splice(i, 1); } }          // the waves are over: whoever is left is gone
+const warmUp = (L) => { for (const i of new Set(L)) { const d = MON.list[i]; if (d) { texOf(d.idx); for (const k of ['see', 'atk', 'die']) d.s?.[k] && snd.warmUrl(d.s[k]); } } };          // pictures and voices are there before they are
 function chest(n, t) {
   let e = MON.chest;
   if (!e) return;
-  e.t += n, M.gun.toCam(e.p, e.root.position);
+  e.shut || (e.t += n), M.gun.toCam(e.p, e.root.position);
   let i = upOf(e.p).clone();
-  if (qa.setFromUnitVectors(t2.set(0, 1, 0), i).premultiply(t), e.root.quaternion.copy(qa), e.t < 1.6) {
+  if (M.lookQ(e.h, i, e.root.quaternion), e.root.quaternion.premultiply(t), e.shut) { const k = Math.min(1, e.guns / 10); e.core.scale.setScalar(.35 + k * .9 + .08 * Math.sin(S.time * 2.4)); e.bMat.uniforms.uA.value = .05 + .3 * k; }
+  else if (e.t < 1.6) {
     let s = e.t / 1.6;
     e.root.position.x += (R() - 0.5) * 0.06 * s, e.root.position.z += (R() - 0.5) * 0.06 * s, e.core.scale.setScalar(0.5 + s * 1.4);
   } else {
     if (!e.burst) {
       e.burst = true, S.shake = Math.max(S.shake, 1.4), M.gun.S.boom(e.p.clone().addScaledVector(i, 15e-4), i, 1.6);
       for (let o = 0; o < 36; o++) M.gun.S.add({ f: ["SPKBA"], life: 45, p: e.p.clone().addScaledVector(i, 12e-4), v: t1.set(R() - 0.5, R() - 0.5, R() - 0.5).normalize().multiplyScalar(6 + R() * 12).addScaledVector(i, 6), s: 0.16, a: 1, k: 0.022, m: 2, g: 0.4, c: [2.2, 1.8, 0.5] });
-      spawnRewardFountain(e.p, 4);
+      spawnRewardFountain(e.p, e.guns, e.pool);
     }
     let s = clamp((e.t - 1.6) * 2.2, 0, 1);
     e.lidPivot.rotation.x = -s * 1.95, e.bMat.uniforms.uA.value = Math.max(0.08, 0.45 * Math.exp(-(e.t - 1.6) * 0.1));
@@ -311,14 +251,21 @@ function shoot(n, t) {
 function bolts(n) {
   let t = S.man.pos.clone().addScaledVector(upOf(S.man.pos), 1e-3);
   for (let e = MON.bolts.length - 1; e >= 0; e--) {
-    let i = MON.bolts[e]; const was = i.p.clone();
+    let i = MON.bolts[e]; if (!i) continue; const was = i.p.clone();
     i.t += n, i.p.addScaledVector(i.d, n / 1e3), M.gun.toCam(i.p, i.m.position), i.m.rotation.y += n * 8;
     let s = afoot() && i.p.distanceTo(t) * 1e3 < 0.9, o = i.p.length() < groundAt(i.p) || !!mpx.inside && cast(was, i.p, mpx.inside) >= 0;   // walls stop their shots as well as ours
     (s || o || i.t > 5) && (s && !S.god && hurtMe(i.dmg, i.p), o && M.gun.S.add({ f: ["LENBA"], life: 8, p: i.p, s: 0.4, a: 0.7, k: 0.08, m: 2, c: i.col.map((r) => r * 2) }), i.m.removeFromParent(), i.m.material.dispose(), MON.bolts.splice(e, 1));
   }
 }
 function hurtMe(n, t) {
-  S.god || S.dead || (S.hp -= n, S.hpT = S.time, S.shake = Math.max(S.shake, 0.85), hurtEl.style.opacity = 0.9, snd.play("bump", 0.55, 0.75), S.hp <= 0 && (S.hp = 100, MON.wave && (MON.wave = null, bar.style.display = "none"), clearAll(), M.respawn(), hud.toast("You were overwhelmed by an alien creature")));
+  S.god || S.dead || (S.hp -= n, S.hpT = S.time, S.shake = Math.max(S.shake, 0.85), hurtEl.style.opacity = 0.9, snd.play("bump", 0.55, 0.75), S.hp <= 0 && (S.hp = 100, clearAll(), M.respawn(), hud.toast("You were overwhelmed by an alien creature")));
+}
+// what you built is in its way: it stops there and chews until that gives. A dome keeps strays out for good, but those from a nest wear it down
+function chew(n, dt) {
+  const blocked = BD.creatureWall(n.p, Math.min(n.r, 1.6)); if (!blocked) { n.gnaw = .4; return false; }
+  if ((n.gnaw = (n.gnaw ?? .4) - dt) > 0) return true; n.gnaw = 1.1; let q = null, d = (n.r + 3) / 1000;
+  for (const b of BD.B.pieces) { const k = b.p.distanceTo(n.p) - (n.nest && b.it?.dome || 0) / 1000; if (k < d && b.hp > 0 && !b.far) { d = k; q = b; } }
+  if (q) { n.anim = 'a'; n.fi = n.ft = 0; BD.struck(q, q.p.clone(), q.p.clone().sub(n.p).normalize(), q.it?.dome ? .25 : 3 + n.maxHp * .01); snd.play('gn_barricade', .7 * clamp(1 - q.p.distanceTo(S.man.pos) * 1000 / 60, 0, 1), .85 + R() * .3); } return true;
 }
 function live(n, t, e, i) {
   if (n.dead) {
@@ -361,7 +308,7 @@ function live(n, t, e, i) {
     let g = n.beh === "passive" && a < 24 ? 0.15 : u * 0.5;
     n.p.addScaledVector(A, g * t / 1e3);
   }
-  if (n.p.addScaledVector(n.kv, t / 1e3), MON.move?.(n, was, t), n.kv.multiplyScalar(Math.exp(-t * 6)), !n.underground) {
+  if (n.p.addScaledVector(n.kv, t / 1e3), MON.calm?.() || n.hostile && !n.underground && chew(n, t), MON.move?.(n, was, t), n.kv.multiplyScalar(Math.exp(-t * 6)), !n.underground) {
     let d = groundAt(n.p);
     n.fly ? n.p.setLength(d + (n.alt + Math.sin(S.time * 2.2 + n.yaw) * 0.45) / 1e3) : n.p.setLength(d);
   }
@@ -378,13 +325,13 @@ function update(n) {
   +hurtEl.style.opacity > 0 && (hurtEl.style.opacity = Math.max(0, +hurtEl.style.opacity - n * 2));
   let t = S.F.b, e = !!(t && S.F.rot && !small(t) && solid(t) && t.type !== "star" && S.navAlt < 2.2);
   if (grp.visible = e, !e) {
-    (MON.live.length || MON.wave) && clearAll();
+    (MON.live.length || MON.chest) && clearAll();
     return;
   }
-  onBody !== t.key && (clearAll(), onBody = t.key, nextAt = S.time + pace(t.key, bako(), LONELY.has(t.key), R()).first), !MON.wave && afoot() && S.time > nextAt && (wander(), nextAt = S.time + pace(t.key, bako(), LONELY.has(t.key), R()).next), waves(n);
+  onBody !== t.key && (clearAll(), onBody = t.key, nextAt = S.time + pace(t.key, bako(), R()).first), !S.hush && afoot() && S.time > nextAt && (wander(), nextAt = S.time + pace(t.key, bako(), R()).next);
   let i = t.q, s = clamp(0.28 + 0.85 * world.lit * (0.25 + 0.75 * (world.day ?? 1)) + (S.torchOn ? 0.35 : 0), 0.32, 1.15);
   for (let o = MON.live.length - 1; o >= 0; o--) {
-    let r = MON.live[o];
+    let r = MON.live[o]; if (!r) continue;          // the one before may have killed you, and then they are all gone
     live(r, n, i, s) || (r.m.removeFromParent(), r.mat.dispose(), MON.live.splice(o, 1));
   }
   bolts(n), chest(n, i);
@@ -395,4 +342,4 @@ function debugSpawnMonster(n = -1, t = 12) {
   return i.setLength(groundAt(i)), spawnMonster(e, i);
 }
 
-export { MON, WAVES, seat, damageMonster, debugSpawnMonster, init, spawnMonster, spawnTreasureChest, triggerWaveEvent, update };
+export { MON, seat, chew, sweep, warmUp, openChest, dropChest, damageMonster, debugSpawnMonster, init, spawnMonster, spawnTreasureChest, update };

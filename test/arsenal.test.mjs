@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import fs from 'fs';
 
 const gunSrc = fs.readFileSync('src/gun.js', 'utf8');
-const monSrc = fs.readFileSync('src/monsters.js', 'utf8');
 const weapons = JSON.parse(fs.readFileSync('public/arsenal/weapons.json', 'utf8'));
 const monsters = JSON.parse(fs.readFileSync('public/arsenal/monsters.json', 'utf8'));
 
@@ -64,9 +63,3 @@ test('the creatures: the good ones only, each with its own pictures, its own thr
   assert.deepEqual([...habs].sort(), ['deep', 'surface', 'ultra_rare', 'underground']);
 });
 
-test('9-wave progression matches exact counts (2..250)', () => {
-  const m = monSrc.match(/\bWAVES = \[([^\]]+)\]/);
-  assert.ok(m);
-  const arr = m[1].split(',').map(x => Number(x.trim()));
-  assert.deepEqual(arr, [2, 4, 6, 8, 16, 32, 64, 128, 250]);
-});
