@@ -1,4 +1,4 @@
-// mp.mjs v2.5 - Mega Man Galaxy multiplayer. Keeps who is flying, passes positions and chat around, referees every hit, runs the drones and keeps score. Craters, holes, broken buildings and the bases people put a beacon on are saved in STORE, so they are still there after a restart; nothing about people is ever written down.
+// mp.mjs v2.5 - MegaMan Galaxy multiplayer. Keeps who is flying, passes positions and chat around, referees every hit, runs the drones and keeps score. Craters, holes, broken buildings and the bases people put a beacon on are saved in STORE, so they are still there after a restart; nothing about people is ever written down.
 // STORE (a folder, none: nothing is saved), PORT (default 8946), HOST (127.0.0.1), ORIGINS (comma list of allowed sites). nginx passes /mp here. FAST=1 makes drones come quickly, for tests.
 import { Repair, cellOf, small, WALLS, SMALL } from '../src/repair.js'; import { Front, flagAt, inCity } from '../src/front.js'; import http from 'http'; import fs from 'fs'; import path from 'path'; import { WebSocketServer } from 'ws'; import { HOT, HOT_MS, hotAt, RACES } from '../src/spots.js'; import { isBase, BASE } from '../src/poi.js';
 const PORT = +process.env.PORT || 8946, HOST = process.env.HOST || '127.0.0.1', ORIGINS = (process.env.ORIGINS || 'https://galaxy.larrywew.fun').split(','), FAST = !!process.env.FAST;
@@ -183,4 +183,4 @@ setInterval(() => {                                                             
   if (tick % 10 === 0) drones(TICK * 10 / 1000); if (tick % 40 === 0) { const h = hotAt(Date.now()); if (h !== hot) { hot = h; all(hotMsg()); } }
 }, TICK);
 setInterval(() => { const now = Date.now(); for (const p of P.values()) { if (!p.alive || now - p.last > (p.on ? IDLE : IDLE * 5)) { p.ws.terminate(); continue; } p.alive = false; try { p.ws.ping(); } catch { } } }, 25e3);
-srv.listen(PORT, HOST, () => console.log(`mega man galaxy multiplayer on ${HOST}:${PORT}`)); for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { save(true); for (const p of P.values()) p.ws.close(1012); setTimeout(() => process.exit(0), 200); });
+srv.listen(PORT, HOST, () => console.log(`MegaMan Galaxy multiplayer on ${HOST}:${PORT}`)); for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { save(true); for (const p of P.values()) p.ws.close(1012); setTimeout(() => process.exit(0), 200); });

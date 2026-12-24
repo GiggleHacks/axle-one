@@ -2,7 +2,7 @@
 // A number in package.json that is already ahead (raised by hand, or left by a deploy that failed) is kept. node tools/version.mjs
 import fs from 'fs'; import { pathToFileURL } from 'url';
 const SITE = 'https://galaxy.larrywew.fun/';
-export const liveNumber = html => html.match(/(?:AXLE ONE|Mega Man Galaxy) <span>v(\d+\.\d+\.\d+)</)?.[1];
+export const liveNumber = html => html.match(/(?:AXLE ONE|MegaMan Galaxy|Mega Man Galaxy) <span>v(\d+\.\d+\.\d+)</)?.[1];
 export function nextNumber(mine, live) {
   if (live && mine.localeCompare(live, 'en', { numeric: true }) > 0) return mine;
   const [a, b, c] = (live || mine).split('.').map(Number); return `${a}.${b}.${c + 1}`;
