@@ -29,7 +29,7 @@ const sawing = () => live() && S.man.armed && S.gun && M.gun.on && (M.gun.sp >= 
 const aim = (m, up, o) => { const p = m.pitch; return Math.abs(p) > SNAP ? o.copy(up).multiplyScalar(Math.sign(p)) : o.copy(m.h).multiplyScalar(Math.cos(p)).addScaledVector(up, Math.sin(p)); };
 function note(text, t = 2.6) { B.note = { text, t }; }
 function firstPerson() { if (!B.view) B.view = S.view; if (S.view !== 1) { S.view = 1; S.cut = true; } }
-function ownView() { if (B.view && B.view !== S.view) { S.view = B.view; S.cut = true; } B.view = 0; }
+function ownView() { if (B.view && B.view !== S.view && !S.dead) { S.view = B.view; S.cut = true; } B.view = 0; }
 // the saw bit into the ground at h, looking along d. True when this is the drill's business, so no small hole is to be cut
 export function bite(h, d) {
   if (!live() || S.noclip || B.rope) return false; if (B.drill) return true;

@@ -27,12 +27,17 @@ export function way(p) {
 }
 export const width = p => { let r = .0017; for (const c of holes(S.F.b.key)) if (c.R > r && Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) < c.R) r = c.R; return r; };          // how wide the hole at p is, km
 export function escape() { const m = S.man.pos, w = route(S.F.b.key, m, null); if (!w) return null; return [m.clone(), ...w]; }
+// a place to stand next to them: never in the rock, or the ground would throw you out at the top. In a narrow tunnel that is right where they are
+export function beside(p, q, rock = DG.rock) {
+  const u = p.clone().normalize(), a = new V(0, 0, 1).applyQuaternion(q), free = c => !rock(c.clone().addScaledVector(u, .0003)) && !rock(c.clone().addScaledVector(u, .0017)); a.addScaledVector(u, -a.dot(u)); if (a.lengthSq() < 1e-6) a.set(u.y, u.z, u.x).addScaledVector(u, -a.dot(u)); a.normalize();
+  for (const far of [.0022, .0015, .001]) for (let i = 0; i < 8; i++) { const c = p.clone().addScaledVector(a.clone().applyAxisAngle(u, (i % 2 ? -1 : 1) * Math.ceil(i / 2) * Math.PI / 4), far); if (free(c)) return c; } return p.clone();
+}
 // ---------------------------------------------------------------- to a friend
 export function goTo(id) {
   const o = mp.others.get(id); if (!o?.s) return false; const name = o.name; if (!friends.has(id)) { hud.toast(`${name} is not a friend yet`, 'Right-click them on the map and ask.'); return false; }
   if (o.body !== S.F.b || !S.F.rot) { window.AX?.hud?.api.go('pilot:' + id, true); hud.toast(`${name} is on ${o.body?.name || 'another world'}`, 'The autopilot is taking you there. Jump out when you arrive and go again.'); return true; }
   if (S.mode !== 'WALK' || S.hop || S.dead) { if (S.mode === 'LANDED') { M.stepOut(); setTimeout(() => goTo(id), 1400); return true; } window.AX?.hud?.api.go('pilot:' + id, true); return true; }
-  if (S.car) M.act(); const to = (o.mode >= 2 ? o.man : o.pos).clone(), side = t1.set(0, 0, 1).applyQuaternion(o.mq); to.addScaledVector(side, .0022); const w = way(to); snd.play('ui_goto', .8); hud.toast(`Jetpack to ${name}`, `${F.dist(to.distanceTo(S.man.pos))} away. It knows the way.`, 'good'); return BW.ride(w, { kind: 'friend', id, name });
+  if (S.car) M.act(); const to = beside(o.mode >= 2 ? o.man : o.pos, o.mq), w = way(to); snd.play('ui_goto', .8); hud.toast(`Jetpack to ${name}`, `${F.dist(to.distanceTo(S.man.pos))} away. It knows the way.`, 'good'); return BW.ride(w, { kind: 'friend', id, name });
 }
 // ---------------------------------------------------------------- back down to where you were. A hole of half an hour is not lost by dying in it or going up for air
 let D = {}; try { D = JSON.parse(localStorage.getItem(DIVE)) || {}; } catch { }
