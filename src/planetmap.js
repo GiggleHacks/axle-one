@@ -4,6 +4,7 @@ import { S } from './main.js';
 import * as DG from './dig.js';
 import { dirOf } from './ephem.js';
 import * as F from './fmt.js';
+import * as FI from './find.js';
 
 const V = THREE.Vector3, QU = THREE.Quaternion;
 const clamp = THREE.MathUtils.clamp;
@@ -51,6 +52,7 @@ export class PlanetMap3D {
     this.pt = new Map();
     this.dirty = true;
     this.badge = null;
+    this.people = [];          // [id, x, y] of everybody drawn, for the right click
     this.input();
   }
 
@@ -85,7 +87,7 @@ export class PlanetMap3D {
       color: 0x34d6f4,
       wireframe: true,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.085,
       depthWrite: false,
     });
     this.wire = new THREE.Mesh(new THREE.SphereGeometry(1.001, 24, 16), this.wireMat);
@@ -163,7 +165,7 @@ export class PlanetMap3D {
     this.root.add(this.meMesh);
 
     this.meRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.4, 1.85, 28),
+      new THREE.RingGeometry(1.35, 1.62, 32),
       new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false })
     );
     this.meRing.renderOrder = 10;
@@ -199,6 +201,8 @@ export class PlanetMap3D {
       this.az -= dx * 0.007;
       this.el = clamp(this.el + dy * 0.006, -1.48, 1.48);
     });
+    c.addEventListener('contextmenu', e => { if (!this.active) return; e.preventDefault(); e.stopImmediatePropagation(); this.ask(e); });
+    let from = null; c.addEventListener('pointerdown', e => { from = [e.clientX, e.clientY]; }); c.addEventListener('pointerup', e => { if (this.active && from && e.button === 0 && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 5) this.ask(e); });
     const up = e => { P.delete(e.pointerId); };
     c.addEventListener('pointerup', up);
     c.addEventListener('pointercancel', up);
@@ -209,6 +213,9 @@ export class PlanetMap3D {
       this.zoom(Math.exp(clamp(e.deltaY / 100, -3, 3) * 0.22));
     }, { passive: false, capture: true });
   }
+
+  // the menu of whoever is under the pointer
+  ask(e) { const r = this.cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let hit = null, d = 30; for (const [id, px, py, w] of this.people) { const q = Math.hypot(Math.max(0, x - px - w, px - x), y - py); if (q < d) { d = q; hit = id; } } if (hit) FI.openMenu(hit, e.clientX, e.clientY); }
 
   zoom(k) {
     this.distT = clamp(this.distT * k, 0.004, 6.0);
@@ -252,7 +259,7 @@ export class PlanetMap3D {
   wholePlanet() {
     this.followMe = false;
     this.targetT.set(0, 0, 0);
-    this.distT = 3.2;
+    this.distT = 3.7;
     this.el = 0.42;
   }
 
@@ -295,7 +302,7 @@ export class PlanetMap3D {
     // Build InstancedMesh for excavated cavities (exact scaled positions) + crisp connecting line segments
     const inst = new THREE.InstancedMesh(this.tunnelGeo, this.tunnelMat, list.length);
     const m4 = new THREE.Matrix4(), q = new QU(), sc = new V(), pos = new V();
-    const minRad = Math.max(0.0028, this.dist * 0.0065);
+    const minRad = this.dist * 0.0045;
     const pts = [];
     for (let i = 0; i < list.length; i++) {
       const [x, y, z, radM] = list[i];
@@ -375,8 +382,8 @@ export class PlanetMap3D {
     const nTrail = this.rebuildTrail(b);
 
     // Update player marker, heading arrow & surface plumb line
-    const pulse = 1 + 0.16 * Math.sin(time * 5);
-    const mScale = Math.max(0.0012, this.dist * 0.018);
+    const pulse = 1 + 0.14 * Math.sin(time * 5);
+    const mScale = Math.max(0.0008, this.dist * 0.0085);
     this.meMesh.position.copy(pn);
     this.meMesh.scale.setScalar(mScale * pulse);
 
@@ -417,15 +424,15 @@ export class PlanetMap3D {
       const q = v.clone().project(this.cam);
       return q.z > 1 || q.z < -1 ? null : [(q.x * 0.5 + 0.5) * w, (0.5 - q.y * 0.5) * h];
     };
-    const tag = (v, text, col, bold = 0) => {
+    const tag = (v, text, col, bold = 0, dy = 4) => {
       const pt = proj(v);
       if (!pt) return;
       x.font = `${bold ? 800 : 600} ${bold ? 12 : 10.5}px ${FONT}`;
       x.lineWidth = 3;
       x.strokeStyle = 'rgba(3,8,15,.85)';
-      x.strokeText(text, pt[0] + 8, pt[1] + 4);
+      x.strokeText(text, pt[0] + 10, pt[1] + dy);
       x.fillStyle = col;
-      x.fillText(text, pt[0] + 8, pt[1] + 4);
+      x.fillText(text, pt[0] + 10, pt[1] + dy);
     };
 
     // Axis labels
@@ -434,21 +441,30 @@ export class PlanetMap3D {
     tag(new V(0, 1.42, 0).applyQuaternion(axQ), '+Y', '#56f09a', 1);
     tag(new V(0, 0, 1.42).applyQuaternion(axQ), '+Z', '#34d6f4', 1);
 
-    // Surface anchor & player label
+    // Surface anchor & player label (offset vertically so they never collide)
     const depthM = Math.max(0, (b.R - p.length()) * 1000);
     const depthStr = depthM >= 1000 ? (depthM / 1000).toFixed(2) + ' km deep' : Math.round(depthM) + ' m deep';
-    tag(pn, depthM > 2 ? `YOU (${depthStr})` : 'YOU', '#ff7ac8', 1);
-    if (depthM > 4) tag(dir, 'SURFACE', '#34d6f4');
+    tag(pn, depthM > 2 ? `YOU (${depthStr})` : 'YOU', '#ff7ac8', 1, 14);
+    if (depthM > 4) tag(dir, 'SURFACE', '#34d6f4', 0, -10);
     if (b.key === 'gnosis') {
       tag(dirOf(80, 20, new V()).multiplyScalar(1.04), 'CORE SHAFT', '#d088ff');
       tag(new V(0, 0, 0), 'HOLLOW CORE', '#b47aff');
     }
 
+    // everybody else on this world, now: a dot that rings when you hear its beep, a name, how deep. Holes with somebody in them have a stake over them
+    this.people.length = 0;
+    FI.onMap(b, (id, p, text, col, deep) => {
+      const v = p.clone().divideScalar(this.R), q = proj(v); if (!q) return; const s = proj(v.clone().normalize());
+      if (!id) { x.strokeStyle = col; x.globalAlpha = .8; x.lineWidth = 2; x.beginPath(); x.moveTo(q[0], q[1]); x.lineTo(q[0], q[1] - 22); x.stroke(); x.fillStyle = col; x.fillRect(q[0], q[1] - 22, 10, 7); x.globalAlpha = 1; if (text) tag(v, text, col, 0, -20); return; }
+      if (deep && s) { x.strokeStyle = col; x.globalAlpha = .5; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(q[0], q[1]); x.lineTo(s[0], s[1]); x.stroke(); x.setLineDash([]); x.globalAlpha = 1; }
+      const k = (time * .9 + id * .37) % 1; x.strokeStyle = col; x.lineWidth = 2; x.globalAlpha = 1 - k; x.beginPath(); x.arc(q[0], q[1], 6 + k * 18, 0, 7); x.stroke(); x.globalAlpha = 1; x.fillStyle = '#04101a'; x.beginPath(); x.arc(q[0], q[1], 7.5, 0, 7); x.fill(); x.fillStyle = col; x.beginPath(); x.arc(q[0], q[1], 5.5, 0, 7); x.fill(); tag(v, text, col, 1); this.people.push([id, q[0], q[1], 14 + text.length * 7.3]);
+    });
+
     // Caption bar update
     this.api.caption?.(
       `<b>${b.name} Interior</b> · ${depthM > 2 ? depthStr : 'Surface'} · ${this.tunnelCount || 0} tunnel nodes · ${nTrail} trail pts · ` +
       `<span style="color:#ff5e5e">X</span> ${p.x.toFixed(2)} <span style="color:#56f09a">Y</span> ${p.y.toFixed(2)} <span style="color:#34d6f4">Z</span> ${p.z.toFixed(2)} km` +
-      ` · Drag to orbit, scroll to zoom`
+      ` · Drag to orbit, scroll to zoom${this.people.length ? ', right-click a player' : ''}`
     );
   }
 }

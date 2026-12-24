@@ -1,147 +1,63 @@
-// specials.js v1.0 - how the found weapons shoot (arsenal.js keeps them): shells, rails, beams, blades, grenades, rockets that chase, vortexes. These methods belong to the Gun in gun.js.
-// Recovered from the live v1.12.4, whose source was never pushed: names and comments are new, the working is the same
-import * as THREE from 'three'; import * as M from './main.js'; import { S, near, mpx, hud, groundAt } from './main.js'; import * as snd from './audio.js'; import * as DG from './dig.js'; import * as SR from './streets.js'; import * as EA from './earth.js'; import { shove } from './quake.js'; import { saveInv } from './arsenal.js';
-const V = THREE.Vector3, t1 = new V(), t2 = new V(), t4 = new V(), TIC = 1 / 35, RAD = Math.PI / 180, R = Math.random, clamp = THREE.MathUtils.clamp;
+// specials.js v2.0 - what the digging relics do (arsenal.js keeps them, armory/relics.js made them). These methods belong to the Gun in gun.js. The Black Hole Ripper's own story is in ripper.js.
+// A relic digs about three times as fast as the digging gun, for as long as its fuel lasts: that is the whole joy of it
+import * as THREE from 'three'; import { S, near, mpx, hud, emit } from './main.js'; import * as snd from './audio.js'; import * as DG from './dig.js'; import * as EA from './earth.js'; import * as SR from './streets.js'; import * as BW from './burrow.js'; import * as RP from './ripper.js'; import { shove } from './quake.js'; import { saveInv, discardEmpty, AR } from './arsenal.js';
+const V = THREE.Vector3, t1 = new V(), t2 = new V(), t3 = new V(), R = Math.random, clamp = THREE.MathUtils.clamp, TIC = 1 / 35;
+const FIRE = ['EXPLA', 'EXPLB', 'EXPLC', 'EXPLD', 'EXPLE'], one = () => t2.set(R() - .5, R() - .5, R() - .5).normalize();
 export const SPECIAL = {
-  fireSpecial() {
-    let t = this.curSlot, e = this.curSpecial;
-    if (!t || !e) return;
-    if (t.ammo <= 0) {
-      this.spCool = 14, this.snd("dryfire", 0.65), hud.toast(`${e.name} is out of ammo`, "Switch weapons or press [G] to drop it.");
-      return;
-    }
-    t.ammo--, (t.ammo % 5 === 0 || t.ammo === 0) && saveInv(), this.spCool = Math.max(1, e.rate), this.spAnim = { steps: e.f, i: 0, t: 0 }, snd.playUrl(e.snd, e.op ? 0.62 : 0.52, 0.97 + R() * 0.06), e.kind === "vortex" ? snd.play("ev_vortex", 0.42) : e.kind === "nova" && snd.play("ev_nova", 0.42);
-    let [i, s] = this.aim(), o = this.muzzle(new V()), r = t4.copy(i).normalize().clone(), a = s.clone().cross(r).normalize(), l = a.clone().cross(s), h = (p, g) => s.clone().addScaledVector(a, Math.tan(p * RAD)).addScaledVector(l, Math.tan(g * RAD)).normalize(), u = (p) => (R() - R()) * p, A = S.stand ? S.vel.clone().multiplyScalar(1e3) : null;
-    this.kick = Math.min(1.6, this.kick + clamp(e.rec * 0.25, 0.15, 1.2)), this.tilt(Math.min(7, e.rec * 0.85)), S.shake = Math.max(S.shake, clamp(e.rec * 0.14 + (e.op ? 0.35 : 0), 0.05, 1.3)), S.view !== 1 && this.S.flash(o, clamp(e.scl, 0.7, 2.2), A), mpx.fire(i.clone(), s.clone(), 24, Math.floor(R() * 1e9), e.idx, A);
-    let f = e.col, d = e.brt;
-    if (e.kind === "melee") {
-      let p = e.op ? 45e-4 : 32e-4, g = i.clone().addScaledVector(s, p), [m, y] = this.near(i, g, true), w = this.ground(i, g, y, 0.3);
-      if (w >= 0 && (m = { ground: 1 }, y = w), m) {
-        let v = i.clone().lerp(g, Math.min(1, y)), S = v.clone().normalize();
-        this.S.spark(v, s.clone().multiplyScalar(-5).addScaledVector(S, 3), 8, 4), m.ground && e.cr ? DG.blast(v, s, 17, e.op ? 1.8 : 1) : m.rock ? this.rock(m.rock, e.dmg, S, true, v, s) : m.wall ? mpx.struck(m.wall, v, s, e.dmg * 0.2) : this.creditCustom(m, e.dmg, s);
-      }
-      return;
-    }
-    if (e.kind === "beam") {
-      let p = e.op ? 0.065 : 0.042, g = i.clone().addScaledVector(s, p), [m, y] = this.near(i, g, true), w = this.ground(i, g, y, 0.6);
-      w >= 0 && (m = { ground: 1 }, y = w);
-      let v = i.clone().lerp(g, Math.min(1, y));
-      if (this.beamColor("me_sp", i, s, Math.min(1, y), p, f), m) {
-        let S = v.clone().normalize();
-        this.S.add({ f: ["LENBA"], life: 8, p: v, s: 0.45 * e.scl, a: 0.75, k: 0.09, m: 2, c: f.map((T) => T * d) }), m.rock ? this.rock(m.rock, e.dmg * 0.5, S, true, v, s) : m.wall ? mpx.struck(m.wall, v, s, e.dmg * 0.15) : m.ground && e.cr && R() < 0.35 ? DG.blast(v, s, 2, 0.8) : this.creditCustom(m, e.dmg, s);
-      }
-      return;
-    }
-    if (e.kind === "hitscan" || e.kind === "rail") {
-      let p = e.kind === "rail" ? 1.5 : 0.35, g = new Map();
-      for (let m = 0; m < e.cnt; m++) {
-        let y = e.sprd > 0 ? h(u(e.sprd), u(e.sprd)) : s.clone(), w = this.rayCustom(i, y, o, p, e.dmg, f, d, e.kind === "rail", A);
-        if (w) {
-          let v = w.foot || w.ship || w.drone;
-          v && g.set(v, [w, (g.get(v)?.[1] || 0) + 1]), e.cr && (w.ground || v) && this.customBoom(w.p, y, e, w);
-        }
-      }
-      for (let [m, y] of g.values()) this.creditCustom(m, e.dmg * y, s);
-      return;
-    }
-    for (let p = 0; p < e.cnt; p++) {
-      let g;
-      if (e.kind === "nova" && e.cnt > 1) {
-        let m = (p / (e.cnt - 1) - 0.5) * 2 * e.sprd, y = (p % 3 - 1) * (e.sprd * 0.25);
-        g = h(m, y);
-      } else g = e.sprd > 0 ? h(u(e.sprd), u(e.sprd)) : s.clone();
-      this.spawnCustomProj(e, i, g, o, A);
-    }
+  // 35 times a second while a relic is in your hands. down: the trigger
+  ticSpecial(down) {
+    const w = this.curSpecial, s = this.curSlot; if (!w || !s) return; const vm = this.vm; if (this.on && this.vmDip) this.vmDip = 0;
+    if (w.kind === 'ripper') return RP.tic(this, w, s, down);
+    if (s.ammo <= 0) { this.endSpecial(); snd.play('rel_empty', .8); discardEmpty(this.sp); return; }
+    if (w.kind === 'drill') return this.bertha(w, s, down); if (w.kind === 'beam') return this.lance(w, s, down);
+    if (!down || this.spCool > 0) return; this.spCool = w.rate; this.use(s, 1); const [p, d] = this.aim(); mpx.fire(p.clone(), d.clone(), 24, R() * 1e9 | 0, w.idx, S.stand ? S.vel.clone().multiplyScalar(1000) : null);
+    if (w.kind === 'slam') { vm.want.charge = 0; vm.kick(2.2, 0xb050ff, 26); this.tilt(3); this.thump(p, d, w, true); }
+    else { vm.kick(2, w.kind === 'nuke' ? 0xffb040 : 0x60c0ff, 30); this.tilt(4); S.shake = Math.max(S.shake, .9); snd.play(w.snd, .9); this.toss(w, p, d, { own: true, from: this.muzzle(new V()) }); }
   },
-  rayCustom(t, e, i, s, o, r, a, l, h) {
-    let u = t.clone().addScaledVector(e, s), [A, f] = this.near(t, u, true), d = this.ground(t, u, f, 0.8);
-    d >= 0 && (A = { ground: 1 }, f = d);
-    let p = new V().lerpVectors(t, u, Math.min(1, f)), g = this.tr[this.ti = (this.ti + 1) % this.tr.length];
-    if (g.p.copy(i), g.d.copy(p).sub(i), g.l = g.d.length() * 1e3, g.d.normalize(), g.t = l ? 1.8 : 1, g.x = 0, g.F = S.F.b, g.v = l ? 1400 : 320, g.laser = l, g.vel = h || null, g.ride = false, g.m.material.color.setRGB(r[0] * a * 2.4, r[1] * a * 2.4, r[2] * a * 2.4), l) {
-      let m = Math.min(18, Math.max(4, Math.floor(g.l / 6)));
-      for (let y = 1; y <= m; y++) {
-        let w = new V().lerpVectors(i, p, y / m);
-        this.S.add({ f: ["LENBA"], life: 16, p: w, s: 0.28, a: 0.65, k: 0.04, m: 2, c: r.map((v) => v * a) });
-      }
-    }
-    return A ? (A.p = p, this.impact(A, e, Math.max(1, o * 0.2), true), A) : null;
+  use(s, n) { const was = Math.ceil(s.ammo); s.ammo = Math.max(0, s.ammo - n); if (Math.ceil(s.ammo) !== was || !s.ammo) saveInv(); },
+  endSpecial() { const v = this.vm; v.want.spin = v.want.charge = 0; if (this.spOn) { this.spOn = 0; } snd.loop('rel_bertha', 0); snd.loop('rel_lance', 0); this.arcs.delete('lance'); RP.lower(this); },
+  // ---- Big Bertha: hold the trigger and she eats. In the ground she is the digging gun three times over (burrow.js asks for that), elsewhere a very large blender
+  bertha(w, s, down) {
+    const go = down && s.ammo > 0; this.vm.want.spin = go ? 1 : .06; if (go && !this.spOn) snd.play('rel_bertha_start', .8); this.spOn = go; snd.loop('rel_bertha', go ? .75 : 0, BW.B.drill ? .86 : 1.05); if (!go) return; this.use(s, TIC); S.shake = Math.max(S.shake, .3); if (S.time - (this.spT || 0) < .13) return; this.spT = S.time; this.bite(); this.vm.kick(.12, 0, 0);
   },
-  spawnCustomProj(t, e, i, s, o) {
-    this.CB.length > 140 && this.CB.shift();
-    let r = Math.max(16, t.spd || 55), a = i.clone().multiplyScalar(r);
-    t.kind === "grenade" && a.addScaledVector(t4.copy(e).normalize(), 6.5), o && a.add(o), this.CB.push({ w: t, p: e.clone().addScaledVector(i, 45e-5), d: a, off: s ? s.clone().sub(e) : new V(), t: 0, life: t.kind === "vortex" ? 4.2 : t.kind === "grenade" ? 3.2 : t.kind === "bfg" ? 12 : 6, bnc: t.bnc || 0, F: S.F.b, n: 0, r: R() * 6.28 });
+  // ---- the Sunlance: a hole wherever you point, as long as you hold it. BW.beam says how fast one may go here
+  lance(w, s, down) {
+    const go = down && s.ammo > 0; this.vm.want.spin = this.vm.want.charge = go ? 1 : 0; snd.loop('rel_lance', go ? .7 : 0); this.spOn = go; if (!go) { this.arcs.delete('lance'); return; } this.use(s, TIC); S.shake = Math.max(S.shake, .16);
+    const [p, d] = this.aim(), reach = Math.max(.06, BW.size(S.under) * 14), q = p.clone().addScaledVector(d, reach), [h, k] = this.near(p, q, true), g = this.ground(p, q, k, .5), f = g >= 0 ? g : h ? k : 1, at = p.clone().lerp(q, Math.min(1, f)); this.arcs.set('lance', { p: p.clone(), d: d.clone(), k: Math.min(1, f), len: reach, own: true, F: S.F.b, end: S.time + .1 });
+    if (S.time - (this.netT || 0) > .3) { this.netT = S.time; mpx.fire(p.clone(), d.clone(), 24, 0, w.idx); } if (f >= 1) return; for (let i = 0; i < 2; i++) this.S.add({ f: FIRE, t: 2, p: at, v: one().multiplyScalar(5).addScaledVector(d, -7).clone(), s: .5 + R() * .5, a: .8, m: 2 });
+    if (g >= 0) BW.melt(at, d); else if (h.rock) this.rock(h.rock, 4, t1.copy(at).normalize().clone(), true, at, d); else if (h.wall) mpx.struck(h.wall, at, d, 4); else if (S.time - (this.spT || 0) > .1) { this.spT = S.time; this.creditRelic(h, w.dmg, d); }
   },
-  customBoom(t, e, i, s) {
-    let o = t4.copy(t).normalize().clone(), r = this.vol(t), a = t.distanceTo(S.mode === "WALK" || S.mode === "EVA" ? S.man.pos : S.pos) * 1e3, l = i.cr >= 3 ? 16 : i.cr === 2 ? 9.5 : i.kind === "bfg" || i.kind === "vortex" ? 13 : 5.5, h = i.col, u = i.brt, A = clamp(i.scl * (i.cr >= 3 ? 1.7 : 1), 0.7, 2.8);
-    i.kind === "bfg" || i.kind === "vortex" ? this.S.green(t, o) : this.S.boom(t, o, A);
-    for (let f = 0; f < (this.low ? 3 : 7); f++) this.S.add({ f: ["FLARB"], life: 16, p: t1.copy(t).addScaledVector(t2.set(R() - 0.5, R() - 0.5, R() - 0.5), 12e-4 * A), s: 2.2 * A, a: 0.75, k: 0.045, m: 2, c: h.map((d) => d * u) });
-    for (let f = 0; f < (this.low ? 10 : 24); f++) this.S.add({ f: ["SPKBA"], life: 28, p: t, v: t2.set(R() - 0.5, R() - 0.5, R() - 0.5).normalize().multiplyScalar(8 + R() * 14 * A), s: 0.12 * A, a: 1, k: 0.034, m: 2, g: 0.3, c: h.map((d) => d * u) });
-    i.cr >= 3 ? (snd.play("bfg_boom", 1.15 * r + 0.08), snd.play("boom_deep2", 0.6 * r + 0.04, 0.6)) : snd.play(R() < 0.5 ? "bd_explode1" : "bd_explode2", 0.65 * r + 0.03), S.shake = Math.max(S.shake, (i.cr >= 3 ? 3.2 : 1.5) / (1 + a / 10));
-    for (let f of [...near.hits]) f !== S.car && f.c.distanceTo(t) * 1e3 < l * 0.7 + f.r && this.rock(f, i.dmg, o, true, f.car || f.wreck ? t : null, e);
-    EA.note('blast', t, 130, true); SR.jolt(t, l * 1.5, true);
-    mpx.blast?.(t, l, i.dmg * 0.45);
-    for (let f of mpx.drones()) {
-      let d = f.dist?.call ? f.dist(t) : Math.max(0, f.p.distanceTo(t) * 1e3 - (f.r || 1)), p = s?.drone === f;
-      if (p || d < l) {
-        let g = p ? i.dmg : i.dmg * (1 - d / l);
-        this.creditCustom({ drone: f }, g, t1.copy(f.p).sub(t).normalize());
-      }
-    }
-    for (let f of mpx.foot(null)) {
-      let d = Math.max(0, f.p.distanceTo(t) * 1e3 - 0.4);
-      d < l && this.creditCustom({ foot: f }, i.dmg * (1 - d / l), shove(t, f.p, 1, new V()));
-    }
-    if (i.cl > 0) {
-      let f = { ...i, cl: 0, cr: Math.max(0, i.cr - 2), dmg: Math.round(i.dmg * 0.42), kind: "grenade", bnc: 1, scl: i.scl * 0.65 };
-      for (let d = 0; d < i.cl; d++) {
-        let p = t1.set(R() - 0.5, R() - 0.5, R() - 0.5).normalize().addScaledVector(o, 0.75).normalize();
-        this.spawnCustomProj(f, t.clone().addScaledVector(o, 5e-4), p, null, null);
-      }
-    }
-    i.cr >= 3 ? DG.blast(t, e.clone().normalize(), 24, 1.55) : i.cr === 2 ? DG.blast(t, e.clone().normalize(), 12, 1) : i.cr === 1 && DG.blast(t, e.clone().normalize(), 2, 1);
+  // ---- the Thumper: one blow at the ground under the cross, three holes deep, and everything with legs flies
+  thump(p, d, w, own) {
+    const q = p.clone().addScaledVector(d, .02), [h, k] = this.near(p, q, own), g = this.ground(p, q, k, .5), f = g >= 0 ? g : h ? k : 1, at = p.clone().lerp(q, Math.min(1, f)), up = at.clone().normalize(), v = this.vol(at); snd.play('rel_thumper', v); S.shake = Math.max(S.shake, 2.6 * v); this.S.boom(at, up, 1.6);
+    for (let i = 0; i < (this.low ? 16 : 44); i++) { const a = i * 2.399, x = up.clone().cross(t3.set(.3, 1, .2)).normalize(), y = up.clone().cross(x), o = x.multiplyScalar(Math.cos(a)).addScaledVector(y, Math.sin(a)); emit(at.clone().addScaledVector(o, .001), o.clone().multiplyScalar(.024).addScaledVector(up, .003), .9, 1.6, [.7, .35, 1], .7); }
+    if (!own) return; if (g >= 0) BW.burst(at, d, 3, 1.5); this.shock(at, 14, w.dmg);
   },
-  flyCustom(t, e) {
-    let i = t.w;
-    if (t.t += e, t.F !== S.F.b || t.t > t.life) return (i.kind === "vortex" || i.kind === "grenade" || i.kind === "bfg") && this.customBoom(t.p, t.d.clone().normalize(), i, null), false;
-    let s = t4.copy(t.p).normalize().clone();
-    if (i.kind === "rocket" || i.kind === "homing" || i.kind === "grenade") mpx.wind?.(t.p, t.d, e);
-    if (i.kind === "grenade" && t.d.addScaledVector(s, -Math.min(22, (S.F.b.g || 9.8) * 1.15) * e), i.kind === "homing" && t.t > 0.08) {
-      let m = null, y = 0.07;
-      for (let w of mpx.drones()) {
-        if (w.dead || w.tame) continue;
-        let v = (w.mid || w.p).distanceTo(t.p);
-        v < y && (y = v, m = w.mid || w.p);
-      }
-      if (m) {
-        let w = t.d.length();
-        t.d.normalize().lerp(t2.copy(m).sub(t.p).normalize(), Math.min(1, e * 6.5)).normalize().multiplyScalar(w);
-      }
-    }
-    if (i.kind === "vortex") for (let m of mpx.drones()) {
-      if (m.dead || m.tame) continue;
-      let y = m.p.distanceTo(t.p) * 1e3;
-      y < 18 && y > 0.6 && m.p.addScaledVector(t2.copy(t.p).sub(m.p).normalize(), e * 11 / 1e3);
-    }
-    let o = t.p.clone().addScaledVector(t.d, e / 1e3), [r, a] = this.near(t.p, o, true), l = this.ground(t.p, o, a, 0.5);
-    if (l >= 0 && (r = { ground: 1 }, a = l), r) {
-      let m = new V().lerpVectors(t.p, o, Math.min(1, a));
-      if (t.bnc > 0 && (r.ground || r.wall || r.rock)) {
-        t.bnc--, t.p.copy(m).addScaledVector(s, 25e-5);
-        let w = t.d.dot(s);
-        return w < 0 ? t.d.addScaledVector(s, -w * 1.65) : t.d.multiplyScalar(-0.7), t.d.multiplyScalar(i.kind === "blade" ? 0.94 : 0.65), snd.play("clang", 0.32 * this.vol(m), 1.3 + R() * 0.4), true;
-      }
-      let y = t.d.clone().normalize();
-      return i.cr > 0 || i.kind === "rocket" || i.kind === "homing" || i.kind === "grenade" || i.kind === "bfg" || i.kind === "vortex" ? this.customBoom(m, y, i, r) : (this.S.zap(m, s), this.S.add({ f: ["LENBA"], life: 10, p: m, s: 0.55 * i.scl, a: 0.9, k: 0.09, m: 2, c: i.col.map((w) => w * i.brt) }), snd.play("impact", 0.35 * this.vol(m) + 0.02, 1.1 + R() * 0.3), r.rock && this.rock(r.rock, i.dmg * 0.4, s, true, m, y), r.wall && mpx.struck(r.wall, m, y, i.dmg * 0.15), this.creditCustom(r, i.dmg, y)), i.prc && r.drone ? (t.p.copy(o), true) : false;
-    }
-    t.p.copy(o), t.n += e / TIC;
-    let h = Math.max(0, 1 - t.t / 0.18), u = t1.copy(t.p).addScaledVector(t.off, h).clone(), A = this.toCam(u, new V()), f = A.length(), d = clamp((f - 0.35) / 1, 0, 1), p = i.col.map((m) => m * i.brt), g = i.scl;
-    return this.S.put("LENBA", A, 0.24 * g, 0.72 * d, 2, 0, 1, 1, p), this.S.put("SPKBA", A, 0.18 * g, 0.95 * d, 2, t.r + t.t * 24, 1, 1, p), (i.brt >= 2.2 || i.op) && this.S.put("FLARB", A, 0.32 * g, 0.55 * d, 2, t.r - t.t * 14, 1, 1, p), i.kind === "vortex" || i.kind === "bfg" ? (this.S.put("FIR5C", A, 0.42 * g, 0.85 * d, 2, t.r - t.t * 36, 1, 1, p), t.n > 1 && (t.n %= 1, this.S.add({ f: ["SPKGA"], life: 22, p: u, v: t2.set(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(4).clone(), s: 0.09 * g, k: 0.04, m: 2, c: p }))) : t.n > 1.2 && (t.n %= 1.2, i.kind === "rocket" || i.kind === "homing" || i.kind === "grenade" ? this.S.trail(u) : this.low || this.S.add({ f: ["LENBA"], life: 8, p: u, s: 0.12 * g, a: 0.45, k: 0.055, m: 2, c: p })), true;
+  shock(p, r, dmg, not = null) {                             // hurts and throws whatever is within r metres
+    EA.note('blast', p, 130, true); SR.jolt(p, r * 1.5, true); mpx.blast?.(p, r, dmg * .45); const u = p.clone().normalize(); for (const f of [...near.hits]) if (f !== S.car && f.c && f.c.distanceTo(p) * 1000 < r * .7 + f.r) this.rock(f, dmg, u, true, f.car || f.wreck ? p : null, u);
+    for (const o of mpx.drones()) { const l = o.dist?.call ? o.dist(p) : Math.max(0, o.p.distanceTo(p) * 1000 - (o.r || 1)); if (l < r) this.creditRelic({ drone: o }, dmg * (1 - l / r), t1.copy(o.p).sub(p).normalize()); } for (const f of mpx.foot(null)) { const l = Math.max(0, f.p.distanceTo(p) * 1000 - .4); if (l < r) this.creditRelic({ foot: f }, dmg * (1 - l / r), shove(p, f.p, 1, new V())); } for (const h of mpx.hulls()) if (h.id && !h.me) { const l = Math.max(0, h.p.distanceTo(p) * 1000 - 4); if (l < r) this.creditRelic({ ship: h }, dmg * (1 - l / r)); }
   },
-  creditCustom(t, e, i) {
-    t.foot ? this.score(t.foot.id, 24, Math.max(1, Math.min(20, Math.round(e / 15))), 0, i) : t.ship?.id && !t.ship.me ? this.score(t.ship.id, 24, Math.max(1, Math.min(20, Math.round(e / 15))), 1) : t.drone && (this.mark = 0.25, mpx.dhit(t.drone, 24, e));
+  // ---- what is thrown: the pocket nuke, which falls, and the mole, which goes its own way
+  toss(w, p, d, o) { if (this.CB.length > 24) this.CB.shift(); this.CB.push({ w, p: p.clone().addScaledVector(d, .0006), d: d.clone().multiplyScalar(w.spd), off: o.from ? o.from.clone().sub(p) : new V(), own: o.own, t: 0, n: 0, F: S.F.b, in: 0, r: 0 }); },
+  flyRelic(b, dt) {
+    const w = b.w; b.t += dt; if (b.F !== S.F.b) return false; const up = t1.copy(b.p).normalize().clone(); if (b.in) return this.burrowing(b, dt); if (b.t > 9) { if (w.kind === 'nuke') this.nuke(b, b.p); return false; }
+    if (w.kind === 'nuke') b.d.addScaledVector(up, -clamp(S.F.b.g || 9.8, 3, 14) * dt); const wide = S.under > 60 ? Math.max(1, DG.room(b.p, t2.copy(b.d).normalize()) / .12) : 1, q = b.p.clone().addScaledVector(b.d, dt / 1000 * wide), [h, k] = this.near(b.p, q, b.own), g = this.ground(b.p, q, k, .5);
+    if (g >= 0 || h) { const at = b.p.clone().lerp(q, Math.min(1, g >= 0 ? g : k)); if (w.kind === 'mole' && g >= 0) { b.in = 1; b.t = 0; b.d.normalize(); b.p.copy(at); b.v = 0; snd.play('rel_mole', .9 * this.vol(at)); return true; } if (w.kind === 'nuke') this.nuke(b, at); else { this.S.boom(at, up, 1.6); if (b.own) this.shock(at, 8, w.dmg); } return false; }
+    b.p.copy(q); const at = q.clone().addScaledVector(b.off, Math.max(0, 1 - b.t / .25)), s = this.toCam(at, new V()); if (w.kind === 'nuke') { this.S.put('LENYA', s, .9, .5, 2); this.S.put('MISLA1', s, 1.3, 1, 1); } else { this.S.put('LENBA', s, .7, .6, 2); this.S.put('MISLA5', s, 1.1, 1, 1); } if ((b.n += dt / TIC) > 1) { b.n %= 1; this.S.trail(at); } return true;
   },
-  beamColor(t, e, i, s, o, r) {
-    let a = this.arcs.get(t) || {};
-    Object.assign(a, { p: e.clone(), d: i.clone(), k: s, len: o, own: true, F: S.F.b, end: S.time + 0.14, col: r }), this.arcs.set(t, a);
-  }
+  nuke(b, p) {                                               // a flash, a ball of fire, a pillar, and a shaft where the floor was
+    const up = p.clone().normalize(), v = this.vol(p), far = p.distanceTo(S.mode === 'WALK' ? S.man.pos : S.pos) * 1000, z = S.under > 30 ? 3 : 4.5; snd.play('rel_nuke_boom', Math.min(1, .25 + v * 1.6)); S.shake = Math.max(S.shake, 7 / (1 + far / 90)); if (far < 900) RP.flash([1, .93, .75], .9 / (1 + far / 140), .5); for (let i = 0; i < 5; i++) this.S.boom(p.clone().addScaledVector(up, i * .005 * z), up, z * (1 - i * .1));
+    for (let i = 0; i < (this.low ? 20 : 60); i++) this.S.add({ f: ['SPKOB'], life: 60, p, v: one().multiplyScalar(18 + R() * 40).addScaledVector(up, 14).clone(), s: .3, a: 1, k: .016, m: 2, g: .5 }); if (!b.own) return; BW.burst(p, S.under > 20 ? b.d.clone().normalize() : up.clone().negate().lerp(b.d.clone().normalize(), .3).normalize(), 6, 2.2); this.shock(p, 30, b.w.dmg);
+    const m = S.man, l = m.pos.distanceTo(p) * 1000; if (S.mode === 'WALK' && !S.hop && l < 30 && S.under < 3) { m.vz += 380 * (1 - l / 30); m.air = true; }
+  },
+  burrowing(b, dt) {                                         // the mole has gone in. Yours cuts the tunnel, everybody sees and hears it go
+    if (!b.own) return b.t < 3; b.v = BW.pace(DG.under(b.p)) * 3.4; const r = BW.size(Math.max(0, DG.under(b.p))) * 1.05, end = b.t > 15 || DG.under(b.p) < -2 && b.t > 1; b.p.addScaledVector(b.d, b.v * dt / 1000); S.shake = Math.max(S.shake, .5 / (1 + b.p.distanceTo(S.man.pos) * 1000 / 60));
+    if (!b.last || b.p.distanceTo(b.last) > r * .9) { b.last = b.p.clone(); if (!DG.bore(b.p.clone(), r)) b.t = 99; const u = b.p.clone().normalize(); if (this.vol(b.p) > .1) this.S.boom(b.p.clone(), u, .8); this.shock(b.p, Math.max(5, r * 900), b.w.dmg * .3); } if (end || b.t > 90) { this.S.boom(b.p, up0(b.p), 3); BW.burst(b.p, b.d, 2, 1.6); snd.play('bd_explode1', .7 * this.vol(b.p) + .05); return false; } return true;
+  },
+  otherSpecial(p, d, id, from, idx, seed) {                  // somebody else used one
+    const w = AR.by[idx], v = this.vol(p); if (!w) return; if (w.kind === 'beam') { this.arcs.set('l' + id, { p: from ? from.clone() : p.clone(), d: d.clone(), k: 1, len: .05, from, F: S.F.b, end: S.time + .4 }); if (!(S.time - (this.lz || 0) < 1.2)) { this.lz = S.time; snd.play('bd_plsm9', .3 * v, .5); } return; }
+    if (w.kind === 'slam') return this.thump(p, d, w, false); if (w.kind === 'nuke' || w.kind === 'mole') { snd.play(w.snd, .8 * v); if (from) this.S.flash(from, 2); this.toss(w, p, d, { own: false, from }); }
+  },
+  creditRelic(t, e, i) { if (t.foot) this.score(t.foot.id, 24, clamp(Math.round(e / 15), 1, 20), 0, i); else if (t.ship?.id && !t.ship.me) this.score(t.ship.id, 24, clamp(Math.round(e / 15), 1, 20), 1); else if (t.drone) { this.mark = .25; mpx.dhit(t.drone, 24, e); } }
 };
+const up0 = p => p.clone().normalize();

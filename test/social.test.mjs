@@ -24,7 +24,7 @@ test('friends cannot shoot each other, others still can', async () => {
     tx(b, { t: 'friend', id: a.id }); await wait(60); assert.equal(last(a, 'friends')?.id, b.id); assert.equal(last(b, 'friends')?.id, a.id);
     await wait(150); shoot(a, b); shoot(b, a); await wait(80); assert.equal(all(b, 'hp').length, 2); assert.equal(all(a, 'hp').length, 0);
     shoot(c, b); await wait(80); assert.equal(all(b, 'hp').length, 3, 'a third can still shoot them');
-    stand(c, FAR); await wait(60); tx(a, { t: 'friend', id: c.id }); await wait(60); assert.equal(all(c, 'asked').length, 0, 'not from across the street');
+    stand(c, FAR); await wait(60); tx(a, { t: 'friend', id: c.id }); await wait(60); assert.equal(last(c, 'asked')?.id, a.id, 'the map\'s menu asks from any distance on the same world'); stand(c, [6371, 0, 0], 'earth'); await wait(60); const n = all(b, 'asked').length; tx(c, { t: 'friend', id: b.id }); await wait(60); assert.equal(all(b, 'asked').length, n, 'not from another world');
     for (const w of [a, b, c]) w.close();
   } finally { srv.kill(); }
 });

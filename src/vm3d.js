@@ -1,247 +1,35 @@
-// vm3d.js - dedicated transparent WebGL first-person 3D viewmodel renderer
-// Renders LMG (NS1), Grenade Launcher (NS1), and Flamethrower (NS2) with zero wall clipping and crisp lighting.
-import * as THREE from 'three';
-
-const VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0';
-
-function b64ToBytes(b64) {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-const b64ToF32 = b => new Float32Array(b64ToBytes(b).buffer);
-const b64ToU16 = b => new Uint16Array(b64ToBytes(b).buffer);
-
-function computeBounds(pos) {
-  let mnx = 1e9, mny = 1e9, mnz = 1e9, mxx = -1e9, mxy = -1e9, mxz = -1e9;
-  for (let i = 0; i < pos.length; i += 3) {
-    const x = pos[i], y = pos[i + 1], z = pos[i + 2];
-    if (x < mnx) mnx = x; if (x > mxx) mxx = x;
-    if (y < mny) mny = y; if (y > mxy) mxy = y;
-    if (z < mnz) mnz = z; if (z > mxz) mxz = z;
-  }
-  return [[mnx, mny, mnz], [mxx, mxy, mxz]];
-}
-
+// vm3d.js v3.0 - the gun in your own hands: its own small picture over the game, so that it is always sharp, well lit and never sticks into a wall. The guns themselves are made in armory/
+import * as THREE from 'three'; import { build, hands, place, studio, MODELS } from './armory/index.js';
+const V = THREE.Vector3, RAD = Math.PI / 180, R = Math.random, ex = (dt, k) => 1 - Math.exp(-dt * k), clamp = THREE.MathUtils.clamp; export const FOV = 52;
+// the flash at the mouth: a star of light, painted once
+const star = () => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), G = g.createRadialGradient(64, 64, 0, 64, 64, 64); G.addColorStop(0, 'rgba(255,255,255,1)'); G.addColorStop(.18, 'rgba(255,255,255,.85)'); G.addColorStop(.42, 'rgba(255,255,255,.22)'); G.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = G; g.fillRect(0, 0, 128, 128); g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 7; i++) { g.save(); g.translate(64, 64); g.rotate(i / 7 * 6.283 + (i % 2) * .2); const l = 40 + (i * 37 % 23), H = g.createLinearGradient(0, 0, l, 0); H.addColorStop(0, 'rgba(255,255,255,.9)'); H.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = H; g.beginPath(); g.moveTo(0, -7); g.lineTo(l, 0); g.lineTo(0, 7); g.fill(); g.restore(); } return new THREE.CanvasTexture(c); };
 export class VM3D {
   constructor() {
-    const cv = this.cv = document.createElement('canvas');
-    cv.id = 'vm3d';
-    Object.assign(cv.style, {
-      position: 'fixed', inset: '0', width: '100vw', height: '100vh',
-      pointerEvents: 'none', display: 'none',                                // no z-index: it comes before the panels in the page, so ammo and radar stay readable on top of the gun
-    });
-    const ov = document.querySelector('#ov');
-    if (ov) ov.before(cv); else document.body.append(cv);
-
-    this.ren = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: true, powerPreference: 'high-performance' });
-    this.ren.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.ren.setClearColor(0x000000, 0);
-    this.ren.outputColorSpace = THREE.SRGBColorSpace;
-    this.ren.toneMapping = THREE.ACESFilmicToneMapping;
-    this.ren.toneMappingExposure = 1.25;
-
-    this.scene = new THREE.Scene();
-    this.cam = new THREE.PerspectiveCamera(74, innerWidth / innerHeight, 0.05, 200);
-
-    // Crisp studio + world-matched lighting so 3D guns pop in space, caves, and daylight
-    this.hemi = new THREE.HemisphereLight(0xd8ebff, 0x3b4858, 1.35);
-    this.scene.add(this.hemi);
-    this.key = new THREE.DirectionalLight(0xfff4e0, 1.9);
-    this.key.position.set(2.5, 4.0, 3.0);
-    this.scene.add(this.key);
-    this.rim = new THREE.DirectionalLight(0x7fd4ff, 0.85);
-    this.rim.position.set(-3.0, 1.2, -2.5);
-    this.scene.add(this.rim);
-    this.flashLight = new THREE.PointLight(0xffaa44, 0, 18);
-    this.flashLight.position.set(0.3, -0.1, -1.6);
-    this.scene.add(this.flashLight);
-
-    this.groups = new Map();
-    this.loading = new Map();
-    this.vis = false;
-    this.activeId = null;
-    this.recoil = 0;
-    this.flash = 0;
-    this.bob = 0;
-    this.dip = 0;
-    this.resize();
-    window.addEventListener('resize', () => this.resize());
+    this.cv = document.createElement('canvas'); this.cv.id = 'vm3d'; Object.assign(this.cv.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '2', display: 'none' }); (document.querySelector('#ov') || document.body.firstChild).before(this.cv);
+    this.ren = new THREE.WebGLRenderer({ canvas: this.cv, alpha: true, antialias: true, powerPreference: 'high-performance' }); this.ren.setClearColor(0, 0); this.ren.toneMapping = THREE.ACESFilmicToneMapping; this.sc = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(FOV, 1.6, .02, 12); const L = studio(this.sc, this.ren); this.L = [L.a, L.b]; this.base = [2.2, 1.1];
+    this.fl = new THREE.PointLight(0xffc070, 0, 4, 1.6); this.sc.add(this.fl); this.glow = new THREE.PointLight(0xffffff, 0, 3, 1.8); this.sc.add(this.glow); const fm = new THREE.MeshBasicMaterial({ map: star(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }); this.fx = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fm); this.fx.visible = false; this.fx.renderOrder = 9; this.sc.add(this.fx);
+    this.made = new Map(); this.id = null; this.rec = 0; this.kk = 0; this.dip = 1; this.bob = 0; this.sw = new V(); this.look = null; this.flash = 0; this.power = 0; this.t = 0; this.st = { t: 0, dt: 0, spin: 0, kick: 0, cyc: 0, charge: 0, full: 1, loaded: true, shots: 0, shots0: 3 }; this.want = { spin: 0, charge: 0 }; this.cy = null; this.shown = false; this.w = this.h = 0; this.eye = [0, 0, 0];
   }
-
-  resize() {
-    const w = innerWidth, h = innerHeight;
-    this.ren.setSize(w, h, false);
-    this.cam.aspect = w / h;
-    this.cam.updateProjectionMatrix();
+  get(id) { let o = this.made.get(id); if (o) return o; const h = new THREE.Group(), g = build(id), m = g.userData.model; h.add(g); hands(h, m); h.visible = false; this.sc.add(h); this.made.set(id, o = { h, g, m }); this.ren.compile(this.sc, this.cam); return o; }
+  // builds the next gun that is not there yet: once in a while, when nothing is going on, so that changing guns never stops the game
+  warm() { const m = MODELS.find(m => !this.made.has(m.id)); if (!m) return false; const o = this.get(m.id), was = o.h.visible; o.h.visible = true; this.ren.compile(this.sc, this.cam); o.h.visible = was; return true; }
+  kick(amt = 1, color = 0xffc070, power = 10) { this.rec = Math.min(2.2, this.rec + amt); this.kk = 1; this.st.shots++; if (power) { this.flash = 1; this.power = power; this.fl.color.set(color); this.fx.material.color.set(color).lerp(new THREE.Color(1, 1, 1), .35); this.fx.rotation.z = R() * 6.28; } }
+  cycle(sec) { this.cy = { t: 0, d: sec }; }                // it works its action: the pump, the bolt
+  // where the mouth of the barrel is, seen from your eye through a lens of fov degrees: metres, the camera's axes
+  muzzle(o, fov) { const e = this.made.get(this.id); if (!e || !this.shown) return null; o.set(...e.m.muz).applyMatrix4(e.g.matrixWorld); const k = Math.tan(fov * RAD / 2) / Math.tan(this.cam.fov * RAD / 2); o.x *= k; o.y *= k; return o; }
+  // move 0..1 how fast you walk, dip 0..1 how far it is lowered, lit 0..1 the light where you stand, tint: its colour, q: how you look, so that the gun lags behind
+  render(id, dt, time, move, dip, lit = 1, { q = null, tint = null, full = 1, loaded = true, shots0 = 3, air = 0 } = {}) {
+    const e = this.get(id), s = this.st; if (this.id !== id) { const o = this.made.get(this.id); if (o) o.h.visible = false; this.id = id; e.h.visible = true; this.rec = 0; this.dip = Math.max(this.dip, .8); this.cy = null; this.want.spin = this.want.charge = 0; s.charge = s.spin = 0; }
+    const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, 1.5); if (w !== this.w || h !== this.h || pr !== this.pr) { this.w = w; this.h = h; this.pr = pr; this.ren.setPixelRatio(pr); this.ren.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w / h < 1 ? 64 : FOV; this.cam.updateProjectionMatrix(); }
+    if (!this.shown) { this.shown = true; this.cv.style.display = 'block'; }
+    this.rec *= Math.exp(-dt * 9); this.kk = Math.max(0, this.kk - dt * 5.5); this.dip += (dip - this.dip) * ex(dt, 13); this.bob += (move - this.bob) * ex(dt, 8); this.t += dt * (6 + 5 * this.bob); if (this.cy && (this.cy.t += dt) >= this.cy.d) this.cy = null;
+    s.t = time; s.dt = dt; s.kick = this.kk; s.cyc = this.cy ? this.cy.t / this.cy.d : 0; s.spin += (this.want.spin - s.spin) * ex(dt, this.want.spin > s.spin ? 7 : 2.4); s.charge += (this.want.charge - s.charge) * ex(dt, 18); s.full = full; s.loaded = loaded; s.shots0 = shots0; e.m.move?.(e.g, s);
+    if (q) { if (this.look) { const d = q.clone().premultiply(this.look.clone().invert()), k = Math.min(1, .016 / Math.max(.004, dt)); this.sw.x += (clamp(d.y * 1.1 * k, -.05, .05) - this.sw.x) * ex(dt, 10); this.sw.y += (clamp(-d.x * 1.1 * k, -.05, .05) - this.sw.y) * ex(dt, 10); } this.look = (this.look || q.clone()).copy(q); }
+    const b = this.bob, c = s.charge, j = .0016 * (c + s.spin * (e.m.id === 'mg' ? .5 : 1)), bx = Math.sin(this.t) * .011 * b + this.sw.x * .7 + (R() - .5) * j * 2, by = -Math.abs(Math.cos(this.t)) * .012 * b + Math.sin(time * 1.4) * .0022 + this.sw.y * .6 - air * .02 + (R() - .5) * j * 2, r = this.rec; place(e.h, e.m, [bx + (w / h < 1 ? -.05 : 0), by - this.dip * .34, r * .055 + c * .02]); e.h.rotation.x += r * .085 - this.dip * .75 + this.sw.y * .8; e.h.rotation.y += this.sw.x * 1.4 - this.dip * .25; e.h.rotation.z += Math.sin(this.t) * .012 * b + this.sw.x * 1.2; e.h.updateMatrixWorld(true);
+    const l = clamp(lit, .3, 1); this.sc.environmentIntensity = .95 * l; this.L.forEach((o, i) => { o.intensity = this.base[i] * l; o.color.setRGB(...(tint && i ? tint : [1, i ? .97 : .95, i ? 1 : .88])); });
+    this.flash *= Math.exp(-dt * 26); const f = this.flash, at = this.fx.position.set(...e.m.muz).applyMatrix4(e.g.matrixWorld); this.fl.position.copy(at); this.fl.position.z -= .05; this.fl.intensity = f * this.power * .22; this.fx.visible = f > .08; const z = (.14 + this.power * .012) * (.5 + f * .7); this.fx.scale.set(z, z, 1); this.fx.material.opacity = Math.min(1, f * 1.5);
+    const gl = { bfg: [.2, 1, .4, .5], ripper: [.8, .45, 1, .9], lance: [1, .65, .25, .8], breaker: [1, .45, .1, .35], thumper: [.75, .25, 1, .4] }[e.m.id]; if (gl) { this.glow.color.setRGB(gl[0], gl[1], gl[2]); this.glow.position.copy(at); this.glow.position.z += .16; this.glow.intensity = gl[3] * (.35 + 1.6 * c + .8 * s.spin); } else this.glow.intensity = 0;
+    this.ren.render(this.sc, this.cam);
   }
-
-  load(id) {
-    if (this.groups.has(id) || this.loading.has(id)) return;
-    const p = fetch(`ns/${id}.json?v=${VER}`).then(r => r.json()).then(data => {
-      const loader = new THREE.TextureLoader();
-      const root = new THREE.Group();
-      root.visible = false;
-
-      if (data.game === 'ns1') {
-        // GoldSrc v_*.mdl: authored directly around player eye (0,0,0) looking down -Z!
-        for (const s of data.submeshes) {
-          const g = new THREE.BufferGeometry();
-          g.setAttribute('position', new THREE.BufferAttribute(b64ToF32(s.pos), 3));
-          g.setAttribute('normal', new THREE.BufferAttribute(b64ToF32(s.norm), 3));
-          g.setAttribute('uv', new THREE.BufferAttribute(b64ToF32(s.uv), 2));
-          if (s.indexed && s.idx) g.setIndex(new THREE.BufferAttribute(b64ToU16(s.idx), 1));
-          const map = loader.load(`${s.tex}?v=${VER}`);
-          map.colorSpace = THREE.SRGBColorSpace;
-          map.flipY = false;
-          const mat = new THREE.MeshStandardMaterial({
-            map, roughness: 0.58, metalness: 0.22, side: THREE.DoubleSide,
-          });
-          root.add(new THREE.Mesh(g, mat));
-        }
-        root.userData.kind = 'ns1';
-      } else if (data.game === 'cod4') {
-        // Call of Duty 4 viewmodel XModel: barrel runs along -Z, +X right, +Y up
-        const [[mx0, my0, mz0], [mx1, my1, mz1]] = data.bounds;
-        const cx = (mx0 + mx1) * 0.5, cy = (my0 + my1) * 0.5, cz = (mz0 + mz1) * 0.5;
-        const span = Math.max(mx1 - mx0, my1 - my0, mz1 - mz0, 1e-4);
-        const inner = new THREE.Group();
-        for (const s of data.submeshes) {
-          const g = new THREE.BufferGeometry();
-          g.setAttribute('position', new THREE.BufferAttribute(b64ToF32(s.pos), 3));
-          g.setAttribute('normal', new THREE.BufferAttribute(b64ToF32(s.norm), 3));
-          g.setAttribute('uv', new THREE.BufferAttribute(b64ToF32(s.uv), 2));
-          if (s.indexed && s.idx) g.setIndex(new THREE.BufferAttribute(b64ToU16(s.idx), 1));
-          const map = loader.load(`${s.tex}?v=${VER}`);
-          map.colorSpace = THREE.SRGBColorSpace;
-          map.flipY = false;
-          const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-            map, roughness: 0.48, metalness: 0.42, side: THREE.DoubleSide,
-          }));
-          mesh.position.set(-cx, -cy, -cz);
-          inner.add(mesh);
-        }
-        inner.scale.setScalar(1.58 / span);
-        inner.rotation.set(0.01, 0.06, 0.0);
-        inner.position.set(0.30, -0.32, -1.10);
-        root.add(inner);
-        root.userData.kind = 'cod4';
-      } else {
-        // NS2 Spark flamethrower.model: convert Z-up (+X fwd, +Y left, +Z up) -> WebGL (-y, z, -x)
-        const s = data.submeshes[0];
-        const rawP = b64ToF32(s.pos), rawN = b64ToF32(s.norm);
-        const pos = new Float32Array(rawP.length), norm = new Float32Array(rawN.length);
-        for (let i = 0; i < rawP.length; i += 3) {
-          pos[i] = -rawP[i + 1]; pos[i + 1] = rawP[i + 2]; pos[i + 2] = -rawP[i];
-          norm[i] = -rawN[i + 1]; norm[i + 1] = rawN[i + 2]; norm[i + 2] = -rawN[i];
-        }
-        const [mn, mx] = computeBounds(pos);
-        const cx = (mn[0] + mx[0]) * 0.5, cy = (mn[1] + mx[1]) * 0.5, cz = (mn[2] + mx[2]) * 0.5;
-        const span = Math.max(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2], 1e-4);
-
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        g.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
-        g.setAttribute('uv', new THREE.BufferAttribute(b64ToF32(s.uv), 2));
-        g.setIndex(new THREE.BufferAttribute(b64ToU16(s.idx), 1));
-
-        const map = loader.load(`${s.tex}?v=${VER}`);
-        map.colorSpace = THREE.SRGBColorSpace;
-        map.flipY = false;
-        const matOpts = { map, roughness: 0.44, metalness: 0.45, side: THREE.DoubleSide };
-        if (s.emi) {
-          const emi = loader.load(`${s.emi}?v=${VER}`);
-          emi.colorSpace = THREE.SRGBColorSpace;
-          emi.flipY = false;
-          matOpts.emissive = new THREE.Color(0xffffff);
-          matOpts.emissiveMap = emi;
-          matOpts.emissiveIntensity = 1.6;
-        }
-        const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial(matOpts));
-        mesh.position.set(-cx, -cy, -cz);
-        const inner = new THREE.Group();
-        inner.add(mesh);
-        inner.scale.setScalar(1.38 / span);
-        // Verified forward-facing FPS angle: muzzle points forward-left toward crosshair!
-        inner.rotation.set(0.02, 0.14, 0.0);
-        inner.position.set(0.32, -0.34, -1.22);
-        root.add(inner);
-        root.userData.kind = 'ns2';
-      }
-
-      this.scene.add(root);
-      this.groups.set(id, root);
-    }).catch(err => console.warn('vm3d load failed', id, err));
-    this.loading.set(id, p);
-  }
-
-  kick(amt = 1, flashColor = 0xffbb55, flashPower = 6) {
-    this.recoil = Math.min(1.5, this.recoil + amt);
-    if (flashPower > 0) {
-      this.flash = 1;
-      this.flashLight.color.setHex(flashColor);
-      this.flashLight.intensity = flashPower;
-    }
-  }
-
-  render(id, dt, time, moveAmt, dipAmt, worldLit = 1, flamethrowerHot = 0) {
-    if (!id) {
-      if (this.vis) { this.cv.style.display = 'none'; this.vis = false; }
-      this.activeId = null;
-      return;
-    }
-    this.load(id);
-    if (!this.vis) { this.cv.style.display = 'block'; this.vis = true; }
-    if (this.activeId !== id) {
-      this.activeId = id;
-      this.recoil = 0;
-    }
-    const grp = this.groups.get(id);
-    for (const g of this.groups.values()) g.visible = g === grp;             // every frame: the model may arrive after the gun was picked, and it used to stay hidden then
-    if (!grp) { this.ren.clear(); return; }                                  // nothing yet: not the gun before it either
-
-    this.recoil *= Math.exp(-dt * 12);
-    this.flash = Math.max(0, this.flash - dt * 11);
-    this.bob += (moveAmt - this.bob) * Math.min(1, dt * 10);
-    this.dip += (dipAmt - this.dip) * Math.min(1, dt * 10);
-
-    const ph = time * 5.2;
-    // NS1 / CS 1.6 GoldSrc viewmodels sit directly around (0,0,0) in larger units; CoD4 & NS2 are normalized
-    const isNS1 = grp.userData.kind === 'ns1';
-    this.cam.fov = isNS1 ? 74 : grp.userData.kind === 'cod4' ? 58 : 58;
-    this.cam.near = isNS1 ? 0.5 : 0.08;
-    this.cam.updateProjectionMatrix();
-
-    if (isNS1) {
-      const bx = Math.cos(ph) * this.bob * 0.42;
-      const by = Math.abs(Math.sin(ph)) * this.bob * 0.34;
-      grp.position.set(bx, -by - this.dip * 5.2, this.recoil * 2.2);
-      grp.rotation.set(Math.max(0, this.recoil) * 0.08 - this.dip * 0.25, 0, 0);
-      this.flashLight.position.set(4, -2, -16);
-    } else {
-      const bx = Math.cos(ph) * this.bob * 0.018;
-      const by = Math.abs(Math.sin(ph)) * this.bob * 0.014;
-      grp.position.set(bx, -by - this.dip * 0.32, this.recoil * 0.14);
-      grp.rotation.set(Math.max(0, this.recoil) * 0.16 - this.dip * 0.42, 0, 0);
-      this.flashLight.position.set(0.32, -0.15, -1.7);
-    }
-
-    const amb = 0.65 + 0.55 * Math.min(1, worldLit);
-    this.hemi.intensity = amb * 1.3;
-    this.key.intensity = amb * 1.85;
-    if (flamethrowerHot > 0) {
-      this.flashLight.color.setHex(0xff6618);
-      this.flashLight.intensity = 4 + Math.random() * 6;
-    } else {
-      this.flashLight.intensity = this.flash * (isNS1 ? 18 : 6);
-    }
-
-    this.ren.render(this.scene, this.cam);
-  }
-
-  hide() {
-    if (this.vis) { this.cv.style.display = 'none'; this.vis = false; }
-    this.activeId = null;
-  }
+  hide() { if (!this.shown) return; this.shown = false; this.cv.style.display = 'none'; }
 }

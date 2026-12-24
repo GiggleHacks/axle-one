@@ -5,6 +5,7 @@ import * as M from './main.js'; import { S } from './main.js'; import * as DG fr
 export const sfx = SFX;
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, R = Math.random, t1 = new V(), t2 = new V(), t3 = new V(), t1q = new THREE.Quaternion(), pick = L => L[R() * L.length | 0];
 export const score = { gems: 0, worms: 0 }; try { Object.assign(score, JSON.parse(localStorage.getItem('axle.loot')) || {}); } catch { }
+export const loot = n => { score.gems += n; save(); };
 const save = () => { try { localStorage.setItem('axle.loot', JSON.stringify(score)); } catch { } };
 let grp, world, spores, T = [], body = null, clock = 0, drilled = 0, next = { gem: 3, deco: 2, worm: 14, eyes: 9, curio: 30, big: 160 }, idle = 3, beat = 2, drip = 4;
 const HUE = [[0xffb45a, 0xc58f55], [0x8fb8ff, 0x9aa7c8], [0x38e8ff, 0x7df3ff], [0xff4fc4, 0xff8fd8], [0xa76bff, 0xc4a0ff], [0xff7a1a, 0xffa050], [0xffd860, 0xffe89a]];          // per zone: crystals, spores

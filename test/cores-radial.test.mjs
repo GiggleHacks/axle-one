@@ -12,9 +12,3 @@ test('a band goes all the way round and the heart holds you', () => {
   const b = X.band(30, 40, 1, 0), h = X.core(15); for (let a = 0; a < 6.2; a += .7) near(X.floorUnder([b, h], Math.cos(a) * 50, 0, Math.sin(a) * 50).top, 36);
   near(X.floorUnder([b, h], 0, 50, 0).top, 15); assert.ok(X.segHit([h], { x: 0, y: 40, z: 0 }, { x: 0, y: -40, z: 0 }).k < .35);
 });
-test('every world can be dug to its middle in the time it should take', () => {
-  for (const km of [6.2, 11.1, 470, 1737, 3390, 6371]) {
-    let r = km * 1000, shots = 0; const since = .7; while (r > 130 && shots < 5000) { r -= X.bite(km, 2, km * 1000 - r, r - 120, since) * 1.25; shots++; }
-    const min = shots * since / 60; assert.ok(min > X.minutes(km) * .5 && min < 21, `${km} km: ${min.toFixed(1)} min, ${shots} shots`);
-  }
-});

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { WORLDS, COMMON } from './worlds/index.js';
 import * as R from './rules.js';
+import { bite } from '../law.js';
 import * as G from './geom.js';
 import * as X from './radial.js';
 import * as A from './art.js';
@@ -44,7 +45,7 @@ export function init(h, w) {
 // how big a hole may be on the way to the middle of a world, km. The pace goes by the world's size, so that it is a good while's work everywhere
 let bitT = 0;
 function size(b, p, k, deep) {
-  if (!WORLDS[b?.key] || !middle(b.key)) return undefined; const dt = S.time - bitT; bitT = S.time; return X.bite(b.R, k, deep * 1000, p.length() * 1000 - WORLDS[b.key].chamber.R, dt) / 1000;
+  if (!WORLDS[b?.key] || !middle(b.key)) return undefined; const dt = S.time - bitT; bitT = S.time; return bite(b.R, k, deep * 1000, p.length() * 1000 - WORLDS[b.key].chamber.R, dt) / 1000;
 }
 function soft(b, p) {          // how big a hole may be here: smaller the harder the layer. The walls of the way and of the chamber are rock like any other: dig round the barriers, in through the roof or out through the floor
   const c = CO.cores.get(b?.key); if (!c || c.mid) return 1; G.toLocal(c.F, p, L); if (Math.hypot(L.x, L.z) > 600 || L.y > 40) return 1; return Math.max(.45, R.digScale(c.def, c.groundY(L.x, L.z) - L.y));
@@ -329,7 +330,7 @@ function treasure(c, dt) {
   for (const k of c.caches) if (!AR.AR.found.has(`core:${def.key}:${k.id}`) && !AR.AR.drops.some(d => d.spotKey === `core:${def.key}:${k.id}`)) { const p = G.toWorld(c.F, k.at.x, k.at.y - 1, k.at.z, new V()); p.setLength(c.mid ? Math.max(c.def.chamber.heart.r, X.floorUnder(c.solids, k.at.x, k.at.y, k.at.z, 8).top, Math.hypot(k.at.x, k.at.y, k.at.z) - 1) / 1000 + .0006 : M.groundAt(p)); drop(c, `core:${def.key}:${k.id}`, R.pickLoot(AR.AR.list, { tier: k.tier, seed: def.key + k.id })[0].idx, p); }
   if (!R.isOpen(def, c.st) || !c.vis || Math.hypot(c.me.x, c.me.y, c.me.z) > c.R + 14) return;
   const loot = c.loot ||= R.vaultLoot(AR.AR.list, def);
-  if (!c.vault.length) { c.vault = c.vaultAt.map((at, i) => { const mesh = A.plinth(c.vis.U, def.vault.plinth, def.theme); c.vis.fixed.add(mesh); return { at, mesh, i }; }); snd.play('core_vault', .9); hud.toast('The vault is awake', `${loot.length} weapons on their ${def.vault.plinth === 'glass' ? 'glass plinths' : def.vault.plinth === 'anvil' ? 'anvils' : 'pillars'}`, 'good'); }
+  if (!c.vault.length) { c.vault = c.vaultAt.map((at, i) => { const mesh = A.plinth(c.vis.U, def.vault.plinth, def.theme); c.vis.fixed.add(mesh); return { at, mesh, i }; }); snd.play('core_vault', .9); hud.toast('The vault is awake', `${loot.length} relics on their ${def.vault.plinth === 'glass' ? 'glass plinths' : def.vault.plinth === 'anvil' ? 'anvils' : 'pillars'}`, 'good'); }
   for (const q of c.vault) {
     const at = q.at; let x = at.x, y, z = at.z;
     if (c.mid) {

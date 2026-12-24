@@ -1,6 +1,6 @@
 // gunfx.js v1.1 - Brutal Doom's effect pictures in the world: rockets, plasma, the BFG, smoke, explosions, shell casings, bullet hits, plus the solid guns people hold.
 import * as THREE from 'three';
-import { FX, FXS, SIDE as S1 } from './gundata.js'; import { SIDE2 } from './gundata2.js'; import { SIDE3 } from './gundata3.js'; import * as snd from './audio.js';
+import { FX, FXS } from './gundata.js'; import { MODELS, build } from './armory/index.js'; import * as snd from './audio.js';
 const V = THREE.Vector3, U = 1 / 32, TIC = 1 / 35, t1 = new V(), t2 = new V(), t3 = new V(), R = Math.random;   // U: one Doom unit in metres
 const seq = (s, f) => [...f].map(c => s + c), rnd = a => (R() - .5) * 2 * a;
 const F = { smk: seq('SMK3', 'BCDEFGHIJKKLLMM'), smo: seq('SMOK', 'ABCDEFGHIJKLMNOPQ'), exp: seq('EXPL', 'AABCDEFGHHH'), fir: seq('FIR5', 'ABCDEFGHIJKLMNOP'), spk: seq('SPKS', 'ABCDEFGHI'), shw: seq('SHWK', 'ACEGIKMOQ'), p7: seq('FX57', 'ABCDEFGHIJ'), p8: seq('FX58', 'ABCDEFGHIJ'), shell: seq('C4S2', 'ABCDEFGH'), brass: seq('C4S3', 'FGHABCDE'), bfg: seq('BFGB', 'ABCDEFG') };
@@ -66,20 +66,14 @@ const AN = 26; export class Arc {
     for (let i = 0; i < AN; i++) { const k = i / (AN - 1), e = A * Math.min(1, k * 5, (1 - k) * 8 + .15); c.copy(a).addScaledVector(d, k * L).addScaledVector(X, this.j[i * 2] * e).addScaledVector(Y, this.j[i * 2 + 1] * e); s.crossVectors(d, c); if (s.lengthSq() < 1e-8) s.copy(X); s.normalize(); for (let r = 0; r < 2; r++) { const w = (r ? .022 : .13) * (.35 + .65 * Math.min(1, k * 6)); for (let j = 0; j < 3; j++) { const o = ((r * AN + i) * 3 + j) * 3, z = (j - 1) * w; P[o] = c.x + s.x * z; P[o + 1] = c.y + s.y * z; P[o + 2] = c.z + s.z * z; } } } this.p.needsUpdate = true;
   }
 }
-// ---------------------------------------------------------------- the side view of each gun, given thickness pixel by pixel. Origin in the grip, barrel along -z
-const SIDE = [SIDE2[1], SIDE3[0], S1[2], S1[3], S1[5], SIDE3[2], S1[2], S1[3], SIDE2[1], S1[3]];        // one per gun, in gun.js order
-export const HOLD = [[20, 8, 36, 4, 53, 2, .0165], [16, 13, 44, 10, 79, 8, .0155], [26, 15, 39, 13, 61, 8, .0155], [6, 12, 27, 11, 54, 7, .0145], [29, 21, 46, 23, 63, 16, .0165], [10, 22, 16, 28, 50, 19, .012], [26, 15, 39, 13, 61, 8, .0155], [6, 12, 27, 11, 54, 7, .0145], [20, 8, 36, 4, 53, 2, .0165], [6, 12, 27, 11, 54, 7, .0145]].map(([gx, gy, fx, fy, mx, my, s]) => ({ gx, gy, s, fore: new V(0, (gy - fy) * s, -(fx - gx) * s), muzzle: new V(0, (gy - my) * s, -(mx - gx) * s - .02) }));
+// ---------------------------------------------------------------- the solid guns people hold: the same ones you see in your own hands (armory/). Origin in the grip, barrel along -z
+export const HOLD = MODELS.map(m => ({ fore: new V(...(m.fore || [0, 0, -.2]).slice(0, 3)), muzzle: new V(...m.muz) }));
 // how the player moves when it goes off, in the same order: the names of his frames in Quake
-export const FIRE = ['shotatt', 'shotatt', 'rockatt', 'nailatt', 'rockatt', 'nailatt', 'rockatt', 'nailatt', 'shotatt', 'rockatt'];
-export const MADE = SIDE.length;                           // a new gun needs a row in SIDE, HOLD and FIRE. test/look.test.mjs fails until it has all three
-let geos = null, mat = null; const lin = c => { c /= 255; return Math.max(.012, c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); };
-function build(i) {
-  const [w, h, b] = SIDE[i], d = Uint8Array.from(atob(b), c => c.charCodeAt(0)), { gx, gy, s } = HOLD[i], on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[(y * w + x) * 4 + 3] > 128, T = [0, .9, 1.7, 2.3, 2.6], th = (x, y) => { if (!on(x, y)) return 0; let r = 1; for (; r < 4; r++) for (let a = -r; a <= r; a++) if (!on(x + a, y - r) || !on(x + a, y + r) || !on(x - r, y + a) || !on(x + r, y + a)) return T[r]; return T[4]; };
-  const p = [], n = [], c = [], q = (A, B, C, D, N, col) => { const e = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], f = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], k = (e[1] * f[2] - e[2] * f[1]) * N[0] + (e[2] * f[0] - e[0] * f[2]) * N[1] + (e[0] * f[1] - e[1] * f[0]) * N[2]; for (const v of k > 0 ? [A, B, C, A, C, D] : [A, C, B, A, D, C]) { p.push(...v); n.push(...N); c.push(...col); } };
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on(x, y)) {
-    const o = (y * w + x) * 4, col = [lin(d[o]), lin(d[o + 1]), lin(d[o + 2])], t = th(x, y) * s, z0 = -(x - gx) * s, z1 = z0 - s, y0 = (gy - y) * s, y1 = y0 - s; for (const k of [1, -1]) q([k * t, y0, z0], [k * t, y0, z1], [k * t, y1, z1], [k * t, y1, z0], [k, 0, 0], col);
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = th(x + dx, y + dy) * s; if (u >= t) continue; for (const k of [1, -1]) { if (dx) { const z = dx > 0 ? z1 : z0; q([k * u, y0, z], [k * t, y0, z], [k * t, y1, z], [k * u, y1, z], [0, 0, -dx], col); } else { const Y = dy > 0 ? y1 : y0; q([k * u, Y, z0], [k * t, Y, z0], [k * t, Y, z1], [k * u, Y, z1], [0, -dy, 0], col); } } }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g;
+export const FIRE = ['nailatt', 'shotatt', 'rockatt', 'shotatt', 'rockatt', 'nailatt', 'rockatt', 'rockatt', 'nailatt', 'rockatt', 'light', 'rockatt', 'rockatt', 'light'];
+export const MADE = MODELS.length;                         // a new gun needs a row in FIRE, or test/look.test.mjs fails
+const REST = { t: 0, dt: .016, spin: 0, kick: 0, cyc: 0, charge: 0, full: 1, loaded: true, shots: 0, shots0: 3 };
+// one of these per player. A gun is only built the first time somebody holds it. spin: is it going off right now (0..1)
+export function gunMesh() {
+  const g = new THREE.Group(), have = new Map(), show = w => { let m = have.get(w); if (!m) { m = build(w); m.traverse(o => { if (o.isMesh) o.castShadow = true; }); m.scale.setScalar(1.12); have.set(w, m); g.add(m); } return m; };
+  g.userData = { w: -1, hold: HOLD[0], busy: 0, set(w, dt = .016) { w = HOLD[w] ? w : 0; const m = show(w); if (w !== this.w) { this.w = w; this.hold = HOLD[w]; for (const [k, o] of have) o.visible = k === w; } if (!g.visible) return; REST.t = performance.now() / 1000; REST.dt = Math.min(.05, dt); REST.spin = this.busy; m.userData.model.move?.(m, REST); this.busy = Math.max(0, this.busy - dt * 2); } }; g.userData.set(0); return g;
 }
-export function gunMesh() { geos ||= SIDE.map((_, i) => build(i)); mat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .48, metalness: .35, emissive: 0x333b46 }); const g = new THREE.Group(); geos.forEach((o, i) => { const m = new THREE.Mesh(o, mat); m.visible = !i; g.add(m); }); g.userData = { w: 0, hold: HOLD[0], set(w) { w = HOLD[w] ? w : 0; if (w === this.w) return; this.w = w; this.hold = HOLD[w]; g.children.forEach((m, i) => m.visible = i === w); } }; return g; }

@@ -20,13 +20,17 @@ export class RealFire {
     g.setIndex([0, 1, 2, 0, 2, 3]);
 
     // iPos: (camX, camY, camZ, size)
-    // iMeta: (ageNorm 0..1, seed, kind: 0=flame, 1=smoke, 2=ember, stretchY)
+    // iMeta: (ageNorm 0..1, seed, kind: 0=flame, 1=smoke, 2=ember, 3=jet, stretchY)
+    // iDir: (dirX, dirY, dirZ, lengthStretch) in camera-relative world axes (used by kind=3 jet flames)
     this.iPos = new THREE.InstancedBufferAttribute(new Float32Array(this.maxF * 4), 4);
     this.iMeta = new THREE.InstancedBufferAttribute(new Float32Array(this.maxF * 4), 4);
+    this.iDir = new THREE.InstancedBufferAttribute(new Float32Array(this.maxF * 4), 4);
     this.iPos.setUsage(THREE.DynamicDrawUsage);
     this.iMeta.setUsage(THREE.DynamicDrawUsage);
+    this.iDir.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('iPos', this.iPos);
     g.setAttribute('iMeta', this.iMeta);
+    g.setAttribute('iDir', this.iDir);
     g.instanceCount = 0;
 
     // Separate additive fire layer and normal alpha-blended smoke layer for ultra-realistic depth!
@@ -36,14 +40,29 @@ export class RealFire {
 #include <logdepthbuf_pars_vertex>
 attribute vec4 iPos;
 attribute vec4 iMeta;
+attribute vec4 iDir;
 varying vec2 vUV;
 varying vec4 vMeta;
 void main() {
   vUV = position.xy;
   vMeta = iMeta;
-  vec2 sz = vec2(iPos.w, iPos.w * iMeta.w);
   vec4 mv = modelViewMatrix * vec4(iPos.xyz, 1.0);
-  mv.xy += position.xy * sz;
+  if (iMeta.z > 2.5) {
+    // Velocity-aligned straight flamethrower jet puff (horizontal/aim-aligned, never stuck vertical!)
+    vec3 vd = (modelViewMatrix * vec4(iDir.xyz, 0.0)).xyz;
+    float plen = length(vd.xy);
+    vec2 fwd = plen > 0.001 ? vd.xy / plen : vec2(0.0, 1.0);
+    vec2 right = vec2(fwd.y, -fwd.x);
+    float alongAmt = smoothstep(0.06, 0.45, plen);
+    vec2 axX = mix(vec2(1.0, 0.0), right, alongAmt);
+    vec2 axY = mix(vec2(0.0, 1.0), fwd, alongAmt);
+    float w = iPos.w;
+    float l = iPos.w * (1.0 + alongAmt * iDir.w);
+    mv.xy += axX * (position.x * w) + axY * (position.y * l);
+  } else {
+    vec2 sz = vec2(iPos.w, iPos.w * iMeta.w);
+    mv.xy += position.xy * sz;
+  }
   gl_Position = projectionMatrix * mv;
 #include <logdepthbuf_vertex>
 }`;
@@ -98,6 +117,25 @@ void main() {
   float age = vMeta.x;
   float seed = vMeta.y;
   float kind = vMeta.z;
+
+  if (kind > 2.5) {
+    // Straight pressurized flamethrower jet flame: radial/axial fireball advected along jet axis (+Y), never vertical teardrop
+    vec2 p = vUV;
+    float t = uTime * 7.5 + seed * 13.7;
+    float warp = fbm(vec2(p.x * 2.2, p.y * 1.8 - t) + seed * 4.3) - 0.5;
+    float n = fbm(vec2(p.x * 2.8 + warp * 1.1, p.y * 2.2 - t * 1.35) + seed * 7.1);
+    // Elongated oval along the stream axis (symmetric left/right, sleek bright core)
+    float r = length(vec2(p.x * 1.12, p.y * 0.92)) + (n - 0.5) * (0.48 + 0.25 * age);
+    float lifeFade = smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.35, 1.0, age));
+    float density = smoothstep(0.98, 0.08, r) * lifeFade;
+    if (density < 0.008) discard;
+    float core = (1.0 - smoothstep(0.0, 0.72, length(p))) * (1.0 - age * 0.65);
+    float heat = clamp(density * 0.95 + core * 0.48 + (n - 0.4) * 0.28 - age * 0.32, 0.0, 1.0);
+    vec3 col = fireColor(heat);
+    float alpha = pow(density, 1.15) * 0.80;
+    gl_FragColor = vec4(col * alpha * 1.18, alpha * 0.82);
+    return;
+  }
 
   if (kind > 1.5) {
     // Glowing hot ember spark
@@ -169,16 +207,17 @@ void main() {
     this.F = null;
   }
 
-  spawn(p, v, size, life, kind = 0, stretchY = 1.35, grow = 1.2) {
+  spawn(p, v, size, life, kind = 0, stretchY = 1.35, grow = 1.2, dir = null) {
     if (this.list.length >= this.maxF) this.list.shift();
     this.list.push({
       p: p.clone(),
       v: v ? v.clone() : new V(),
+      dir: dir ? dir.clone() : null,
       size,
       grow,
       life,
       age: 0,
-      kind, // 0=flame, 1=smoke, 2=ember
+      kind, // 0=flame, 1=smoke, 2=ember, 3=jet
       seed: R() * 100,
       stretchY,
     });
@@ -219,41 +258,44 @@ void main() {
     }
   }
 
-  // Spawn a volumetric puff along the live flamethrower jet
+  // Spawn a tight, velocity-aligned volumetric puff along the straight flamethrower jet
   jetPuff(p, dir, ageNorm) {
-    const sz = 0.24 + ageNorm * 1.28;
-    const v = dir.clone().multiplyScalar(1.8 + R() * 1.2);
-    this.spawn(p, v, sz, 0.22 + R() * 0.14, 0, 1.12 + R() * 0.28, 1.15);
-    if (R() < 0.22) {
-      this.spawn(p, v.clone().multiplyScalar(0.5), sz * 1.2, 0.55 + R() * 0.35, 1, 1.0, 1.6);
+    const d = dir.clone().normalize();
+    const sz = 0.14 + ageNorm * 0.54;
+    const v = d.clone().multiplyScalar(5.5 + R() * 2.5);
+    this.spawn(p, v, sz, 0.14 + R() * 0.08, 3, 1.35 + (1 - ageNorm) * 0.65, 1.18, d);
+    if (ageNorm > 0.62 && R() < 0.14) {
+      this.spawn(p, d.clone().multiplyScalar(2.4), sz * 1.1, 0.38 + R() * 0.22, 1, 1.0, 1.45);
     }
-    if (R() < 0.32) {
-      this.spawn(p, v.clone().multiplyScalar(1.3).add(new V((R() - 0.5) * 3, (R() - 0.5) * 3, (R() - 0.5) * 3)), 0.06 + R() * 0.05, 0.45 + R() * 0.35, 2, 1.0, 0.4);
+    if (R() < 0.28) {
+      const ev = d.clone().multiplyScalar(10 + R() * 5).add(new V((R() - 0.5) * 1.4, (R() - 0.5) * 1.4, (R() - 0.5) * 1.4));
+      this.spawn(p, ev, 0.045 + R() * 0.04, 0.26 + R() * 0.2, 2, 1.0, 0.35);
     }
   }
 
-  update(dt, F, toCam) {
+  update(dt, F, toCam, toCamDir = null) {
     if (this.F !== F) { this.F = F; this.list.length = 0; }
     this.uTime.value += dt;
 
     const P = this.iPos.array;
     const M = this.iMeta.array;
+    const D = this.iDir.array;
     let n = 0;
 
-    // Draw smoke first (behind flames), then flames, then embers
+    // Draw smoke first (behind flames), then ground flames, then jet flames, then embers
     const alive = [];
     for (let i = 0; i < this.list.length; i++) {
       const o = this.list[i];
       o.age += dt;
       if (o.age >= o.life) continue;
       o.p.addScaledVector(o.v, dt / 1000);
-      o.v.multiplyScalar(Math.exp(-dt * (o.kind === 1 ? 0.55 : 0.9)));
+      o.v.multiplyScalar(Math.exp(-dt * (o.kind === 1 ? 0.55 : o.kind === 3 ? 0.35 : 0.9)));
       alive.push(o);
     }
     this.list = alive;
 
-    // Sort strictly by kind: smoke (1) -> flame (0) -> ember (2)
-    const order = [1, 0, 2];
+    // Sort strictly by kind: smoke (1) -> flame (0) -> jet (3) -> ember (2)
+    const order = [1, 0, 3, 2];
     for (const k of order) {
       for (let i = 0; i < alive.length && n < this.maxF; i++) {
         const o = alive[i];
@@ -264,6 +306,13 @@ void main() {
         const j = n++ * 4;
         P[j] = t1.x; P[j + 1] = t1.y; P[j + 2] = t1.z; P[j + 3] = sz;
         M[j] = an; M[j + 1] = o.seed; M[j + 2] = o.kind; M[j + 3] = o.stretchY;
+        if (o.dir) {
+          if (toCamDir) toCamDir(o.dir, t2); else t2.copy(o.dir);
+          t2.normalize();
+          D[j] = t2.x; D[j + 1] = t2.y; D[j + 2] = t2.z; D[j + 3] = o.stretchY;
+        } else {
+          D[j] = 0; D[j + 1] = 0; D[j + 2] = -1; D[j + 3] = 1;
+        }
       }
     }
 
@@ -276,6 +325,9 @@ void main() {
       this.iMeta.clearUpdateRanges();
       this.iMeta.addUpdateRange(0, n * 4);
       this.iMeta.needsUpdate = true;
+      this.iDir.clearUpdateRanges();
+      this.iDir.addUpdateRange(0, n * 4);
+      this.iDir.needsUpdate = true;
     }
   }
 }

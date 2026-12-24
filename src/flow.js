@@ -1,0 +1,79 @@
+// flow.js v1.0 - what makes digging a game: ore that shows through the rock ahead and that you slide into, a chain that makes you faster, an overdrive that wants cooling, and now and then a glowing box
+// burrow.js drills, this says how fast and what turns up. The numbers it works with are in law.js
+import * as THREE from 'three'; import * as M from './main.js'; import { S } from './main.js'; import * as BW from './burrow.js'; import * as DG from './dig.js'; import * as snd from './audio.js'; import * as AR from './arsenal.js'; import * as WD from './deep.js'; import { axis, I } from './input.js'; import { mp } from './mp.js'; import { left, law, bite } from './law.js'; import { WORLDS } from './cores/worlds/index.js'; import { label } from './cmd.js';
+const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, R = Math.random, t1 = new V(), t2 = new V(), t3 = new V(), RIGHT = new V(), UP = new V();
+export const TOP = 20, PER = .07, HOT = 1.6, CREW = .2;       // links in the longest chain, what each adds, the overdrive, a friend
+export const FL = { chain: 0, best: 0, heat: 0, stuck: 0, rush: 0, crew: 0, mult: 1, mean: 1.3, ores: [], dug: 0, since: 0, next: 150, box: null, od: 0, hint: 0, hits: 0, last: -9 };
+let grp, world, ui, sideways = 0, upways = 0, gap = 2, seen = '', clock = 0; const G = {}, MAT = {};
+// what an ore is: colour, what it says
+const KIND = { gold: { c: 0xffc23a }, cool: { c: 0x46e6ff }, gas: { c: 0xff3b2a }, lode: { c: 0xff7af0 } };
+export const reach = b => WORLDS[b?.key]?.chamber.R || 0;     // metres: how big the hollow at the middle is
+export const toGo = (b, p) => { const r = reach(b); return r ? Math.max(0, p.length() * 1000 - r) : Infinity; };
+// ---------------------------------------------------------------- the drill asks. dir: where it goes. W A S D slide it across, so that you can get at the ore
+export function steer(dir, m, up, dt) {
+  const a = axis(), k = 1 - Math.exp(-dt * 5); sideways += (a.side - sideways) * k; upways += (clamp(a.fwd - (I.hold.boost && I.sy > -.2 ? 1 : 0), -1, 1) - upways) * k; RIGHT.crossVectors(m.h, up).normalize(); UP.crossVectors(RIGHT, dir).normalize(); if (Math.abs(sideways) + Math.abs(upways) > .01) dir.addScaledVector(RIGHT, sideways * .62).addScaledVector(UP, upways * .62).normalize(); return dir;
+}
+export function speed(dt, under) {
+  const push = axis().boost && !FL.stuck; FL.od += ((push ? 1 : 0) - FL.od) * (1 - Math.exp(-dt * 6));
+  if (push) { FL.heat += dt / 8; if (FL.heat >= 1) { FL.heat = 1; FL.stuck = 3; FL.chain = Math.floor(FL.chain / 2); snd.play('rel_empty', .6); BW.B.note = { text: 'OVERHEATED', t: 2.4 }; } } else FL.heat = Math.max(0, FL.heat - dt / (FL.stuck ? 3.2 : 11)); if (FL.stuck && (FL.stuck -= dt) <= 0) FL.stuck = 0;
+  FL.rush = Math.max(0, FL.rush - dt); const k = (1 + PER * Math.min(TOP, FL.chain)) * (1 + (HOT - 1) * FL.od) * (FL.stuck ? .6 : 1) * (1 + CREW * Math.min(3, FL.crew)) * (FL.rush > 0 ? 1.5 : 1) * (BW.bertha() ? 3 : 1); FL.mult += (Math.min(9, k) - FL.mult) * (1 - Math.exp(-dt * 4)); FL.mean += (FL.mult - FL.mean) * (1 - Math.exp(-dt / 40)); return FL.mult;
+}
+// one more link of the tunnel. Lays out what comes next
+export function bored(tip, r, f, under) {
+  if (under < 12) return; if (!FL.box && FL.since > FL.next && AR.AR.ready && under > 30) box(tip, r, f); if ((gap -= 1) > 0 || FL.ores.length > 5) return;
+  const v = BW.B.drill?.speed || 0; if (!v) { gap = 2; return; } const ahead = clamp(v * 2.3 / (r * 1000), 3.2, 9) * r, a = R() * 6.283, far = r * (.35 + R() * (.55 + Math.min(.55, FL.chain * .04))), x = R(), kind = FL.chain && FL.chain % 12 === 11 && !FL.rush ? 'lode' : FL.heat > .5 && x < .5 ? 'cool' : x < .13 ? 'cool' : x < (FL.hits > 6 ? .29 : 0) ? 'gas' : 'gold';
+  t1.set(R() - .5, R() - .5, R() - .5).cross(f).normalize(); t2.crossVectors(f, t1); lay(tip.clone().addScaledVector(f, ahead).addScaledVector(t1, Math.cos(a) * far).addScaledVector(t2, Math.sin(a) * far), r, kind); gap = clamp(v * (kind === 'gas' ? .9 : 1.5) / (r * 950), 1.5, 6);
+}
+export function blasted(c, r) { FL.since += 6; for (const o of [...FL.ores]) if (o.p.distanceTo(c) < r * 1.3) take(o); }          // a relic took a lump out: what was in it is yours
+function lay(p, r, kind) {
+  const k = KIND[kind], g = new THREE.Group(), s = r * 1000, gem = new THREE.Mesh(kind === 'gas' ? G.gas : G.ore, MAT[kind]), glow = new THREE.Sprite(MAT[kind + 'G']), ring = new THREE.Mesh(G.ring, MAT[kind + 'R']); gem.scale.setScalar(s * .2); glow.scale.setScalar(s * 1.5); ring.scale.setScalar(s * .42); for (const o of [gem, glow, ring]) { o.frustumCulled = false; o.renderOrder = 9; g.add(o); } grp.add(g); FL.ores.push({ p, r, kind, g, gem, ring, t: 0, c: k.c });
+}
+const drop = o => { o.g.removeFromParent(); const i = FL.ores.indexOf(o); if (i >= 0) FL.ores.splice(i, 1); };
+function take(o) {
+  drop(o); const n = new THREE.Color(o.c), col = [n.r, n.g, n.b], at = o.p; for (let i = 0; i < 22; i++) M.emit(t1.copy(at).addScaledVector(t2.set(R() - .5, R() - .5, R() - .5), o.r * .4), t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(o.r * 2.2), .4 + R() * .5, (.12 + R() * .22) * o.r / .0017, col, .95);
+  if (o.kind === 'gas') { FL.chain = Math.floor(FL.chain * .4); FL.heat = Math.min(.97, FL.heat + .25); S.shake = Math.max(S.shake, 2.2); snd.play('bd_explode1', .7, .8); pop('GAS!', '#ff6a5a'); return; }
+  FL.chain++; FL.hits++; FL.last = clock; FL.best = Math.max(FL.best, FL.chain); FL.heat = Math.max(0, FL.heat - (o.kind === 'cool' ? .6 : .13)); if (o.kind === 'cool' && FL.stuck) FL.stuck = .01; S.shake = Math.max(S.shake, .5); const step = [0, 2, 4, 7, 9][FL.chain % 5] + 12 * Math.min(1, Math.floor(FL.chain / 5) * .5); snd.play('ui_combo', .5, 2 ** (step / 12)); WD.loot(1); if (o.kind === 'cool') snd.play('ui_vein', .5, 1.2);
+  if (o.kind === 'lode') { FL.rush = 7; snd.play('ui_vein', .9, .8); S.shake = Math.max(S.shake, 1.6); WD.loot(5); BW.B.note = { text: 'MOTHER LODE', t: 3 }; pop('MOTHER LODE', '#ff9df4'); } else pop(FL.chain > 1 ? `x${FL.chain}` : '+1', o.kind === 'cool' ? '#7df1ff' : '#ffd36a');
+}
+function miss(o) { drop(o); if (o.kind === 'gas') { FL.hits++; return; } if (FL.chain > 1) FL.chain = Math.max(0, FL.chain - Math.max(1, Math.round(FL.chain * .25))); }
+// ---------------------------------------------------------------- the box: a hollow in the rock right ahead with something huge in it. The longer without one the sooner it comes, and the first comes early
+export function pickRelic(list, had, r = R()) { const L = list.filter(w => !had.includes(w.idx)), use = L.length ? L : list, W = use.map(w => w.tier >= 3 ? 1 : 2), n = W.reduce((a, b) => a + b, 0); let x = r * n; for (let i = 0; i < use.length; i++) if ((x -= W[i]) <= 0) return use[i]; return use.at(-1); }
+function box(tip, r, f) {
+  const w = pickRelic(AR.AR.list, AR.AR.inv.map(i => i.idx)); if (!w) return; const wide = Math.max(r * 1.9, .0042), at = tip.clone().addScaledVector(f, r * 5 + wide); if (DG.under(at) < 25 || toGo(S.F.b, at) < wide * 4000 || DG.near(at, wide)) return; if (!DG.bore(at.clone(), wide)) return;
+  const floor = at.clone().addScaledVector(t1.copy(at).normalize(), -wide * .55), big = Math.max(1.5, wide * 1000 * .3); AR.spawnGroundDrop(w.idx, w.ammo, floor, '', mp.on, null, big); FL.box = { p: at, r: wide, w, t: 0, in: 0 }; FL.since = 0; FL.next = 280 + R() * 190; snd.play('rel_near', .8, .8);
+}
+// a new layer: the rock gives way into a hall. Only a few of these on the way, and they are the milestones
+export function breakthrough(z, name) {
+  const D = BW.B.drill; if (!D) return; const r = BW.size(BW.B.depth), f = D.dir, c = D.p.clone().addScaledVector(f, r * 3); if (toGo(S.F.b, c) < r * 12000) return; for (const [a, b, k] of [[0, 0, 2.6], [1.5, .8, 2.2], [-1.4, 1, 2.1], [.2, 2.2, 2]]) { t1.crossVectors(f, S.man.h); if (t1.lengthSq() < .01) t1.crossVectors(f, t2.set(.3, 1, .1)); t1.normalize(); DG.bore(c.clone().addScaledVector(t1, a * r).addScaledVector(f, b * r), k * r); }
+  BW.B.pause = 2.4; S.shake = Math.max(S.shake, 2.4); snd.play('ui_zone', .85); FL.rush = Math.max(FL.rush, 4); pop(name, '#fff');
+}
+// seconds to the middle if you go on like this
+export const eta = () => { const b = S.F.b, r = reach(b), D = b.R * 1000 - r; return left(D, law(b.R), D - Math.max(0, S.man.pos.length() * 1000 - r)) / Math.max(.5, FL.mean); };
+export { bite };
+// ---------------------------------------------------------------- every picture
+let popT = 0; function pop(t, c) { if (!ui) return; ui.pop.textContent = t; ui.pop.style.color = c; ui.pop.classList.remove('go'); void ui.pop.offsetWidth; ui.pop.classList.add('go'); popT = 1.1; }
+export function update(dt) {
+  if (!grp) return; clock += dt; const D = BW.B.drill, b = S.F.b, on = S.mode === 'WALK' && BW.B.depth > 3 && !S.dead; if (!on) { if (FL.ores.length) for (const o of [...FL.ores]) drop(o); if (S.dead || !BW.B.depth) { FL.chain = 0; FL.box = null; FL.rush = 0; } }
+  FL.crew = 0; if (on) for (const o of mp.others.values()) if (o.s && !o.away && o.body === b && o.mode === 2 && o.deep > 8 && o.man.distanceTo(S.man.pos) < Math.max(2, BW.size(BW.B.depth) * 60)) FL.crew++;
+  if (!D) { FL.od = 0; FL.heat = Math.max(0, FL.heat - dt / 6); FL.stuck = Math.max(0, FL.stuck - dt); if (FL.chain && clock - FL.last > 9) { FL.chain--; FL.last = clock - 7.5; } } else { FL.dug += dt; FL.since += dt; if (FL.dug < 45 && FL.hint < 1) FL.hint = 1; }
+  grp.visible = on; if (on) { grp.quaternion.copy(b.q); const eye = M.camF; for (const o of [...FL.ores]) {
+    o.t += dt; const head = D ? D.p : S.man.pos, d = t1.copy(o.p).sub(head), l = d.length(), al = D ? d.dot(D.dir) : l, side = D ? Math.sqrt(Math.max(0, l * l - al * al)) : l; if (D && al < o.r * 1.05 && side < o.r * (o.kind === 'gas' ? .62 : .98)) { take(o); continue; } if (D && al < -o.r * .2 || l > o.r * 26 || o.t > 14 && !D) { miss(o); continue; }
+    o.g.position.copy(t1.copy(o.p).sub(eye)).multiplyScalar(1000); o.gem.rotation.set(o.t * 1.3, o.t * 2.1, 0); const k = Math.min(1, o.t * 4), pulse = 1 + .16 * Math.sin(o.t * 9); o.g.scale.setScalar(k); o.ring.scale.setScalar(o.r * 1000 * (.36 + .3 * clamp(al / (o.r * 7), 0, 1)) * pulse); o.ring.quaternion.copy(t1q.copy(b.qInv).multiply(M.cam.quaternion));
+  } }
+  if (FL.box) { const q = FL.box, l = q.p.distanceTo(S.man.pos); q.t += dt; snd.loop('rel_hum', clamp(1.2 - l / (q.r * 7), 0, .8)); if (!q.in && l < q.r * 1.5) { q.in = 1; BW.B.pause = 1.7; BW.B.note = { text: 'SOMETHING IS IN HERE', t: 3 }; S.shake = Math.max(S.shake, 1.2); } if (!on || l > q.r * 40 || q.in && !AR.AR.drops.some(d => d.big && d.p.distanceTo(q.p) < q.r * 2)) { FL.box = null; snd.loop('rel_hum', 0); } }
+  panel(dt, on && (D || clock - FL.last < 5));
+}
+const t1q = new THREE.Quaternion();
+function panel(dt, on) {
+  ui.el.classList.toggle('off', !on || !S.ui); if (!on) return; if (popT > 0 && (popT -= dt) <= 0) ui.pop.classList.remove('go'); const k = FL.mult.toFixed(1), key = [k, FL.chain, FL.crew, FL.stuck > 0, FL.rush > 0, Math.round(FL.heat * 40)].join(); if (key === seen) return; seen = key;
+  ui.x.textContent = `×${k}`; ui.x.style.color = FL.stuck ? '#ff6a5a' : FL.rush ? '#ff9df4' : FL.mult > 2 ? '#ffce54' : '#eaf6ff'; ui.n.textContent = FL.chain ? `CHAIN ${FL.chain}` : 'NO CHAIN'; ui.c.textContent = FL.crew ? `CREW +${Math.min(3, FL.crew) * 20}%` : ''; ui.h.style.width = FL.heat * 100 + '%'; ui.h.style.background = FL.stuck ? '#ff4a34' : FL.heat > .7 ? '#ff8a34' : '#46e6ff'; ui.t.textContent = FL.stuck ? 'OVERHEATED' : FL.hits < 5 ? (M.touch ? 'Slide the stick to hit the gold' : 'W A S D: slide into the gold') : FL.dug < 160 ? (M.touch ? 'Hold boost for overdrive, blue cools it' : `${label('speed', 'SHIFT')}: overdrive. Blue ore cools it, red is gas`) : FL.rush ? 'MOTHER LODE' : '';
+}
+export function init(w) {
+  world = w; grp = new THREE.Group(); grp.visible = false; w.scene.add(grp); w.hide.push(grp); G.ore = new THREE.OctahedronGeometry(1, 0); G.gas = new THREE.IcosahedronGeometry(1, 1); G.ring = new THREE.TorusGeometry(1, .055, 6, 28);
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), q = x.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, 'rgba(255,255,255,.95)'); q.addColorStop(.25, 'rgba(255,255,255,.4)'); q.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = q; x.fillRect(0, 0, 64, 64); const map = new THREE.CanvasTexture(c), see = { transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending };          // seen through the rock: that is what the drill's ore finder is for
+  for (const [k, o] of Object.entries(KIND)) { MAT[k] = new THREE.MeshBasicMaterial({ color: o.c, ...see, opacity: .95 }); MAT[k + 'G'] = new THREE.SpriteMaterial({ map, color: o.c, ...see, opacity: .6 }); MAT[k + 'R'] = new THREE.MeshBasicMaterial({ color: o.c, ...see, opacity: .8 }); }
+  const css = document.createElement('style'); css.textContent = `#flow{position:fixed;left:50%;top:62%;transform:translateX(-50%);z-index:3;pointer-events:none;text-align:center;font:800 11px/1.5 "JetBrains Mono",monospace;letter-spacing:.08em;color:#bcd7e8;text-shadow:0 1px 4px #000,0 0 12px #000;width:260px}
+#flow .x{font-size:30px;line-height:1;letter-spacing:0;font-variant-numeric:tabular-nums}#flow .r{display:flex;justify-content:center;gap:12px}#flow .c{color:#56f09a}#flow u{display:block;height:5px;width:150px;margin:5px auto 4px;background:rgba(8,20,32,.75);border-radius:3px;text-decoration:none;overflow:hidden}#flow u i{display:block;height:100%;width:0;border-radius:3px}
+#flow .t{font-weight:600;letter-spacing:0;color:#dfeefa}#pop{position:fixed;left:50%;top:40%;transform:translate(-50%,0);z-index:3;pointer-events:none;font:800 34px "JetBrains Mono",monospace;text-shadow:0 2px 10px #000;opacity:0;white-space:nowrap}#pop.go{animation:flowpop 1s ease-out}@keyframes flowpop{0%{opacity:0;transform:translate(-50%,24px) scale(.6)}18%{opacity:1;transform:translate(-50%,0) scale(1.12)}100%{opacity:0;transform:translate(-50%,-52px) scale(1)}}.touch #flow{top:54%}`; document.head.append(css);
+  const el = Object.assign(document.createElement('div'), { id: 'flow', className: 'off' }); el.innerHTML = '<div class="x"></div><u><i></i></u><div class="r"><span class="n"></span><span class="c"></span></div><div class="t"></div>'; const p = Object.assign(document.createElement('div'), { id: 'pop' }); document.body.append(el, p); const s = k => el.querySelector(k); ui = { el, pop: p, x: s('.x'), h: s('u i'), n: s('.n'), c: s('.c'), t: s('.t') };
+}

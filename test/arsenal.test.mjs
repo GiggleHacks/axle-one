@@ -1,45 +1,17 @@
-// arsenal.test.mjs - the ten guns everybody has, the found weapons (tools/curate_guns.py) and that none of them is out of line, the creatures (tools/curate_monsters.py)
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'fs';
+// arsenal.test.mjs - the eight guns everybody carries, the digging relics and the Ripper, and the creatures (tools/curate_monsters.py)
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'fs';
+import { MODELS } from '../src/armory/index.js';
+const gunSrc = fs.readFileSync('src/gun.js', 'utf8'), weapons = JSON.parse(fs.readFileSync('public/arsenal/weapons.json', 'utf8')), monsters = JSON.parse(fs.readFileSync('public/arsenal/monsters.json', 'utf8')), have = n => fs.existsSync(`public/snd/${n}.mp3`);
 
-const gunSrc = fs.readFileSync('src/gun.js', 'utf8');
-const weapons = JSON.parse(fs.readFileSync('public/arsenal/weapons.json', 'utf8'));
-const monsters = JSON.parse(fs.readFileSync('public/arsenal/monsters.json', 'utf8'));
-
-test('default spawn loadout matches voted 10 weapons (AWP, AK-47, Laser Mine in; Sniper Rifle out)', () => {
+test('the eight guns, each with its own model', () => {
   const names = gunSrc.match(/NAMES = \[([^\]]+)\]/)[1].match(/'[^']+'/g).map(s => s.slice(1, -1));
-  assert.deepEqual(names, ['LMG', 'AWP', 'ROCKET LAUNCHER', 'PLASMA GUN', 'BFG 9000', 'GAUNTLET', 'GRENADE LAUNCHER', 'FLAMETHROWER', 'AK-47', 'LASER MINE']);
+  assert.deepEqual(names, ['MACHINE GUN', 'SNIPER', 'ROCKET LAUNCHER', 'SHOTGUN', 'BFG', 'DIGGING GUN', 'GRENADE LAUNCHER', 'EARTHBREAKER']); assert.equal(MODELS[5].id, 'drill', 'burrow.js wants the digging gun at 5'); assert.ok(MODELS.length >= names.length + weapons.length); assert.equal(new Set(MODELS.map(m => m.id)).size, MODELS.length);
 });
-
-test('the found weapons: few and all different, animated, no pistols, own picture and sound, finite ammo', () => {
-  assert.ok(weapons.length >= 25 && weapons.length <= 45, 'quality over quantity: ' + weapons.length); assert.equal(new Set(weapons.map(w => w.idx)).size, weapons.length);
-  assert.ok(!weapons.some(w => /uac\s*flamethrower/i.test(w.name || '') || w.id === 'bloom-flamethrower'), 'UAC FlameThrower must be removed');
-  const sprs = new Set(), snds = new Set(), kinds = new Set();
-  const pistolRe = /\b(pistol|revolver|handgun|glock|deagle|beretta|luger|derringer|sidearm|autoloader)\b/i;
-  for (const w of weapons) {
-    assert.ok(w.f.length >= 2, `${w.name} must be animated`);
-    assert.ok(!pistolRe.test(w.name), `${w.name} must not be a pistol`);
-    assert.ok(w.ammo >= 15 && Number.isFinite(w.ammo), `${w.name} ammo must be generous & finite`);
-    assert.ok(fs.existsSync('public/' + w.spr), `missing sprite ${w.spr}`);
-    assert.ok(fs.existsSync('public/' + w.snd), `missing sound ${w.snd}`);
-    sprs.add(w.spr);
-    snds.add(w.snd);
-    kinds.add(w.kind);
-  }
-  assert.equal(sprs.size, weapons.length, 'unique weapon sprite sheets');
-  assert.equal(snds.size, weapons.length, 'unique weapon sound files');
-  assert.ok(kinds.size >= 10, `expected high weapon variety, got ${kinds.size} archetypes`);
-  assert.ok(weapons.some(w => w.cr >= 3), 'some weapons blow massive holes in terrain');
-  assert.equal(new Set(weapons.map(w => w.name)).size, weapons.length, 'no two of the same name');
-  for (const t of [0, 1, 2, 3]) assert.ok(weapons.filter(w => w.tier === t).length >= 5, 'enough of grade ' + t);
-  assert.ok(weapons.filter(w => w.cr >= 2).length <= 4, 'only a few dig big holes');
-});
-
-test('no found weapon is out of line: what one does in a second goes by its grade', () => {
-  const dps = w => w.dmg * w.cnt * 35 / w.rate, top = [215, 230, 300, 350];          // the LMG does about 150, the AK-47 230
-  for (const w of weapons) { assert.ok(dps(w) <= top[w.tier], `${w.name}: ${dps(w) | 0} a second`); assert.ok(dps(w) >= 80, `${w.name}: ${dps(w) | 0} a second`); assert.ok(w.dmg * w.cnt <= 450, w.name); assert.ok(w.ammo * w.rate / 35 <= 150, `${w.name} never runs dry`); }
-  const mean = t => { const L = weapons.filter(w => w.tier === t).map(dps); return L.reduce((a, b) => a + b, 0) / L.length; }; assert.ok(mean(0) < mean(1) && mean(1) < mean(2) && mean(2) < mean(3), [0, 1, 2, 3].map(mean).join());
+test('every sound a gun asks for is there', () => { for (const f of ['gun', 'specials', 'arsenal', 'ripper', 'flow', 'find']) for (const [, n] of fs.readFileSync(`src/${f}.js`, 'utf8').matchAll(/'((?:arm|rel|rip|ui)_[a-z_]+)'/g)) assert.ok(have(n), `${f}.js plays ${n}`); });
+test('the relics: few, all for digging, and the Ripper apart from them', () => {
+  const rel = weapons.filter(w => w.kind !== 'ripper'); assert.ok(rel.length >= 4 && rel.length <= 8, 'rare means few'); assert.equal(weapons.filter(w => w.kind === 'ripper').length, 1); assert.equal(new Set(weapons.map(w => w.idx)).size, weapons.length);
+  for (const w of weapons) { assert.equal(MODELS[w.vis].id, w.id, w.name + ' has its own model'); assert.ok(Number.isFinite(w.ammo) && w.ammo > 0 && w.unit && w.traits, w.name); assert.ok(fs.existsSync('public/' + w.icon), 'missing picture ' + w.icon); assert.ok(w.cr >= 2, w.name + ' digs'); assert.ok(w.idx < 250, 'the server takes no more'); }
+  assert.ok([3, 4].includes(weapons.find(w => w.kind === 'ripper').ammo)); assert.equal(new Set(rel.map(w => w.kind)).size, rel.length, 'no two do the same');
 });
 
 test('the creatures: the good ones only, each with its own pictures, its own three sounds, a hitbox off its pictures, 4 behaviors, surface/underground/deep habitats', () => {
@@ -62,4 +34,3 @@ test('the creatures: the good ones only, each with its own pictures, its own thr
   assert.deepEqual([...behs].sort(), ['aggressive', 'charger', 'indifferent', 'passive']);
   assert.deepEqual([...habs].sort(), ['deep', 'surface', 'ultra_rare', 'underground']);
 });
-

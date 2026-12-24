@@ -1,10 +1,13 @@
-// monsters.js v2.0 - what you see is what you hit: every picture stands upright on its feet and is hit exactly where its frame has something in it. They die in their own pictures, or burst into pieces.
-// wild alien creatures: a few wander about, next to none on the silent worlds, and some are dug up from deep down. nest.js sends them in waves.
-// Recovered from the live v1.12.4, whose source was never pushed: names and comments are new, the working is the same
+// monsters.js v3.0 - 20 doubling alien waves (4..2,097,152): only wave-worthy monsters invade, every doubling wave unlocks brand-new species, monsters spawn far away above ground in crisp view so you can zoom in and watch them come, and abandoned waves persist both locally and on the multiplayer server so whoever lands next has to deal with them.
 import * as THREE from 'three';
 import * as M from './main.js'; import { S, cam, groundAt, small, solid, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as DG from './dig.js'; import { bleed, gibs } from './blood.js'; import { spawnRewardFountain } from './arsenal.js'; import { cast } from './sight.js'; import { pace } from './spawns.js'; import { role } from './hive.js'; import * as BD from './build.js'; import { cellOf } from './repair.js';
+import { MAX_WAVES, SIZES as WAVES, isWaveMonster, order as waveOrder, waveRoster, pickForWave, waveHpMul, waveSpdMul, waveDmgMul } from './gnosis-waves.js';
 const V = THREE.Vector3, QU = THREE.Quaternion;
-let t1 = new V(), t2 = new V(), t3 = new V(), tu = new V(), qa = new QU(), R = Math.random, clamp = THREE.MathUtils.clamp, TIC = 1 / 35, VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', NONE = /[?&]noaliens/.test(location.search), LONELY = new Set(["phobos", "deimos", "europa", "enceladus", "pluto", "triton", "mimas", "vesta", "ceres", "charon", "iapetus", "miranda", "oberon", "ariel", "umbriel", "rhea", "dione", "tethys"]), MON = { list: [], ready: false, live: [], bolts: [], chest: null, kills: 0 }, texes = new Map(), grp, hud, world, plane, shards, boltG, hurtEl, onBody = "", nextAt = 0, stirredAt = -99;
+let t1 = new V(), t2 = new V(), t3 = new V(), tu = new V(), qa = new QU(), R = Math.random, clamp = THREE.MathUtils.clamp, TIC = 1 / 35, VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', NONE = /[?&]noaliens/.test(location.search);
+const PREP = Array.from({ length: MAX_WAVES }, (_, i) => Math.min(26, 12 + i * 2)), FAR_MIN = 210, FAR_MAX = 380;
+let LONELY = new Set(["phobos", "deimos", "europa", "enceladus", "pluto", "triton", "mimas", "vesta", "ceres", "charon", "iapetus", "miranda", "oberon", "ariel", "umbriel", "rhea", "dione", "tethys"]);
+let MON = { list: [], ready: false, live: [], bolts: [], wave: null, chest: null, kills: 0 }, texes = new Map(), grp, hud, world, plane, shards, boltG, bar, hurtEl, onBody = "", nextAt = 0, stirredAt = -99, syncT = 0, waveOrd = null;
+const PERSIST = new Map();                                                     // saved waves & surviving monsters per planet key when you leave
 function hash(n) {
   let t = 2166136261;
   for (let e = 0; e < n.length; e++) t ^= n.charCodeAt(e), t = Math.imul(t, 16777619) >>> 0;
@@ -20,8 +23,8 @@ function texOf(n) {
   let e = MON.list[n];
   return e ? (t = new THREE.TextureLoader().load(e.spr + "?v=" + VER), t.colorSpace = THREE.SRGBColorSpace, t.magFilter = THREE.NearestFilter, t.minFilter = THREE.LinearFilter, t.generateMipmaps = false, t.flipY = false, texes.set(n, t), t) : null;
 }
-function matOf(n) {
-  let t = texOf(n.idx), [e, i, s] = n.box, o = Math.max(1, Math.ceil((Math.max(...n.w.map((a) => a[0]), ...n.a.map((a) => a[0]), ...n.d.map((a) => a[0]), n.idle) + 1) / s)), r = new THREE.ShaderMaterial({ uniforms: { map: { value: t }, uUV: { value: new THREE.Vector4(0, 0, 1 / s, 1 / o) }, uLit: { value: 1 }, uFlash: { value: 0 }, uAlpha: { value: 1 }, uBreak: { value: 0 }, uSc: { value: new THREE.Vector2(1, 1) }, uTint: { value: new V(n.bl[0] * 0.25 + 0.1, n.bl[1] * 0.25 + 0.1, n.bl[2] * 0.25 + 0.1) } }, transparent: true, depthWrite: true, side: THREE.DoubleSide, vertexShader: `#include <common>
+function matOf(n, isWave = false) {
+  let t = texOf(n.idx), [e, i, s] = n.box, o = Math.max(1, Math.ceil((Math.max(...n.w.map((a) => a[0]), ...n.a.map((a) => a[0]), ...n.d.map((a) => a[0]), n.idle) + 1) / s)), r = new THREE.ShaderMaterial({ uniforms: { map: { value: t }, uUV: { value: new THREE.Vector4(0, 0, 1 / s, 1 / o) }, uLit: { value: 1 }, uFlash: { value: 0 }, uAlpha: { value: 1 }, uBreak: { value: 0 }, uWave: { value: isWave ? 1 : 0 }, uSc: { value: new V(1, 1) }, uTint: { value: new V(n.bl[0] * 0.25 + 0.1, n.bl[1] * 0.25 + 0.1, n.bl[2] * 0.25 + 0.1) } }, transparent: true, depthWrite: true, side: THREE.DoubleSide, vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
 varying vec2 vUv;
 uniform float uBreak; uniform vec2 uSc; attribute vec2 aC; attribute vec4 aR;
@@ -37,7 +40,7 @@ void main() {
 #include <logdepthbuf_pars_fragment>
 uniform sampler2D map;
 uniform vec4 uUV;
-uniform float uLit, uFlash, uAlpha, uBreak;
+uniform float uLit, uFlash, uAlpha, uBreak, uWave;
 uniform vec3 uTint;
 varying vec2 vUv;
 void main() {
@@ -45,7 +48,8 @@ void main() {
   vec2 uv = uUV.xy + vec2(vUv.x, 1.0 - vUv.y) * uUV.zw;
   vec4 t = texture2D(map, uv);
   if (t.a < 0.35) discard;
-  vec3 c = t.rgb * max(0.32, uLit) + t.rgb * uTint * 0.24;
+  float minLit = mix(0.32, 0.78, uWave);
+  vec3 c = t.rgb * max(minLit, uLit) + t.rgb * uTint * mix(0.24, 0.42, uWave);
   c = mix(c, vec3(1.5, 1.4, 1.4), uFlash);
   if (uBreak > 0.) c += (uTint * 3. + vec3(1.2, .5, .1)) * pow(max(0., 1. - uBreak * 1.6), 2.) * (.4 + t.r);
   gl_FragColor = vec4(c, t.a * uAlpha);
@@ -58,7 +62,7 @@ function frame(n, t) {
 }
 async function init(n, t) {
   hud = n, world = t, grp = new THREE.Group(), world.scene.add(grp), world.hide.push(grp), plane = new THREE.PlaneGeometry(1, 1), plane.translate(0, 0.5, 0), shards = shardGeo(9), boltG = new THREE.IcosahedronGeometry(0.18, 1), page(), DG.D.onBlast = (s, o, r) => stirred(s, o, r);
-  let e = mpx.drones, i = mpx.dhit;
+  let e = mpx.drones, i = mpx.dhit, prevWaveGot = mpx.waveGot;
   mpx.drones = () => {
     let s = e(), o = MON.live.filter((r) => !r.dead);
     return o.length ? [...s, ...o] : s;
@@ -66,10 +70,15 @@ async function init(n, t) {
     if (!s.alien) return i(s, o, r);
     let a = o === 24 ? r : { 0: 13 * r, 2: 110 * r, 3: 38, 5: 45, 8: 28, 9: 18, 10: 16, 12: 340 * r, 26: 100 * r, 13: 24 * r, 14: 45, 15: 140 * r, 17: 26, 29: 190 * r }[o] ?? 20 * r;
     damageMonster(s, a, "you", o);
+  }, mpx.waveGot = (b, st) => {
+    if (b === "gnosis") { prevWaveGot?.(b, st); return; }
+    if (!st || !MON.ready) return;
+    if (S.F.b?.key === b && !MON.wave && !PERSIST.has(b)) restoreFromNet(b, st);
+    else if (!PERSIST.has(b)) PERSIST.set(b, { net: st });
   };
   try {
     let s = await fetch("arsenal/monsters.json?v=" + VER);
-    s.ok && (MON.list = await s.json(), MON.ready = true);
+    s.ok && (MON.list = await s.json(), MON.ready = true, waveOrd = waveOrder(MON.list));
   } catch (s) {
     console.error("monsters load", s);
   }
@@ -77,13 +86,24 @@ async function init(n, t) {
 function page() {
   let n = document.createElement("style");
   n.textContent = `
-#mhurt{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(ellipse at center,transparent 46%,rgba(175,18,52,.78))}`, document.head.append(n), hurtEl = document.createElement("div"), hurtEl.id = "mhurt", document.body.append(hurtEl);
+#wavebar{position:fixed;left:50%;top:56px;transform:translateX(-50%);z-index:11;display:none;align-items:center;gap:12px;background:rgba(16,6,12,.86);border:1px solid rgba(255,77,109,.65);border-radius:8px;padding:8px 16px;font:700 12.5px "JetBrains Mono",monospace;color:#ffe6ec;box-shadow:0 6px 28px rgba(0,0,0,.65),0 0 22px rgba(255,77,109,.18);backdrop-filter:blur(6px);white-space:nowrap}
+#wavebar.prep{background:rgba(6,16,28,.88);border-color:rgba(52,214,244,.65);color:#dff6ff;box-shadow:0 6px 28px rgba(0,0,0,.65),0 0 22px rgba(52,214,244,.16)}
+#wavebar button{font:700 11.5px "JetBrains Mono",monospace;border:0;border-radius:4px;padding:5px 10px;cursor:pointer;background:#34d6f4;color:#041a24}
+#wavebar button.b2{background:#56f09a;color:#041a10}
+#mhurt{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(ellipse at center,transparent 46%,rgba(175,18,52,.78))}
+body.touch #wavebar{top:auto;bottom:215px;font-size:11px;gap:7px;padding:6px 10px}`, document.head.append(n), bar = document.createElement("div"), bar.id = "wavebar", bar.innerHTML = '<span id="wb-txt"></span><button id="wb-bld" class="b2">BUILD [B]</button><button id="wb-go">READY NOW</button>', document.body.append(bar), bar.querySelector("#wb-go").onclick = () => {
+    MON.wave?.prep > 0 && (MON.wave.prep = 0.2);
+  }, bar.querySelector("#wb-bld").onclick = () => window.AX?.action?.("build"), hurtEl = document.createElement("div"), hurtEl.id = "mhurt", document.body.append(hurtEl);
 }
-function choose(n, t) {
+function choose(n, t, e = false) {
   if (!MON.list.length) return null;
+  if (e) {
+    waveOrd ||= waveOrder(MON.list);
+    const k = MON.wave ? MON.wave.idx : 0;
+    return MON.list[pickForWave(waveOrd, k, R)] || MON.list[0];
+  }
   let i = MON.list.filter((r) => r.hab === t);
-  if (!i.length) i = MON.list;
-  if (LONELY.has(n)) {
+  if (i.length || (i = MON.list), LONELY.has(n)) {
     let r = MON.list.filter((a) => a.hab === "ultra_rare" || a.role === "boss");
     return r[hash(n + ":solo") % r.length];
   }
@@ -93,19 +113,19 @@ function choose(n, t) {
 }
 function spawnMonster(n, t, e = {}) {
   if (!n || !grp) return null;
-  let i = matOf(n), s = new THREE.Mesh(plane, i), [o, r] = n.box, a = o / Math.max(1, r), k = n.hb, l = n.h * (0.9 + R() * 0.25); const tall = Math.min(l / (k[3] - k[2]), 6 / (a * (k[1] - k[0])));          // n.h is how tall the creature itself looks, not the empty picture round it
+  let i = matOf(n, !!e.wave), s = new THREE.Mesh(plane, i), [o, r] = n.box, a = o / Math.max(1, r), k = n.hb, l = n.h * (0.92 + R() * 0.24) * (e.scaleMul || 1); const tall = Math.min(l / (k[3] - k[2]), (e.wave ? 9.5 : 6) / (a * (k[1] - k[0])));
   l = tall * (k[3] - k[2]), s.scale.set(tall * a, tall, 1), i.uniforms.uSc.value.set(tall * a, tall), s.frustumCulled = false, s.renderOrder = 8, grp.add(s);
-  let h = e.forceHostile ? n.rng ? "aggressive" : "charger" : n.beh, u = { alien: 1, def: n, p: t.clone(), mid: new V(), right: new V(1, 0, 0), up: new V(0, 1, 0), S: tall, A: a, sink: n.hb[2], f: n.idle, hit, dist, r: Math.max(.35, tall * a * (k[1] - k[0]) / 2), h: l, hp: e.hpMul ? Math.round(n.hp * e.hpMul) : n.hp, maxHp: n.hp, spd: n.spd * (e.spdMul || 1), beh: h, hostile: h === "aggressive" || h === "charger" || !!e.forceHostile, tame: h === "indifferent" || h === "passive", fly: !!n.fly, alt: n.fly ? 1.8 + R() * 2.4 : 0, wave: !!e.wave, underground: !!e.underground, m: s, mat: i, anim: "w", fi: 0, ft: 0, dead: 0, deadT: 0, flinch: 0, atkCd: 1 + R() * 1.5, sndCd: 6 + R() * 14, yaw: R() * 6.28, turnT: 2 + R() * 4, kv: new V(), seenPlayer: 0 };
+  let h = e.forceHostile ? n.rng ? "aggressive" : "charger" : n.beh;
+  let maxHp = e.hpMul ? Math.round(n.hp * e.hpMul) : n.hp;
+  let u = { alien: 1, def: n, p: t.clone(), mid: new V(), right: new V(1, 0, 0), up: new V(0, 1, 0), S: tall, A: a, sink: n.hb[2], f: n.idle, hit, dist, r: Math.max(.35, tall * a * (k[1] - k[0]) / 2), h: l, hp: e.hpOverride ?? maxHp, maxHp, dmgMul: e.dmgMul || 1, spd: n.spd * (e.spdMul || 1), beh: h, hostile: h === "aggressive" || h === "charger" || !!e.forceHostile, tame: h === "indifferent" || h === "passive", fly: !!n.fly, alt: n.fly ? 2.2 + R() * 3.0 : 0, wave: !!e.wave, underground: !!e.underground, m: s, mat: i, anim: "w", fi: 0, ft: 0, dead: 0, deadT: 0, flinch: 0, atkCd: 1 + R() * 1.5, sndCd: 6 + R() * 14, yaw: R() * 6.28, turnT: 2 + R() * 4, kv: new V(), seenPlayer: 0 };
   return frame(i, n.idle), e.underground || u.p.setLength(groundAt(u.p) + (u.fly ? u.alt / 1e3 : 0)), seat(u), MON.live.push(u), u;
 }
-// ---------------------------------------------------------------- where the picture stands, and what of it can be hit
-function shardGeo(n) {          // the same picture in n x n loose pieces, each knowing its own middle
+function shardGeo(n) {
   const P = [], U = [], C = [], K = [];
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const x0 = i / n, y0 = j / n, x1 = x0 + 1 / n, y1 = y0 + 1 / n, r = [R(), R(), R(), R()]; for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]]) { P.push(x - .5, y, 0); U.push(x, y); C.push((x0 + x1) / 2 - .5, (y0 + y1) / 2); K.push(...r); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aC', new THREE.Float32BufferAttribute(C, 2)); g.setAttribute('aR', new THREE.Float32BufferAttribute(K, 4)); return g;
 }
 const b0 = new V(), b1 = new V(), b2 = new V(), b3 = new V(), mb = new THREE.Matrix4(), qi = new QU();
-// upright and turned to you, feet on the ground. Also sets the middle, which is what guns aim at, and the axis along its width
 function seat(n) {
   const h = n.def.hb, b = n.def.fb[n.f] || h, u = n.up.copy(n.p).normalize(), q = S.F.rot && S.F.b ? S.F.b.q : qi.identity(); M.gun.toCam(n.p, n.m.position);
   b1.copy(u).applyQuaternion(q); b2.copy(n.m.position).negate(); const far = b2.length() || 1; b2.addScaledVector(b1, -b2.dot(b1)); if (b2.length() < far * .12) b2.set(0, 1, 0).applyQuaternion(cam.quaternion).addScaledVector(b1, -b1.dot(b2)).negate(); b2.normalize(); b0.crossVectors(b1, b2).normalize();
@@ -114,24 +134,68 @@ function seat(n) {
   n.x0 = (b[0] - .5) * n.S * n.A - n.cx; n.x1 = (b[1] - .5) * n.S * n.A - n.cx; n.y0 = (b[2] - n.sink) * n.S; n.y1 = (b[3] - n.sink) * n.S; n.z = Math.max(.35, Math.min(1.1, (n.x1 - n.x0) * .35));
 }
 const inBox = (n, p, o) => { b3.copy(p).sub(n.p).multiplyScalar(1000); const x = b3.dot(n.right), y = b3.dot(n.up); return o.set(x, y, b3.addScaledVector(n.right, -x).addScaledVector(n.up, -y).dot(b2.crossVectors(n.right, n.up))); };
-// how far along p to q (0..1) it is struck, or 2: the box round what is drawn in this very frame
 function hit(p, q, pad = .12) {
   const a = inBox(this, p, b0), b = inBox(this, q, b1), n = this; let k0 = 0, k1 = 1;
   for (const [s, e, lo, hi] of [[a.x, b.x, n.x0 - pad, n.x1 + pad], [a.y, b.y, Math.min(0, n.y0) - pad, n.y1 + pad], [a.z, b.z, -n.z - pad, n.z + pad]]) { const d = e - s; if (Math.abs(d) < 1e-9) { if (s < lo || s > hi) return 2; continue; } const u = (lo - s) / d, v = (hi - s) / d; k0 = Math.max(k0, Math.min(u, v)); k1 = Math.min(k1, Math.max(u, v)); if (k0 > k1) return 2; }
   return k0;
 }
-function dist(p) { const a = inBox(this, p, b0); return Math.hypot(Math.max(0, this.x0 - a.x, a.x - this.x1), Math.max(0, this.y0 - a.y, a.y - this.y1), Math.max(0, Math.abs(a.z) - this.z)); }          // metres from its skin
-function clearAll() {
+function dist(p) { const a = inBox(this, p, b0); return Math.hypot(Math.max(0, this.x0 - a.x, a.x - this.x1), Math.max(0, this.y0 - a.y, a.y - this.y1), Math.max(0, Math.abs(a.z) - this.z)); }
+function saveWorld(key) {
+  if (!key) return;
+  const aliveWave = MON.live.filter(u => u.wave && !u.dead);
+  if (!MON.wave && !aliveWave.length) return;
+  const st = {
+    wave: MON.wave ? { ...MON.wave, center: MON.wave.center?.toArray ? MON.wave.center.toArray() : MON.wave.center } : null,
+    monsters: aliveWave.slice(0, 150).map(u => ({ idx: u.def.idx, p: u.p.toArray(), hp: u.hp, maxHp: u.maxHp, dmgMul: u.dmgMul || 1, spd: u.spd, scaleMul: 1 })),
+  };
+  PERSIST.set(key, st);
+  if (MON.wave && key !== "gnosis") {
+    mpx.waveSave?.(key, {
+      w: MON.wave.idx, rem: MON.wave.rem, q: MON.wave.queued, prep: Math.max(0, MON.wave.prep || 0),
+      c: (MON.wave.center?.toArray ? MON.wave.center.toArray() : MON.wave.center || [0, 0, 0]).map(v => +v.toFixed(6)),
+      live: aliveWave.slice(0, 64).map(u => [u.def.idx, +u.p.x.toFixed(6), +u.p.y.toFixed(6), +u.p.z.toFixed(6), Math.max(1, Math.round(u.hp))]),
+    });
+  }
+}
+function restoreFromNet(key, st) {
+  if (!st || !MON.ready || key === "gnosis") return false;
+  waveOrd ||= waveOrder(MON.list);
+  const idx = Math.max(0, Math.min(MAX_WAVES - 1, st.w | 0));
+  MON.wave = { idx, prep: st.prep || 0, queued: Math.max(0, st.q || 0), rem: Math.max(0, st.rem || 0), spawnCd: 0.4, center: new V(...(st.c || [0, 0, 0])), body: key, bearing: (R() - .5) * .9 };
+  for (const row of st.live || []) {
+    const def = MON.list[row[0]];
+    if (def) spawnMonster(def, new V(row[1], row[2], row[3]), { forceHostile: true, wave: true, hpMul: waveHpMul(idx), spdMul: waveSpdMul(idx), dmgMul: waveDmgMul(idx), hpOverride: row[4], scaleMul: 1 + Math.min(.55, idx * .035) });
+  }
+  if (MON.wave.rem > 0) hud.toast(`WAVE ${idx + 1}/${MAX_WAVES} STILL HERE!`, `${MON.wave.rem.toLocaleString("en-US")} monsters were left behind on ${S.F.b?.name || key}!`);
+  return true;
+}
+function restoreWorld(key) {
+  const s = PERSIST.get(key);
+  if (!s) return false;
+  PERSIST.delete(key);
+  if (s.net) return restoreFromNet(key, s.net);
+  if (s.wave) {
+    MON.wave = { ...s.wave, center: new V(...(Array.isArray(s.wave.center) ? s.wave.center : [0, 0, 0])) };
+  }
+  const idx = MON.wave ? MON.wave.idx : 0;
+  for (const m of s.monsters || []) {
+    const def = MON.list[m.idx];
+    if (def) spawnMonster(def, new V(...m.p), { forceHostile: true, wave: true, hpMul: waveHpMul(idx), spdMul: waveSpdMul(idx), dmgMul: m.dmgMul || waveDmgMul(idx), hpOverride: m.hp, scaleMul: 1 + Math.min(.55, idx * .035) });
+  }
+  if (MON.wave && MON.wave.rem > 0) hud.toast(`WAVE ${MON.wave.idx + 1}/${MAX_WAVES} STILL HERE!`, `${MON.wave.rem.toLocaleString("en-US")} monsters are waiting for you!`);
+  return true;
+}
+function clearAll(preserve = false) {
+  if (preserve && onBody) saveWorld(onBody);
   for (let n of MON.live) n.m.removeFromParent(), n.mat.dispose();
   MON.live.length = 0;
   for (let n of MON.bolts) n.m.removeFromParent();
-  MON.bolts.length = 0, MON.chest && (MON.chest.root.removeFromParent(), MON.chest = null);
+  MON.bolts.length = 0, MON.chest && (MON.chest.root.removeFromParent(), MON.chest = null), MON.wave && (MON.wave = null, bar.style.display = "none");
 }
 function stirred(n, t, e) {
-  if (NONE || MON.calm?.() || !MON.ready || !S.F.rot || !S.F.b || S.hush || e < 14 || S.time - stirredAt < 14 || MON.live.filter((l) => !l.dead && l.underground).length >= 3) return;
+  if (NONE || MON.calm?.() || !MON.ready || !S.F.rot || !S.F.b || MON.wave || S.hush || e < 14 || S.time - stirredAt < 14 || MON.live.filter((l) => !l.dead && l.underground).length >= 3) return;
   let s = e > 180 ? 0.24 : e > 75 ? 0.17 : 0.11;
   if (R() > s) return;
-  // Never spawn monsters inside solid rock walls: only emerge from an existing open carved tunnel cavity!
   const W = DG.D.worlds.get(S.F.b.key), me = S.mode === "WALK" ? S.man.pos : S.pos;
   let spot = null;
   if (W?.F?.list?.length) {
@@ -147,13 +211,13 @@ function stirred(n, t, e) {
   if (!r) return;
   spawnMonster(r, spot, { underground: true }) && (r.s?.see && snd.playUrl(r.s.see, 0.34, 0.85 + R() * 0.2), e > 75 && hud.toast("Something stirred in the deep...", `You heard a ${r.name} down in the tunnel (${Math.round(e)} m deep)`));
 }
-const bako = () => S.F.b?.key === 'earth' && cellOf([S.man.pos.x, S.man.pos.y, S.man.pos.z]) !== null;          // Bakersfield, where they are thick on the ground
+const bako = () => S.F.b?.key === 'earth' && cellOf([S.man.pos.x, S.man.pos.y, S.man.pos.z]) !== null;
 function wander() {
   let n = S.F.b;
   if (NONE || MON.calm?.() || !MON.ready || !n || !S.F.rot || small(n) || !solid(n) || n.type === "star" || !afoot() || S.under > 8) return;
   const home = bako(), t = pace(n.key, home).cap;
   if (MON.live.filter((f) => !f.dead && !f.wave && !f.underground).length >= t) return;
-  let i = home ? 32 + R() * 50 : 52 + R() * 75, s = R() * Math.PI * 2, o = S.man, r = upOf(o.pos).clone(), a = new V().crossVectors(o.h, r).normalize(), l = o.pos.clone().addScaledVector(o.h, Math.cos(s) * i / 1e3).addScaledVector(a, Math.sin(s) * i / 1e3);
+  let i = home ? 42 + R() * 55 : 65 + R() * 90, s = R() * Math.PI * 2, o = S.man, r = upOf(o.pos).clone(), a = new V().crossVectors(o.h, r).normalize(), l = o.pos.clone().addScaledVector(o.h, Math.cos(s) * i / 1e3).addScaledVector(a, Math.sin(s) * i / 1e3);
   l.setLength(groundAt(l));
   let h = R() < 0.08 ? "ultra_rare" : "surface", u = choose(n.key, h);
   if (!u) return;
@@ -164,10 +228,12 @@ function damageMonster(n, t, e, w) {
   if (!n || n.dead || !(t > 0)) return;
   n.hp -= t, n.flinch = 0.16, !n.hostile && n.beh !== "indifferent" ? (n.hostile = true, n.tame = false, n.def.s?.see && snd.playUrl(n.def.s.see, 0.42 * nearness(n.p, 40), 0.95)) : n.beh === "indifferent" && n.hp < n.maxHp * 0.5;
   let i = S.mode === "WALK" ? S.man.pos : S.pos, s = t1.copy(n.p).sub(i).normalize();
-  n.kv.addScaledVector(s, Math.min(8, t * 0.06)), bleed(n.mid, n.def.bl, s.clone(), clamp(t / 35, 0.6, 2)), n.hp <= 0 && die(n, s, n.def.sh || BLAST.has(w) || t > 90 || n.hp < -60);
+  n.kv.addScaledVector(s, Math.min(8, t * 0.06)), bleed(n.mid, n.def.bl, s.clone(), clamp(t / 35, 0.6, 2));
+  // Only combat-worthy monsters (never animals, passive creatures, or tiny critters) can trigger waves.
+  !MON.wave && !S.hush && role(S.F.b?.key) !== 'silent' && !(S.under > 8) && e === "you" && n.def.sen && isWaveMonster(n.def) && !n.wave && afoot() && R() < 0.035 && triggerWaveEvent(n);
+  n.hp <= 0 && die(n, s, n.def.sh || BLAST.has(w) || t > 90 || n.hp < -60);
 }
 const BLAST = new Set([2, 12, 26]), BURNS = new Set(['m', 'f', 'g', 'p']);
-// blown: hit by something that leaves nothing whole, or it has no pictures of dying. Then it flies apart. Otherwise it falls the way it was drawn, and machines and fiery things go off at the end of it
 const spray = (n, c) => { for (let j = 0; j < c; j++) M.gun.S.add({ f: ['SPKBA'], life: 22, p: n.mid.clone(), v: new V(R() - .5, R() - .5, R() - .5).normalize().multiplyScalar(4 + R() * 8), s: .1, a: 1, k: .04, m: 2, g: .35, c: n.def.pc.map(q => .4 + q * 2) }); };
 function shatter(n) {
   n.blown = 1; n.deadT = 0; n.m.geometry = shards; n.mat.uniforms.uBreak.value = .001; const k = clamp(n.def.h * .5, .6, 2), i = nearness(n.p, 60);
@@ -177,8 +243,78 @@ function shatter(n) {
 }
 function die(n, t, blown) {
   n.dead = 1, n.deadT = 0, n.anim = "d", n.fi = 0, n.ft = 0, MON.kills++;
-  let e = upOf(n.p).clone(), i = nearness(n.p, 40);
-  n.def.s?.die && snd.playUrl(n.def.s.die, 0.8 * i + 0.04, 0.9 + R() * 0.2), blown ? shatter(n) : (gibs(n.mid, n.def.bl, t, clamp(n.h * 0.45, 0.6, 1.6)), spray(n, 8)), S.shake = Math.max(S.shake, clamp(n.h * 0.35, 0.3, 1.4) * i);
+  let i = nearness(n.p, 40);
+  n.def.s?.die && snd.playUrl(n.def.s.die, 0.8 * i + 0.04, 0.9 + R() * 0.2), blown ? shatter(n) : (gibs(n.mid, n.def.bl, t, clamp(n.h * 0.45, 0.6, 1.6)), spray(n, 8)), S.shake = Math.max(S.shake, clamp(n.h * 0.35, 0.3, 1.4) * i), n.wave && MON.wave && (MON.wave.rem = Math.max(0, MON.wave.rem - 1), MON.wave.rem === 0 && MON.wave.queued === 0 && waveDone());
+}
+function triggerWaveEvent(n = null) {
+  if (MON.wave || !MON.ready || S.mode !== "WALK") return false;
+  waveOrd ||= waveOrder(MON.list);
+  let t = (n ? n.p : S.man.pos).clone();
+  return snd.play("ev_alert", 0.85), S.shake = Math.max(S.shake, 1.1), n && M.gun.S.add({ f: ["FLARB"], life: 22, p: n.p, s: 3.5, a: 0.9, k: 0.04, m: 2, c: [1.5, 0.25, 0.4] }), MON.wave = { idx: 0, prep: PREP[0], queued: 0, rem: 0, spawnCd: 0, center: t, body: S.F.b.key, bearing: (R() - .5) * .9 }, saveWorld(S.F.b.key), hud.toast("WARNING: Something heard that!", `A strange cry echoed across ${S.F.b.name}... Wave 1/${MAX_WAVES} (${WAVES[0]} aliens) incoming! Doubles every wave! Press [B] to build forts & sentry guns.`), true;
+}
+function startWave() {
+  let n = MON.wave;
+  if (!n) return;
+  waveOrd ||= waveOrder(MON.list);
+  let t = WAVES[n.idx];
+  n.queued = t, n.rem = t, n.prep = 0, n.spawnCd = 0.15, n.bearing = (R() - .5) * .9, snd.play("ev_wave", 0.8);
+  let freshNames = waveRoster(waveOrd, n.idx).slice(0, 3).map(i => MON.list[i]?.name).filter(Boolean).join(", ");
+  let e = n.idx === WAVES.length - 1 ? `FINAL WAVE ${MAX_WAVES}/${MAX_WAVES} (${t.toLocaleString("en-US")} ALIENS!)` : `WAVE ${n.idx + 1} / ${WAVES.length} (${t.toLocaleString("en-US")} ALIENS)`;
+  hud.toast(e, `New arrival: ${freshNames}. Zoom in on the horizon!`);
+  saveWorld(n.body);
+}
+function waveDone() {
+  let n = MON.wave;
+  if (n) {
+    if (snd.play("ev_clear", 0.78), n.idx++, n.idx >= WAVES.length) {
+      const k = n.body;
+      MON.wave = null, bar.style.display = "none", PERSIST.delete(k), mpx.waveSave?.(k, { clear: 1 }), spawnTreasureChest(), hud.toast(`ALL ${MAX_WAVES} WAVES DEFEATED!`, "You somehow beat over four million aliens — treasure incoming!");
+      return;
+    }
+    n.prep = PREP[n.idx], hud.toast(`Wave ${n.idx} cleared!`, `Prepare defenses (${n.prep}s) before Wave ${n.idx + 1}/${MAX_WAVES} (${WAVES[n.idx].toLocaleString("en-US")} aliens — double!). Press [B] to build.`);
+    saveWorld(n.body);
+  }
+}
+function waves(n) {
+  let t = MON.wave;
+  if (!t) {
+    bar.style.display = "none";
+    return;
+  }
+  if (S.F.b?.key !== t.body || S.dead || S.mode !== "WALK") {
+    if (S.dead) saveWorld(t.body);
+    return;
+  }
+  if (t.prep > 0) {
+    t.prep -= n, bar.style.display = "flex", bar.classList.add("prep"), bar.querySelector("#wb-txt").textContent = `WAVE ${t.idx + 1}/${WAVES.length} (${WAVES[t.idx].toLocaleString("en-US")} ALIENS) · PREPARE: ${Math.ceil(t.prep)}s`, bar.querySelector("#wb-go").style.display = "inline-block", t.prep <= 0 && startWave();
+    return;
+  }
+  bar.style.display = "flex", bar.classList.remove("prep"), bar.querySelector("#wb-go").style.display = "none";
+  const alive = MON.live.filter((s) => s.wave && !s.dead);
+  let nearest = "";
+  if (alive.length && S.man?.pos) {
+    let best = 1e9;
+    for (const s of alive) { const d = s.p.distanceTo(S.man.pos) * 1000; if (d < best) best = d; }
+    if (best < 1e8) nearest = ` · ${Math.round(best)}m`;
+  }
+  bar.querySelector("#wb-txt").textContent = `${t.idx === WAVES.length - 1 ? "FINAL WAVE" : `WAVE ${t.idx + 1}/${WAVES.length}`} · ${t.rem.toLocaleString("en-US")} REMAINING${nearest}`;
+  let i = low ? 64 : 150;
+  if (t.spawnCd -= n, t.queued > 0 && alive.length < i && t.spawnCd <= 0) {
+    let s = Math.min(t.queued, Math.min(12, i - alive.length));
+    t.spawnCd = Math.max(0.12, 0.5 - t.idx * 0.025);
+    let o = S.man, r = upOf(o.pos).clone(), a = new V().crossVectors(o.h, r).normalize();
+    for (let l = 0; l < s; l++) {
+      // Spawn far away in an unmistakable approaching front above ground so you can zoom in and watch them march in!
+      let h = (t.bearing || 0) + (R() - 0.5) * 1.1, u = FAR_MIN + R() * (FAR_MAX - FAR_MIN), A = o.pos.clone().addScaledVector(o.h, Math.cos(h) * u / 1e3).addScaledVector(a, Math.sin(h) * u / 1e3);
+      A.setLength(groundAt(A));
+      let f = choose(t.body, "surface", true);
+      if (f) {
+        let sc = 1 + Math.min(.55, t.idx * .035);
+        spawnMonster(f, A, { forceHostile: true, wave: true, hpMul: waveHpMul(t.idx), spdMul: waveSpdMul(t.idx), dmgMul: waveDmgMul(t.idx), scaleMul: sc }), t.queued--;
+      }
+    }
+  }
+  if ((syncT -= n) <= 0) { syncT = 2.5; saveWorld(t.body); }
 }
 // n: where, beside you when nothing is said. how: { guns, pool, shut }. A shut one waits until openChest()
 function spawnTreasureChest(n = null, how = {}) {
@@ -246,19 +382,19 @@ function chest(n, t) {
 function shoot(n, t) {
   MON.bolts.length > 48 && MON.bolts.shift().m.removeFromParent();
   let e = n.p.clone().addScaledVector(upOf(n.p), n.h * 0.55 / 1e3), i = t.clone().sub(e).normalize(), s = n.def.pc, o = new THREE.MeshBasicMaterial({ color: new THREE.Color(s[0] * 2.5, s[1] * 2.5, s[2] * 2.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), r = new THREE.Mesh(boltG, o);
-  grp.add(r), n.def.s?.atk && snd.playUrl(n.def.s.atk, 0.36 * nearness(n.p, 38), 0.92 + R() * 0.18), MON.bolts.push({ p: e, d: i.multiplyScalar(22 + R() * 10), t: 0, m: r, dmg: clamp(Math.round(n.maxHp * 0.045), 6, 18), col: s });
+  grp.add(r), n.def.s?.atk && snd.playUrl(n.def.s.atk, 0.36 * nearness(n.p, 38), 0.92 + R() * 0.18), MON.bolts.push({ p: e, d: i.multiplyScalar(22 + R() * 10), t: 0, m: r, dmg: clamp(Math.round(n.def.hp * 0.045 * (n.dmgMul || 1)), 6, 48), col: s });
 }
 function bolts(n) {
   let t = S.man.pos.clone().addScaledVector(upOf(S.man.pos), 1e-3);
   for (let e = MON.bolts.length - 1; e >= 0; e--) {
     let i = MON.bolts[e]; if (!i) continue; const was = i.p.clone();
     i.t += n, i.p.addScaledVector(i.d, n / 1e3), M.gun.toCam(i.p, i.m.position), i.m.rotation.y += n * 8;
-    let s = afoot() && i.p.distanceTo(t) * 1e3 < 0.9, o = i.p.length() < groundAt(i.p) || !!mpx.inside && cast(was, i.p, mpx.inside) >= 0;   // walls stop their shots as well as ours
+    let s = afoot() && i.p.distanceTo(t) * 1e3 < 0.9, o = i.p.length() < groundAt(i.p) || !!mpx.inside && cast(was, i.p, mpx.inside) >= 0;
     (s || o || i.t > 5) && (s && !S.god && hurtMe(i.dmg, i.p), o && M.gun.S.add({ f: ["LENBA"], life: 8, p: i.p, s: 0.4, a: 0.7, k: 0.08, m: 2, c: i.col.map((r) => r * 2) }), i.m.removeFromParent(), i.m.material.dispose(), MON.bolts.splice(e, 1));
   }
 }
 function hurtMe(n, t) {
-  S.god || S.dead || (S.hp -= n, S.hpT = S.time, S.shake = Math.max(S.shake, 0.85), hurtEl.style.opacity = 0.9, snd.play("bump", 0.55, 0.75), S.hp <= 0 && (S.hp = 100, clearAll(), M.respawn(), hud.toast("You were overwhelmed by an alien creature")));
+  S.god || S.dead || (S.hp -= n, S.hpT = S.time, S.shake = Math.max(S.shake, 0.85), hurtEl.style.opacity = 0.9, snd.play("bump", 0.55, 0.75), S.hp <= 0 && (S.hp = 100, clearAll(true), M.respawn(), hud.toast("You were overwhelmed! Those monsters are still waiting there.")));
 }
 // what you built is in its way: it stops there and chews until that gives. A dome keeps strays out for good, but those from a nest wear it down
 function chew(n, dt) {
@@ -272,10 +408,10 @@ function live(n, t, e, i) {
     n.deadT += t;
     n.mat.uniforms.uFlash.value = Math.max(0, .8 - n.deadT * 6);
     if (n.blown) return n.mat.uniforms.uBreak.value = .001 + n.deadT, n.mat.uniforms.uAlpha.value = clamp((1.5 - n.deadT) * 2, 0, 1), seat(n), n.deadT < 1.5;
-    let d = n.def.d; n.sink = Math.max(0, n.sink - t * .5); if (!n.shown) n.shown = 1, frame(n.mat, d[0][0]);          // from the very first picture
-    { const g = groundAt(n.p), l = n.p.length(); if (l > g + 2e-5) n.fallV = (n.fallV || 0) + 12 * t, n.p.setLength(Math.max(g, l - n.fallV * t / 1e3)); }          // what was flying comes down
+    let d = n.def.d; n.sink = Math.max(0, n.sink - t * .5); if (!n.shown) n.shown = 1, frame(n.mat, d[0][0]);
+    { const g = groundAt(n.p), l = n.p.length(); if (l > g + 2e-5) n.fallV = (n.fallV || 0) + 12 * t, n.p.setLength(Math.max(g, l - n.fallV * t / 1e3)); }
     n.ft += t / TIC; for (let k = 0; k < 4 && n.fi < d.length - 1 && n.ft >= clamp(d[n.fi][1], 2, 9); k++) n.ft -= clamp(d[n.fi][1], 2, 9), n.fi++, frame(n.mat, d[n.fi][0]);
-    if (n.fi >= d.length - 1 && n.deadT > .9 && !n.done) { n.done = 1; if (BURNS.has(n.def.kind) || n.maxHp >= 500) return shatter(n), seat(n), true; }
+    if (n.fi >= d.length - 1 && n.deadT > .9 && !n.done) { n.done = 1; if (BURNS.has(n.def.kind) || n.def.hp >= 500) return shatter(n), seat(n), true; }
     return n.deadT > 9 && (n.mat.uniforms.uAlpha.value = Math.max(0, 1 - (n.deadT - 9) * 0.7)), seat(n), n.deadT < 10.5;
   }
   let s = S.man, o = upOf(n.p).clone(), r = s.pos.clone().addScaledVector(upOf(s.pos), 12e-4), a = n.p.distanceTo(r) * 1e3;
@@ -293,14 +429,14 @@ function live(n, t, e, i) {
       let g = n.p.distanceTo(p.p) * 1e3;
       g < d * 0.7 && g < 45 && (d = g, h = p, l = p.p);
     }
-    l && (u = n.beh === "charger" ? n.spd * 1.25 : n.spd, n.seenPlayer || (n.seenPlayer = 1, n.def.s?.see && a < 70 && snd.playUrl(n.def.s.see, 0.34 * nearness(n.p, 40), 0.9 + R() * 0.2)));
+    l && (u = n.beh === "charger" ? n.spd * 1.25 : n.spd, n.wave && a > 90 && (u *= 2.4), n.seenPlayer || (n.seenPlayer = 1, n.def.s?.see && a < 70 && snd.playUrl(n.def.s.see, 0.34 * nearness(n.p, 40), 0.9 + R() * 0.2)));
   }
-  let A = t1; const was = MON.move && n.p.clone();          // gnosis.js steers its own round walls
+  let A = t1; const was = MON.move && n.p.clone();
   if (l) {
     let d = n.p.distanceTo(l) * 1e3;
     A.copy(l).sub(n.p), !n.fly && !n.underground && A.addScaledVector(o, -A.dot(o)), A.lengthSq() > 1e-10 && A.normalize();
     let p = n.def.rng ? 14 : n.r + 1.4;
-    d > p && n.p.addScaledVector(A, u * t / 1e3), n.atkCd <= 0 && (h && d < 3.2 ? (n.atkCd = 1.4, n.anim = "a", n.fi = 0, n.ft = 0, SG.hurt(h, 14)) : d < n.r + 2 && afoot() ? (n.atkCd = 1.3, n.anim = "a", n.fi = 0, n.ft = 0, n.def.s?.atk && snd.playUrl(n.def.s.atk, 0.48 * nearness(n.p, 35), 0.95), hurtMe(clamp(Math.round(n.maxHp * 0.05), 7, 20), n.p)) : n.def.rng && d < 55 && d > 4 && afoot() && (n.atkCd = 2.1 + R() * 1.4, n.anim = "a", n.fi = 0, n.ft = 0, shoot(n, r)));
+    d > p && n.p.addScaledVector(A, u * t / 1e3), n.atkCd <= 0 && (h && d < 3.2 ? (n.atkCd = 1.4, n.anim = "a", n.fi = 0, n.ft = 0, SG.hurt(h, 14 * (n.dmgMul || 1))) : d < n.r + 2 && afoot() ? (n.atkCd = 1.3, n.anim = "a", n.fi = 0, n.ft = 0, n.def.s?.atk && snd.playUrl(n.def.s.atk, 0.48 * nearness(n.p, 35), 0.95), hurtMe(clamp(Math.round(n.def.hp * 0.05 * (n.dmgMul || 1)), 7, 52), n.p)) : n.def.rng && d < 75 && d > 4 && afoot() && (n.atkCd = 2.1 + R() * 1.4, n.anim = "a", n.fi = 0, n.ft = 0, shoot(n, r)));
   } else {
     (n.turnT -= t) <= 0 && (n.turnT = 3 + R() * 6, n.yaw += (R() - 0.5) * 2.4);
     let d = t2.set(1, 0, 0).addScaledVector(o, -o.x).normalize(), p = t3.crossVectors(o, d);
@@ -325,13 +461,20 @@ function update(n) {
   +hurtEl.style.opacity > 0 && (hurtEl.style.opacity = Math.max(0, +hurtEl.style.opacity - n * 2));
   let t = S.F.b, e = !!(t && S.F.rot && !small(t) && solid(t) && t.type !== "star" && S.navAlt < 2.2);
   if (grp.visible = e, !e) {
-    (MON.live.length || MON.chest) && clearAll();
+    (MON.live.length || MON.wave || MON.chest) && clearAll(true);
     return;
   }
-  onBody !== t.key && (clearAll(), onBody = t.key, nextAt = S.time + pace(t.key, bako(), R()).first), !S.hush && afoot() && S.time > nextAt && (wander(), nextAt = S.time + pace(t.key, bako(), R()).next);
+  if (onBody !== t.key) {
+    clearAll(true), onBody = t.key, nextAt = S.time + pace(t.key, bako(), R()).first;
+    if (!restoreWorld(t.key) && t.key !== "gnosis") mpx.waveLoad?.(t.key);
+  } else if (!MON.wave && PERSIST.has(t.key)) {
+    restoreWorld(t.key);
+  }
+  !MON.wave && !S.hush && afoot() && S.time > nextAt && (wander(), nextAt = S.time + pace(t.key, bako(), R()).next), waves(n);
   let i = t.q, s = clamp(0.28 + 0.85 * world.lit * (0.25 + 0.75 * (world.day ?? 1)) + (S.torchOn ? 0.35 : 0), 0.32, 1.15);
   for (let o = MON.live.length - 1; o >= 0; o--) {
     let r = MON.live[o]; if (!r) continue;          // the one before may have killed you, and then they are all gone
+   
     live(r, n, i, s) || (r.m.removeFromParent(), r.mat.dispose(), MON.live.splice(o, 1));
   }
   bolts(n), chest(n, i);
@@ -342,4 +485,4 @@ function debugSpawnMonster(n = -1, t = 12) {
   return i.setLength(groundAt(i)), spawnMonster(e, i);
 }
 
-export { MON, seat, chew, sweep, warmUp, openChest, dropChest, damageMonster, debugSpawnMonster, init, spawnMonster, spawnTreasureChest, update };
+export { chew, sweep, warmUp, openChest, dropChest, MON, WAVES, seat, damageMonster, debugSpawnMonster, init, spawnMonster, spawnTreasureChest, triggerWaveEvent, update };

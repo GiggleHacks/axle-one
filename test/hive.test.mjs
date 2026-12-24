@@ -24,7 +24,7 @@ test('every world has six kinds of its own, the weak ones first, and one new one
 });
 test('the chest gets one more gun a wave, and better ones', () => {
   assert.deepEqual([1, 3, 4, 7, 8, 10, 25].map(n => H.chest(n)), [{ guns: 1, tier: 1 }, { guns: 3, tier: 1 }, { guns: 4, tier: 2 }, { guns: 7, tier: 2 }, { guns: 8, tier: 3 }, { guns: 10, tier: 3 }, { guns: 10, tier: 3 }]);
-  const by = new Map(guns.map((w, i) => [w.idx ?? i, w])); for (const t of [1, 2, 3]) { const P = H.pool(guns, t); assert.ok(P.length > 5 && P.every(i => by.has(i))); if (t === 3) assert.ok(P.every(i => by.get(i).cr >= 3 || by.get(i).op)); }
+  const by = new Map(guns.map((w, i) => [w.idx ?? i, w])); for (const t of [1, 2, 3]) { const P = H.pool(guns, t); assert.ok(P.length >= 2 && P.every(i => by.has(i) && by.get(i).tier < 4), 'something to win, and never the Ripper'); if (t === 3) assert.ok(P.every(i => by.get(i).cr >= 3 || by.get(i).op)); }
 });
 test('a nest goes on as long as you dare, a night stops by itself', () => {
   for (const [what, last] of [['nest', 0], ['night', 4]]) {

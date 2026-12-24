@@ -57,11 +57,3 @@ export function segHit(solids, a, b) {
   }
   return on ? { k: best, on } : null;
 }
-// ---------------------------------------------------------------- how fast you get down there: a quarter of an hour and more of steady firing on the big worlds, less on the small ones
-export const minutes = km => Math.max(6, Math.min(18, 6 + 4.6 * Math.log10(Math.max(1, km / 6))));
-const WEIGHT = { 2: 1, 26: 1, 12: 2, 24: 2, 9: 1.2, 8: .5, 17: .4 };
-// km: the world's radius. k: which gun. deep: metres under the ground. clear: metres to the chamber. since: seconds since the last hole. Gives metres
-export function bite(km, k, deep, clear, since) {
-  const rate = km * 1000 / (minutes(km) * 60 * .86), w = WEIGHT[k] || 1, small = Math.min(9, 3.4 * w), big = Math.min(60000, rate * .55 * w), r = Math.max(small, Math.min(big, deep * .25 * w));
-  return Math.max(.9, Math.min(r, 8 + Math.max(0, clear) * .35, deep > 200 ? rate * Math.min(2.5, since) * Math.min(1.4, w) : r));
-}

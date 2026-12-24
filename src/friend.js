@@ -9,10 +9,12 @@ export function got(m) {
   else if (m.t === 'friends') { friends.add(m.id); asked.delete(m.id); mine.delete(m.id); snd.play('friend_made', .7); }
 }
 export function choose() { const o = mp.others.get(who); if (!o || friends.has(who) || S.time - (mine.get(who) ?? -99) < 3) return false; mine.set(who, S.time); tx({ t: 'friend', id: who }); draw(); return true; }
+// ask somebody on the same world, however far off (the map's menu)
+export function ask(id) { const o = mp.others.get(id); if (!o || friends.has(id) || o.body !== S.F.b) return false; mine.set(id, S.time); tx({ t: 'friend', id }); return true; }
 // how near o is in metres if the two of us could become friends now, else 0
 function near(o) {
   if (!o.s || o.mode !== 2 || o.away || o.dead > performance.now() || o.body !== S.F.b || !!o.s[2] !== S.F.rot || friends.has(o.id)) return 0;
-  const d = o.man.distanceTo(S.man.pos) * 1000; if (d > 6) return 0; if (S.time - (asked.get(o.id) ?? -99) < LIVE) return d;          // they asked: no need to stare at each other
+  const d = o.man.distanceTo(S.man.pos) * 1000; if (S.time - (asked.get(o.id) ?? -99) < LIVE) return d; if (d > 6) return 0;          // they asked: no need to stare at each other
   return d < (o.id === who ? 6 : 4) && faceToFace(S.man.pos, S.man.h, o.man, f.set(0, 0, 1).applyQuaternion(o.mq), o.id === who ? .35 : .65) ? d : 0;
 }
 export function update() {

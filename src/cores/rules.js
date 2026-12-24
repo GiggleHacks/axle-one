@@ -53,10 +53,11 @@ export function pickLoot(list, { n = 1, tier = 2, kinds = null, seed = '', min =
   take(list.filter(w => tierOf(w) >= min));
   return out;
 }
-// the vault: nothing below tier 2, and at least one of the best on a hard world
-export function vaultLoot(list, def) {
+// the vault: digging relics, the best first on a hard world. There are fewer kinds than places, so some lie there twice: their fuel adds up. The Ripper stands apart, see treasure() in index.js
+export function vaultLoot(all, def) {
+  const list = all.filter(w => w.kind !== 'ripper');
   const n = def.vault.count, seed = def.key + ':vault', top = def.difficulty >= 3 ? pickLoot(list, { n: 1, tier: 3, kinds: def.vault.kinds, seed: seed + ':top', min: 3 }) : [];
-  return [...top, ...pickLoot(list.filter(w => !top.includes(w)), { n: n - top.length, tier: vaultTier(def), kinds: def.vault.kinds, seed, min: 2 })];
+  const out = [...top]; for (let k = 0; out.length < n && k < 9; k++) out.push(...pickLoot(list.filter(w => k || !top.includes(w)), { n: n - out.length, tier: vaultTier(def), seed: seed + (k || ''), min: 2 })); return out;
 }
 // ---------------------------------------------------------------- the seal. Stages one after another; what is broken for good is in st.broken (ids p0.. plugs, s0.. stages), which is all that is shared
 export const newSeal = () => ({ broken: new Set(), hp: {}, nodes: {}, first: {}, beat: {} });

@@ -1,13 +1,15 @@
 // burrow.js v1.0 - burrowing with the saw. Hold it against the ground and you go where you look, as deep as you like and out the other side of the world.
 // Here: the drill, the trail back, the map of it, the escape rope and the dark. What lives down there is in deep.js, the holes themselves are dig.js's.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S } from './main.js'; import * as DG from './dig.js'; import * as WD from './deep.js'; import * as FK from './folk.js'; import { axis } from './input.js'; import * as DB from './debris.js'; import { label } from './cmd.js';
+import * as M from './main.js'; import { S } from './main.js'; import * as DG from './dig.js'; import * as WD from './deep.js'; import * as FK from './folk.js'; import { axis } from './input.js'; import * as DB from './debris.js'; import { label } from './cmd.js'; import { paceAt, sizeAt } from './law.js'; import * as FL from './flow.js'; import * as JT from './jet.js'; import { mp } from './mp.js'; import * as snd from './audio.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp, ex = (dt, k) => 1 - Math.exp(-dt * k), R = Math.random;
 const t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V();
 export const SAW = 5, SNAP = 1.1;                             // the gun that burrows. SNAP: look steeper than this and the drill goes dead straight, so "down" really goes to the middle of the world
-const MID = .0009, BEST = 'axle.burrow';                       // km: from your feet to your middle
-export const size = under => clamp(under * .00009, .0017, 100);          // km: how wide the tunnel is, under: metres down
-export const pace = under => 5 + .13 * Math.max(0, under);                // m/s: the deeper the faster, or the Moon would take a week
+const STEP = .95, MID = .0009, BEST = 'axle.burrow';                       // km: from your feet to your middle
+// How fast it goes. The middle of a world is 30 to 40 minutes away for somebody who plays well, or a little less with a friend: that is what the numbers in law.js are for. The deeper the faster, or Earth would take a month
+const rest = under => { const b = S.F.b, r = FL.reach(b); return r ? Math.abs(b.R * 1000 - under) - r : Infinity; };          // metres from there to the hollow at the middle
+export const pace = under => paceAt(S.F.b?.R || 1737, under, rest(under));           // m/s: the drill by itself, nothing helping it
+export const size = under => sizeAt(S.F.b?.R || 1737, under, rest(under));           // km: how wide the tunnel is, under: metres down
 export const B = { pause: 0, drill: null, rope: null, trail: [], top: null, last: null, body: null, depth: 0, deepest: 0, best: 0, passed: false, view: 0, zone: 0, note: null, done: null };
 // ---------------------------------------------------------------- depth, and what it is called down there
 export const ZONES = [        // from this many metres down: name, colour of the dark, colour of the bands of light, the screen's edge
@@ -22,7 +24,8 @@ export const ZONES = [        // from this many metres down: name, colour of the
 export const zoneOf = (under, toCore, radius) => under > 200 && toCore < radius * .15 ? 6 : ZONES.reduce((z, x, i) => i < 6 && under >= x[0] ? i : z, 0);
 // ---------------------------------------------------------------- the drill
 const live = () => S.mode === 'WALK' && !S.dead && !S.hop && !S.sea && S.F.rot;
-const sawing = () => live() && S.man.armed && S.gun && M.gun.on && M.gun.w === SAW && M.gun.want === SAW && M.gun.trig();
+export const bertha = () => M.gun.sp >= 0 && M.gun.curSpecial?.kind === 'drill' && M.gun.curSlot.ammo > 0;          // the big drill, a relic
+const sawing = () => live() && S.man.armed && S.gun && M.gun.on && (M.gun.sp >= 0 ? bertha() : M.gun.w === SAW && M.gun.want === SAW) && M.gun.trig();
 const aim = (m, up, o) => { const p = m.pitch; return Math.abs(p) > SNAP ? o.copy(up).multiplyScalar(Math.sign(p)) : o.copy(m.h).multiplyScalar(Math.cos(p)).addScaledVector(up, Math.sin(p)); };
 function note(text, t = 2.6) { B.note = { text, t }; }
 function firstPerson() { if (!B.view) B.view = S.view; if (S.view !== 1) { S.view = 1; S.cut = true; } }
@@ -40,12 +43,13 @@ export function drive(m, dt, core) {
   if (B.rope) { pull(m, dt); return true; }
   const D = B.drill; if (!D) return false; if (!sawing()) { stop(m); return false; }
   const up = m.pos.clone().normalize(), from = m.pos.clone(), under = Math.max(0, DG.under(m.pos)); D.t += dt; D.rev = Math.min(1, D.rev + dt / 1.1);
-  aim(m, up, D.dir); const go = D.t < .25 ? t2.copy(D.aim).sub(D.p).normalize() : t2.copy(D.dir), r = size(under);
+  aim(m, up, D.dir); FL.steer(D.dir, m, up, dt); const go = D.t < .25 ? t2.copy(D.aim).sub(D.p).normalize() : t2.copy(D.dir), r = size(under) * (bertha() ? 1.45 : 1);
   if (B.pause > 0) { B.pause -= dt; D.rev = .2; }          // broke into somewhere: the drill idles while you look
-  D.speed = B.pause > 0 ? 0 : pace(under) * (.35 + .65 * D.rev) * (axis().boost ? 2 : 1); D.p.addScaledVector(go, D.speed * dt / 1000);
+  D.speed = B.pause > 0 ? 0 : pace(under) * (.35 + .65 * D.rev) * FL.speed(dt, under); D.p.addScaledVector(go, D.speed * dt / 1000);
   const want = t4.copy(D.p).addScaledVector(go, r * .5);
-  for (let n = 0; n < 12 && !(B.pause > 0) && D.tip.distanceTo(want) > r * .7; n++) { D.tip.add(t3.copy(want).sub(D.tip).setLength(r * .7)); if (!DG.bore(D.tip, r)) { clank(m, D.dir); return true; } WD.bored(D.tip, r, go, under); if (FK.dig(D.tip, r, go, under)) { B.pause = 2.8; note('YOU BROKE INTO SOMETHING', 3.5); } }
+  for (let n = 0; n < 12 && !(B.pause > 0) && D.tip.distanceTo(want) > r * STEP; n++) { D.tip.add(t3.copy(want).sub(D.tip).setLength(r * STEP)); if (!DG.bore(D.tip, r)) { clank(m, D.dir); return true; } WD.bored(D.tip, r, go, under); FL.bored(D.tip, r, go, under); if (FK.dig(D.tip, r, go, under)) { B.pause = 2.8; note('YOU BROKE INTO SOMETHING', 3.5); } }
   m.pos.copy(D.p).addScaledVector(t1.copy(D.p).normalize(), -MID); m.v.set(0, 0, 0); m.vz = 0; m.air = true; m.jh = false;
+  const hollow = FL.reach(S.F.b); if (hollow && m.pos.length() * 1000 < hollow - 4 && D.dir.dot(up) < 0) { stop(m); note('YOU MADE IT TO THE CORE', 7); WD.sfx.fanfare(); S.shake = Math.max(S.shake, 2.5); JT.remember(S.F.b.key, m.pos, under); return true; }          // through the roof of the hollow at the middle: the drill has done its work
   if (from.dot(m.pos) < 0) core(m, from);                                    // past the middle: down becomes up, and you carry straight on
   else if (D.t > .6 && D.dir.dot(up) > .1 && DG.under(m.pos) < -1.2) emerge(m, D.dir);
   return true;
@@ -65,24 +69,35 @@ export function shot(p, d, dmg) {
   const r = r0 * Math.min(2, Math.sqrt(dent.n / 4)); dent.n = 0; chipped = S.time; if (DG.bore(q.addScaledVector(dir, r * .5), r)) { const at = q.clone().addScaledVector(dir, -r); dirt(at, dir.clone().negate(), 10, 12); WD.chip(at, r); }
   return true;
 }
-// ---------------------------------------------------------------- the escape rope
-export const canRope = () => live() && !B.rope && (!!B.drill || B.trail.length > 0 && B.depth > 4);
+// ---------------------------------------------------------------- what the relics do to the rock. All of it at three times the pace of the digging gun, whatever the depth
+let melted = 0; export function melt(at, d) {               // the Sunlance: one link further along the beam, as soon as it may
+  const u = Math.max(0, DG.under(at)), r = size(u) * .8, gap = r * 900 / (3 * pace(u)); if (S.time - melted < Math.max(.1, gap)) return false; melted = S.time; const c = at.clone().addScaledVector(d, r * .55); if (!DG.bore(c, r)) return false; if (B.depth > 3) { WD.bored(c, r, d, u); FL.bored(c, r, d, u); } dirt(at, d.clone().negate(), 9, 8); return true;
+}
+export function burst(at, d, n, wide) {                      // the Thumper, the nuke, the end of the mole: n holes one behind the other
+  const c = at.clone(); let r = 0; for (let i = 0; i < n; i++) { const u = Math.max(0, DG.under(c)); r = size(u) * wide * (1 - i / n * .35); c.addScaledVector(d, i ? r * 1.15 : r * .4); if (!DG.bore(c.clone(), r)) break; } dirt(at, d.clone().negate(), 22, 40); FL.blasted(c, r, d); return r;
+}
+// ---------------------------------------------------------------- the jetpack takes over: out of the hole, to a friend, back down (the ways are found in jet.js)
+export const canRope = () => live() && !B.rope && B.depth > 4;
+const byTrail = () => { const L = B.trail; return L.length > 1 ? [S.man.pos.clone(), ...L.slice(1).reverse().map(n => n.p.clone())] : null; };          // no way through the holes: back the way you came
 export function rope() {
-  if (!canRope()) return false; const m = S.man, L = B.trail; B.drill = null;
-  const entry = L.length ? L[0].p : m.pos, u = entry.clone().normalize(), at = u.clone().multiplyScalar(entry.length()), top = at.length() + DG.under(at) / 1000;
-  const side = m.h.clone().addScaledVector(u, -m.h.dot(u)); if (side.lengthSq() < .01) side.set(0, 1, 0).cross(u); side.normalize();
-  const lip = u.clone().multiplyScalar(top + .0016), exit = u.clone().multiplyScalar(top + .0012).addScaledVector(side, .0035);
-  const pts = [m.pos.clone(), ...L.slice(1).reverse().map(n => n.p.clone()), lip, exit], cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
-  const len = cum.at(-1); B.rope = { pts, cum, len, side, t: 0, i: 0, dur: clamp(.6 + Math.log10(1 + len * 1000) * .6, 1, 4.5) }; firstPerson(); WD.sfx.zip(B.rope.dur); S.shake = Math.max(S.shake, .6); return true;
+  if (!canRope()) return JT.lowest() ? JT.dive() : false; const pts = JT.escape() || byTrail(); if (!pts) return false; JT.remember(S.F.b.key, S.man.pos, B.depth);
+  const m = S.man, entry = pts.at(-1), u = entry.clone().normalize(), top = entry.length() + DG.under(entry) / 1000, side = m.h.clone().addScaledVector(u, -m.h.dot(u)); if (side.lengthSq() < .01) side.set(0, 1, 0).cross(u); side.normalize();
+  const wide = Math.max(.0035, JT.width(entry) * 1.25); pts.push(u.clone().multiplyScalar(top + .0016), u.clone().multiplyScalar(top + .003 + wide * .35).addScaledVector(side, wide)); return ride(pts, { kind: 'out', side });
+}
+// along these places, body axes, km. o.kind: out, friend or dive
+export function ride(pts, o) {
+  if (!live() || B.rope) return false; const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1])); const len = cum.at(-1); if (!(len > 0)) return false; B.drill = null;
+  B.rope = { pts, cum, len, t: 0, i: 0, ...o, side: o.side || S.man.h.clone(), dur: clamp(1 + Math.log10(1 + len * 1000) * 1.05, 1.4, 9) }; firstPerson(); WD.sfx.zip(Math.min(4.5, B.rope.dur)); snd.play('jetpack_start', .8); S.shake = Math.max(S.shake, .9); return true;
 }
 function along(G, s, o) { while (G.i < G.pts.length - 2 && G.cum[G.i + 1] < s) G.i++; const a = G.pts[G.i], b = G.pts[G.i + 1], l = G.cum[G.i + 1] - G.cum[G.i]; return o.copy(a).lerp(b, l > 0 ? clamp((s - G.cum[G.i]) / l, 0, 1) : 1); }
 function pull(m, dt) {
-  const G = B.rope; G.t += dt; const f = clamp((G.t - .28) / G.dur, 0, 1), s = G.len * f * f * (3 - 2 * f); along(G, s, m.pos); m.v.set(0, 0, 0); m.vz = 0; m.air = true; m.jh = false;
+  const G = B.rope; G.t += dt; const f = clamp((G.t - .28) / G.dur, 0, 1), g = f * f * f * (f * (6 * f - 15) + 10), s = G.len * g; G.v = f > 0 && f < 1 ? 30 * f * f * (1 - f) * (1 - f) / 1.875 : 0; snd.loop('jetpack', .3 + .6 * G.v, .8 + .7 * G.v, .1, 'sfx'); along(G, s, m.pos); m.v.set(0, 0, 0); m.vz = 0; m.air = true; m.jh = false;
   const up = m.pos.clone().normalize(), d = t1.copy(G.pts[Math.min(G.i + 3, G.pts.length - 1)]).sub(m.pos);
   if (f > 0 && d.lengthSq() > 1e-12) { d.normalize(); const v = d.dot(up); m.pitch += (clamp(Math.asin(clamp(v, -1, 1)), -1.3, 1.2) - m.pitch) * ex(dt, 5); d.addScaledVector(up, -v); if (d.length() > .35) m.h.lerp(d.normalize(), ex(dt, 4)).addScaledVector(up, -m.h.dot(up)).normalize(); S.shake = Math.max(S.shake, .35); }
   if (f < 1) return;
-  B.rope = null; const u = m.pos.clone().normalize(); m.v.copy(G.side).addScaledVector(u, -G.side.dot(u)).setLength(120); m.vz = 190; m.h.copy(G.side).negate().addScaledVector(u, G.side.dot(u)).normalize(); m.face.copy(m.h); m.pitch = -.45;          // you land beside the hole, looking back at it
-  dirt(m.pos, u, 12, 24); WD.sfx.pop(); S.shake = Math.max(S.shake, 1.2); clear(); B.top = m.pos.clone(); note('SAFE', 2);
+  B.rope = null; snd.loop('jetpack', 0); snd.play('jetpack_stop', .7); const u = m.pos.clone().normalize(); if (G.kind !== 'out') { ownView(); B.last = null; B.trail = []; if (G.kind === 'friend') { const o = mp.others.get(G.id); if (o) { const d = o.man.clone().sub(m.pos); d.addScaledVector(u, -d.dot(u)); if (d.lengthSq() > 1e-12) m.h.copy(d.normalize()); m.face.copy(m.h); m.pitch = 0; } note('FOUND ' + G.name.toUpperCase(), 3.5); snd.play('friend_made', .6); } else { note('BACK AT THE FACE', 3); m.pitch = -1.2; } dirt(m.pos, u, 8, 16); return; }
+  m.v.copy(G.side).addScaledVector(u, -G.side.dot(u)).setLength(120); m.vz = 190; m.h.copy(G.side).negate().addScaledVector(u, G.side.dot(u)).normalize(); m.face.copy(m.h); m.pitch = -.45;          // you land beside the hole, looking back at it
+  dirt(m.pos, u, 12, 24); WD.sfx.pop(); S.shake = Math.max(S.shake, 1.2); clear(); B.top = m.pos.clone(); note('OUT IN THE OPEN', 2.5);
 }
 // ---------------------------------------------------------------- the trail: the shortest way back that you have dug or walked
 function clear() { B.trail = []; B.deepest = 0; B.passed = false; B.zone = 0; ownView(); }
@@ -103,9 +118,9 @@ export function update(dt) {
     (B.last ||= new V()).copy(m.pos); if (!B.rope) track(m, under);
     if (B.trail.length) { if (B.depth > B.deepest) { B.deepest = B.depth; if (B.depth > B.best + 1) { B.best = B.depth; B.dirty = 1; } } if (B.depth > b.R * 300) B.passed = true; }
   }
-  const radius = b?.R * 1000 || 1, z = zoneOf(B.depth, m.pos.length() * 1000, radius); if (B.trail.length && z !== B.zone) { if (z > B.zone && B.depth > 10) { note(ZONES[z][1]); WD.entered(z); } B.zone = z; }
+  const radius = b?.R * 1000 || 1, z = zoneOf(B.depth, m.pos.length() * 1000, radius); if (B.trail.length && z !== B.zone) { if (z > B.zone && B.depth > 10) { note(ZONES[z][1]); WD.entered(z); if (B.drill) FL.breakthrough(z, ZONES[z][1]); } B.zone = z; }
   dark(dt, z); effects(dt, z);
-  WD.update(dt, frame(z)); FK.update(dt);
+  WD.update(dt, frame(z)); FK.update(dt); FL.update(dt); if (B.drill && (B.mark = (B.mark || 0) - dt) < 0) { B.mark = 5; JT.remember(b.key, m.pos, B.depth); }
   if (B.note && (B.note.t -= dt) <= 0) B.note = null; if (B.done && (B.done.t -= dt) <= 0) B.done = null;
   if (B.dirty && (B.saved ?? 0) < clock - 4) { B.saved = clock; B.dirty = 0; try { localStorage.setItem(BEST, Math.round(B.best)); } catch { } }
   panel(dt, z); line();
@@ -120,9 +135,9 @@ function frame(z) {
 const fogC = [0, 0, 0], ringC = [1, .6, .25], edge = [24, 12, 4];
 function dark(dt, z) {
   const d = B.depth, K = DG.D.dark, Z = ZONES[z], k = ex(dt, 1.6), dk = live() ? sm(d, 1.5, 35) : 0, lamp = DG.D.lit;          // floodlights drive the dark away
-  for (let i = 0; i < 3; i++) { fogC[i] += (Z[2][i] - fogC[i]) * k; ringC[i] += (Z[3][i] - ringC[i]) * k; edge[i] += (+Z[4].split(',')[i] - edge[i]) * k; }
-  const wide = size(d) * 1000; K.fill = lerp(1, .55, dk); K.fog = dk ? (1 - .9 * lamp) / (Math.max(24, wide * 15) * lerp(3, 1, dk)) : 0; K.col = fogC; K.reach = dk ? Math.max(1, wide / 3) : 1; K.ring = dk ? sm(d, 20, 130) * .15 * (1 - .6 * lamp) : 0; K.ringC = ringC;
-  ui.dark.style.opacity = (dk * (.45 + .4 * sm(d, 40, 900)) * (1 - .85 * lamp)).toFixed(3); if (dk) ui.dark.style.setProperty('--edge', edge.map(x => x | 0).join(','));
+  for (let i = 0; i < 3; i++) { fogC[i] += (Z[2][i] * (z > 4 ? 1 : 1.9) + Z[3][i] * .004 - fogC[i]) * k; ringC[i] += (Z[3][i] - ringC[i]) * k; edge[i] += (+Z[4].split(',')[i] - edge[i]) * k; }
+  const wide = size(d) * 1000; K.fill = lerp(1, .8, dk); K.fog = dk ? (1 - .9 * lamp) / (Math.max(24, wide * 15) * lerp(3, 1, dk)) : 0; K.col = fogC; K.reach = dk ? Math.max(1, wide / 3) : 1; K.ring = dk ? sm(d, 20, 130) * .075 * (1 - .6 * lamp) : 0; K.ringC = ringC;
+  ui.dark.style.opacity = (dk * (.34 + .16 * sm(d, 40, 900)) * (1 - .85 * lamp)).toFixed(3); if (dk) ui.dark.style.setProperty('--edge', edge.map(x => x | 0).join(','));
   if (dk) { world.amb.intensity *= 1 - .72 * dk; world.scene.environmentIntensity *= 1 - .65 * dk; world.envK *= 1 - .65 * dk; }
 }
 function effects(dt, z) {
@@ -131,15 +146,12 @@ function effects(dt, z) {
   for (D.fx += dt * 40; D.fx >= 1; D.fx--) { const off = t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(r * 1.5); M.emit(t3.copy(face).add(off), t4.copy(D.dir).multiplyScalar(-D.speed * .00055 - .002).addScaledVector(off, 1.6), .22 + R() * .35, (.05 + R() * .13) * r / .0017, R() < .2 ? [1, .72, .3] : tint, .6); }
 }
 export const poke = (eye, d) => FK.poke(eye, d);          // a shot went by
-export const kick = () => B.rope ? 1.2 : B.drill ? 1 + .17 * B.drill.rev : 1;          // how much wider you see
-// ---------------------------------------------------------------- the rope you can see
-let cable, hook, grp;
+export const kick = () => B.rope ? 1.08 + .5 * (B.rope.v || 0) : B.drill ? 1 + .17 * B.drill.rev + .22 * FL.FL.od : 1;          // how much wider you see
+// ---------------------------------------------------------------- the fire that comes off you while the jetpack has you
+let puff = 0;
 function line() {
-  const G = B.rope; grp.visible = !!G; if (!G) return; const b = S.F.b, eye = M.camF, up = t1.copy(S.man.pos).normalize(), hand = S.man.pos.clone().addScaledVector(up, .0011).addScaledVector(t2.crossVectors(S.man.h, up), .00022), s0 = G.cum[G.i] + G.pts[G.i].distanceTo(S.man.pos);
-  const wide = Math.max(1, size(B.depth) / .0017), thrown = sm(G.t, 0, .28), reach = Math.min(G.len, s0 + .12 * wide), at = [hand], o = new V(); let j = G.i + 1;          // the hook flies out first
-  while (j < G.pts.length - 1 && G.cum[j] < reach && at.length < 70) { if (G.cum[j] <= s0 + (reach - s0) * thrown) at.push(G.pts[j].clone().addScaledVector(t3.copy(G.pts[j]).normalize(), .0011)); j++; }
-  if (at.length < 2 || j >= G.pts.length - 1) at.push(o.copy(hand).lerp(G.pts[G.pts.length - 2], thrown).clone());
-  const rel = at.map(p => p.clone().sub(eye).multiplyScalar(1000)); cable.geometry.dispose(); cable.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rel), Math.min(220, rel.length * 5), .028 * Math.min(wide, 40), 5, false); hook.position.copy(rel.at(-1)); hook.scale.setScalar(.14 * Math.min(wide, 40)); hook.rotation.x += .4; grp.quaternion.copy(b.q);
+  const G = B.rope; if (!G) return; const r = Math.max(.0017, size(B.depth)), up = t1.copy(S.man.pos).normalize().clone(), dir = t2.copy(G.pts[Math.min(G.i + 1, G.pts.length - 1)]).sub(S.man.pos).clone(); if (dir.lengthSq() < 1e-14) dir.copy(up); dir.normalize();
+  for (puff += 1.4; puff > 1; puff--) M.emit(t3.copy(S.man.pos).addScaledVector(up, .0008).addScaledVector(dir, r * (.6 + R())).addScaledVector(t4.set(R() - .5, R() - .5, R() - .5), r * 1.4).clone(), dir.clone().multiplyScalar(-r * (3 + 9 * (G.v || 0))), .25 + R() * .25, (.04 + R() * .09) * r / .0017, R() < .5 ? [1, .62, .2] : [.45, .8, 1], .7);
 }
 // ---------------------------------------------------------------- the panel: how deep, the map, the way out
 const metres = m => m < 995 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 99500 ? 1 : 0)} km`;
@@ -147,9 +159,10 @@ function arrow(to) {                                           // which way on y
   const m = S.man, up = t1.copy(m.pos).normalize(), d = to.clone().sub(m.pos).normalize(), right = t2.crossVectors(m.h, up), f = t3.copy(m.h).multiplyScalar(Math.cos(m.pitch)).addScaledVector(up, Math.sin(m.pitch)), top = t4.crossVectors(right, f), x = d.dot(right), y = d.dot(top), ahead = d.dot(f);
   return ahead > .9 ? { a: 0, t: 'AHEAD' } : ahead < -.85 ? { a: 180, t: 'BEHIND' } : { a: Math.atan2(x, y) * 180 / Math.PI, t: '' };
 }
+let lowT, lowO = null;
 function panel(dt, z) {
-  const show = live() && (B.depth > 8 || (B.rope && B.deepest > 8)), done = B.done; ui.map.classList.toggle('off', !(show || done) || !S.ui); ui.rope.classList.toggle('off', !canRope() || !S.ui); document.body.classList.toggle('burrow', canRope());
-  if (canRope()) { const k = label('reload', 'R'); if (ui.key.textContent !== k) ui.key.textContent = k; }
+  const show = live() && (B.depth > 8 || (B.rope && B.deepest > 8)), done = B.done; ui.map.classList.toggle('off', !(show || done) || !S.ui); const out = canRope(), low = !out && (lowT = (lowT ?? 0) - dt) < 0 ? (lowT = .5, lowO = JT.lowest()) : out ? lowO = null : lowO; ui.rope.classList.toggle('off', !out && !low || !!B.rope || !S.ui); document.body.classList.toggle('burrow', out);
+  if (out || low) { const k = out ? label('reload', 'R') : label('impulse 9', '9'), t = out ? 'JETPACK OUT' : `DIVE BACK DOWN ${metres(low.d)}`; if (ui.key.textContent !== k) ui.key.textContent = k; const w = ui.rope.lastElementChild; if (w.textContent !== t) w.textContent = t; }
   if (ui.map.classList.contains('off') || (mapT -= dt) > 0) return; mapT = .08;
   const m = S.man, n = B.note; ui.head.textContent = n ? n.text : ZONES[z][1]; ui.map.classList.toggle('flash', !!n);
   if (!show) { ui.depth.textContent = metres(done.km * 1000); ui.speed.textContent = 'of rock'; ui.way.textContent = `Out the other side of ${done.name}`; draw(done.pts, done.R, true, null); return; }
@@ -157,7 +170,7 @@ function panel(dt, z) {
   const L = B.trail; let back = 0; for (let i = 1; i < L.length; i++) back += L[i].p.distanceTo(L[i - 1].p); if (L.length) back += L.at(-1).p.distanceTo(m.pos);
   const to = L[Math.max(0, L.length - 4)]?.p; if (to) { const a = arrow(to); ui.way.innerHTML = `<i style="transform:rotate(${a.a | 0}deg)">↑</i> WAY OUT ${metres(back * 1000)} ${a.t}`; } else ui.way.textContent = '';
   const R0 = S.F.b.R, inner = L.length && L[0].p.dot(m.pos) < 0, far = inner ? B.depth : m.pos.length() * 1000;
-  ui.goal.textContent = B.deepest > 60 ? `${inner ? 'OTHER SIDE' : 'CORE'} ${metres(far)}` : `BEST ${metres(B.best)}`;
+  const wait = FL.eta(), when = !inner && FL.reach(S.F.b) && B.drill && Number.isFinite(wait) ? ` · ${wait > 90 ? Math.round(wait / 60) + ' MIN' : Math.round(wait) + ' S'}` : ''; ui.goal.textContent = B.deepest > 60 ? `${inner ? 'OTHER SIDE' : 'CORE'} ${metres(far)}${when}` : `BEST ${metres(B.best)}`;
   ui.bar.style.width = clamp(inner ? 100 - B.depth / (R0 * 1000) * 50 : B.depth / (R0 * 1000) * 50, 0, 100) + '%';
   ui.loot.textContent = [WD.score.gems ? `◆ ${WD.score.gems} GEM${WD.score.gems > 1 ? 'S' : ''}` : '', WD.score.worms ? `§ ${WD.score.worms} WORM${WD.score.worms > 1 ? 'S' : ''}` : ''].filter(Boolean).join('   ');
   draw(L.map(x => x.p).concat(m.pos), R0, B.deepest > R0 * 1000 * .02, m, L.map(x => x.d).concat(B.depth));
@@ -197,9 +210,8 @@ body:not(.touch):has(#rope:not(.off)) #under-hint{bottom:34px}.touch #rope{botto
 @media(max-height:620px){#bmap canvas{height:118px}}`; document.head.append(css);
   const dk = Object.assign(document.createElement('div'), { id: 'bdark' }); document.querySelector('#gl').after(dk);
   const el = Object.assign(document.createElement('div'), { id: 'bmap', className: 'off' }); el.innerHTML = '<header></header><div class="d"><b></b><span></span></div><canvas width="432" height="352"></canvas><div class="w"></div><u><i></i></u><div class="f"><span></span><span></span></div>';
-  const rp = Object.assign(document.createElement('button'), { id: 'rope', className: 'off' }); rp.innerHTML = '<kbd>R</kbd>ESCAPE ROPE'; rp.dataset.a = 'rope'; rp.addEventListener('pointerdown', e => e.stopPropagation()); document.body.append(el, rp);
+  const rp = Object.assign(document.createElement('button'), { id: 'rope', className: 'off' }); rp.innerHTML = '<kbd>R</kbd><span>JETPACK OUT</span>'; rp.dataset.a = 'rope'; rp.addEventListener('pointerdown', e => e.stopPropagation()); document.body.append(el, rp);
   const q = s => el.querySelector(s), f = el.querySelectorAll('.f span'); ui = { dark: dk, map: el, rope: rp, key: rp.querySelector('kbd'), head: q('header'), depth: q('.d b'), speed: q('.d span'), cv: q('canvas'), g: q('canvas').getContext('2d'), way: q('.w'), bar: q('u i'), goal: f[0], loot: f[1] };
-  grp = new THREE.Group(); grp.visible = false; cable = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xc8934a })); hook = new THREE.Mesh(new THREE.TorusGeometry(.7, .22, 6, 14, 4.4), new THREE.MeshBasicMaterial({ color: 0xd8e2ea })); cable.frustumCulled = hook.frustumCulled = false; grp.add(cable, hook); w.scene.add(grp); w.hide.push(grp);
-  WD.init(w); FK.init(w);
+  WD.init(w); FK.init(w); FL.init(w); JT.init(M.hud);
 }
-export const spare = () => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.TorusGeometry(1, .2, 4, 8), hook.material), WD.spare(), FK.spare()); return g; };          // for warm.js
+export const spare = () => { const g = new THREE.Group(); g.add(WD.spare(), FK.spare()); return g; };          // for warm.js
