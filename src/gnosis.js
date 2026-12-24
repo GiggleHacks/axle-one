@@ -89,7 +89,7 @@ function burrowers(dt) {          // they hear you dig, and come through the wal
 }
 // monsters.js has moved n from `was` in a straight line. In the caverns there are pillars, everywhere there are your barricades to get through
 function steer(n, was, dt) {
-  if (!onG() || n.dead) return; if (n.gone) { n.p.copy(was).setLength(1); return; }
+  if (!onG() || n.dead) return; if (n.gone) { n.p.copy(was).setLength(90); return; }
   if (S.under > 5) {
     const up = t1.copy(was).normalize().clone(), bad = p => { const g = groundAt(p); return g - was.length() > (n.fly ? .03 : .007) || DG.rock(t2.copy(p).setLength(g + .0012)); };
     if (bad(n.p)) { const d = n.p.clone().sub(was); d.addScaledVector(up, -d.dot(up)); n.side ||= R() < .5 ? 1 : -1; const c = new V().crossVectors(up, d).multiplyScalar(n.side); n.p.copy(was).add(c); if (bad(n.p)) { n.p.copy(was); n.side *= -1; n.yaw += 2; } }          // sidle round it
@@ -132,7 +132,7 @@ export function init(h, w) {
   mpx.home = p => { const own = home?.(p); if (own || !onG() || !(deepAt.lengthSq() > 0) || !(safe.lengthSq() > 0)) return own; return { p: safe.clone().addScaledVector(safeH, -.0024), h: safeH.clone() }; };          // whoever dies down there gets up again down there, not at the top of half an hour of digging
   mpx.gee = (p, g) => { if (!onG() || !(S.under > 20)) return gee ? gee(p, g) : g; const l = p.length(); return g / (S.under > 500 ? clamp(l / body.R, .02, 1) : 1) * clamp(l / .15, .08, 1.35); };          // his head is heavy in the middle: you fall as fast at the bottom as at the top
   MON.calm = () => onG(); MON.move = steer; D.phase = 'idle';
-  DG.D.max = b => b === body ? 2400 : 0;
+  DG.D.max = b => b === body ? 4000 : 0;
   DG.D.size = (b, p, k, deep) => { if (b !== body) return undefined; const dt = S.time - bitT, r = bite(k, deep * 1000, DP.E.L.length ? DP.clearance(p) : 1e9, world.planets.get(body)?.terrain(p) / body.R || 1, dt) / 1000; bitT = S.time; return r; };
   DG.D.tint = b => b === body && S.under > 4 ? DP.tint() : null;
 }

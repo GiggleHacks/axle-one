@@ -80,9 +80,9 @@ export class Layer {
 }
 // ---------------------------------------------------------------- how fast you get down there
 // A shot takes out as much rock as the time since the last one allows, so any gun needs about the same: a good quarter of an hour of steady firing from the ground to the middle
-export const RATE = 36;          // metres a second, at the very best
+export const RATE = 41;          // metres a second, at the very best
 const WEIGHT = { 2: 1, 26: 1, 12: 2, 24: 2, 9: 1.2, 8: .5, 17: .4 };          // rocket, grenade, BFG, the big found ones, a crash, the ship's lasers, the saw
 // k: which gun. deep: metres of rock overhead. clear: metres to the nearest cavern. tall: how high the ground is this way, against the mean. since: seconds since the last hole. Gives metres
 export function bite(k, deep, clear, tall, since) {
-  const w = WEIGHT[k] || 1, small = Math.min(9, 3.4 * w), big = 19 * w * clamp(tall, .7, 1.3), r = small + (big - small) * sm(deep, 6, 260); return Math.max(.9, Math.min(r, 8 + Math.max(0, clear) * .35, deep > 60 ? RATE / 1.25 * Math.min(2.5, since) : r));
+  const w = WEIGHT[k] || 1, small = Math.min(9, 3.4 * w), big = 20.5 * w * clamp(tall, .7, 1.3), r = small + (big - small) * sm(deep, 6, 260); return Math.max(.9, Math.min(r, 8 + Math.max(0, clear) * .35, deep > 60 ? RATE / 1.25 * Math.min(2.5, since) : r));
 }
