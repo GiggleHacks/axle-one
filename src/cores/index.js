@@ -58,7 +58,7 @@ function gouge(c) {
   for (const w of c.walls) {
     let touched = lost; if (lost) for (const u of w.parts) u.V = u.V0;
     for (const o of lost ? here : fresh) {
-      G.toLocal(c.F, o, at); const f = w.ball && c.flip ? -1 : 1, cx = at.x, cy = w.ball ? (at.y - c.yc) * f : at.y, cz = at.z * f, r = o.R * 1000, k = Math.min(.05, o.r * 12), e = Math.max(.35, o.r * 420), box = Q => Math.max(Q[0] - cx, cx - Q[3], Q[1] - cy, cy - Q[4], Q[2] - cz, cz - Q[5]) > r;
+      G.toLocal(c.F, o, at); const f = w.ball && c.flip ? -1 : 1, cx = at.x, cy = w.ball ? (at.y - c.yc) * f : at.y, cz = at.z * f, r = o.R * 1000, k = DG.lip(o, o), e = Math.max(.3, o.r * 200), box = Q => Math.max(Q[0] - cx, cx - Q[3], Q[1] - cy, cy - Q[4], Q[2] - cz, cz - Q[5]) > r;
       for (const u of w.parts) { if (box(u.box)) continue; const was = u.V; u.V = cut(fine(was, 9, cx, cy, cz, r, e), 9, (x, y, z) => { x -= cx; y -= cy; z -= cz; if (x * x + y * y + z * z > r * r) return -1; G.dirBody(c.F, x, y * f, z * f, d); return o.sd(d.x / 1000, d.y / 1000, d.z / 1000) * 1000 - k; }); if (u.V !== was) touched = true; }
     }
     if (touched) { let n = 0; for (const u of w.parts) n += u.V.length; const all = new Float32Array(n), b = new THREE.InterleavedBuffer(all, 9); n = 0; for (const u of w.parts) { all.set(u.V, n); n += u.V.length; } w.mesh.geometry.dispose(); const g = w.mesh.geometry = new THREE.BufferGeometry(); for (const [name, off] of [['position', 0], ['normal', 3], ['aCol', 6]]) g.setAttribute(name, new THREE.InterleavedBufferAttribute(b, 3, off)); }

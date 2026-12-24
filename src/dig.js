@@ -19,7 +19,7 @@ export function addSkin(W, s) { for (const c of W.F.list) if (!c.layer && !c.wai
 export function dropSkin(W, s) { const i = W.skins?.indexOf(s) ?? -1; if (i >= 0) W.skins.splice(i, 1); shut(s); }
 export const field = b => { const W = open(b); return W.F ? W : null; };          // for the cores (cores/index.js): their air is holes like any other
 function shut(c) { if (c.mesh) { c.mesh.geometry.dispose(); c.mesh.removeFromParent(); } c.mesh = c.V = null; c.job = c.dirty = c.wait = 0; }
-const lip = (c, o) => Math.max(edge(c), edge(o)) * .2 + .02, edge = h => h.layer || !h.seed ? 0 : h.r * 1571 / h.N;                    // the walls of two holes overlap, metres. In proportion to their triangles: these are flat and the wall they meet is not, so a fixed hand's breadth left slits in every hole bigger than a rocket's
+export const lip = (c, o) => Math.max(edge(c), edge(o)) * .2 + .02, edge = h => h.layer || !h.seed ? 0 : h.r * 1571 / h.N;                    // the walls of two holes overlap, metres. In proportion to their triangles: these are flat and the wall they meet is not, so a fixed hand's breadth left slits in every hole bigger than a rocket's
 function slice(c, o) {                                       // take hole o out of the wall of hole c
   const dx = (c.x - o.x), dy = (c.y - o.y), dz = (c.z - o.z), k = lip(c, o); let A = c.V; if (o.r < c.r * .7) A = fine(A, ST, -dx * 1000, -dy * 1000, -dz * 1000, o.R * 1000, Math.max(.3, o.r * 200)); const B = cut(A, ST, (x, y, z) => { x = x / 1000 + dx; y = y / 1000 + dy; z = z / 1000 + dz; return x * x + y * y + z * z > o.R * o.R ? -1 : o.sd(x, y, z) * 1000 - k; }); if (B === A) return false; c.V = B; return true;
 }

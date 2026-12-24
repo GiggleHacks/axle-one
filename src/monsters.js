@@ -296,7 +296,7 @@ function chest(n, t) {
     if (!e.burst) {
       e.burst = true, S.shake = Math.max(S.shake, 1.4), M.gun.S.boom(e.p.clone().addScaledVector(i, 15e-4), i, 1.6);
       for (let o = 0; o < 36; o++) M.gun.S.add({ f: ["SPKBA"], life: 45, p: e.p.clone().addScaledVector(i, 12e-4), v: t1.set(R() - 0.5, R() - 0.5, R() - 0.5).normalize().multiplyScalar(6 + R() * 12).addScaledVector(i, 6), s: 0.16, a: 1, k: 0.022, m: 2, g: 0.4, c: [2.2, 1.8, 0.5] });
-      spawnRewardFountain(e.p, 10);
+      spawnRewardFountain(e.p, 4);
     }
     let s = clamp((e.t - 1.6) * 2.2, 0, 1);
     e.lidPivot.rotation.x = -s * 1.95, e.bMat.uniforms.uA.value = Math.max(0.08, 0.45 * Math.exp(-(e.t - 1.6) * 0.1));

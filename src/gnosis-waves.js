@@ -20,5 +20,5 @@ export function wiped(d) { if (d.phase === 'fight' || d.phase === 'alarm') { d.p
 export const CROWD = 48, HERD = { tame: 32, wild: 7 };          // how many of a wave are on their feet at once, and how many wander about besides
 // weapons by how rare they are (cr 0..3, op): tier 1 common finds, 2 good ones, 3 the best there is. Returns indexes into the list
 export function tierPool(list, tier) {
-  const want = tier >= 3 ? w => w.cr >= 3 || w.op : tier === 2 ? w => w.cr === 2 && !w.op : w => (w.cr || 0) <= 1 && !w.op, out = []; list.forEach((w, i) => want(w) && out.push(w.idx ?? i)); return out.length ? out : list.map((w, i) => w.idx ?? i);
+  const want = list[0]?.tier !== undefined ? w => tier >= 3 ? w.tier === 3 : tier === 2 ? w.tier === 2 : w.tier <= 1 : tier >= 3 ? w => w.cr >= 3 || w.op : tier === 2 ? w => w.cr === 2 && !w.op : w => (w.cr || 0) <= 1 && !w.op, out = []; list.forEach((w, i) => want(w) && out.push(w.idx ?? i)); return out.length ? out : list.map((w, i) => w.idx ?? i);
 }
