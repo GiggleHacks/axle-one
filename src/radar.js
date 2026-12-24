@@ -1,9 +1,9 @@
 // radar.js v1.0 - the round screen that says you are not alone: what is near, which way, and a soft ping when something new shows up. Beacons blink on it, and signals.
 import { S, mpx, cam } from './main.js'; import * as M from './main.js'; import { call } from './calls.js'; import * as snd from './audio.js';
-import * as THREE from 'three'; import { B } from './build.js'; import { AN } from './anomalies.js';
+import * as THREE from 'three'; import { B } from './build.js'; import { AN } from './anomalies.js'; import { NE } from './nest.js';
 const V = THREE.Vector3, t1 = new V(), t2 = new V(), fw = new V(), rt = new V(), up = new V(), N = 160;
 let box, cv, cx, line, ban, known = new Map(), banT = 0, tickAt = 0, drawAt = 0, quietAt = 0, alarmAt = 0; const scared = new WeakSet();
-export const rare = o => !!o && typeof o === 'object' && !!(o.head || o.alien && (o.def?.hab === 'ultra_rare' || o.def?.role === 'boss'));          // the ones that set off the creepy alarm
+export const rare = o => !!o && typeof o === 'object' && !o.nest && !!(o.head || o.alien && (o.def?.hab === 'ultra_rare' || o.def?.role === 'boss'));          // the ones that set off the creepy alarm. Not in the middle of a wave
 export function init() {
   const css = document.createElement('style'); css.textContent = `#radar{position:fixed;right:14px;bottom:96px;width:142px;z-index:3;pointer-events:none;display:none;text-align:center;font:700 10px "JetBrains Mono",monospace;letter-spacing:.14em;color:#6fd8a0;text-shadow:0 1px 3px #000}
 #radar canvas{width:142px;height:142px;display:block}#radar.hot{color:#ff6a5a}
@@ -36,7 +36,7 @@ export function update(dt) {
     known.set(key, S.time);
   }
   // beacons, near or at the edge of the screen, and the blink of a signal
-  const mark = []; if (playing && S.F.rot && S.navAlt < 60) { const put = (p, kind, k) => { const d = t1.copy(p).sub(e).length() * 1000; t1.multiplyScalar(1000); const x = t1.dot(rt), y = t1.dot(fw), l = Math.hypot(x, y) || 1; mark.push([x / l, y / l, Math.min(1, Math.sqrt(l / range)), kind, k, d]); }; for (const q of B.pieces) if (q.it.k === 'beacon') put(q.p, q.far ? 'far' : 'home', .35 + .65 * Math.max(0, Math.sin(S.time * 2.1)) ** 4); const b = AN.blip; if (b && S.time - b.t < 1.6) put(t2.copy(e).addScaledVector(b.to, b.km), 'sig', 1 - (S.time - b.t) / 1.6); }
+  const mark = []; if (playing && S.F.rot && S.navAlt < 60) { const put = (p, kind, k) => { const d = t1.copy(p).sub(e).length() * 1000; t1.multiplyScalar(1000); const x = t1.dot(rt), y = t1.dot(fw), l = Math.hypot(x, y) || 1; mark.push([x / l, y / l, Math.min(1, Math.sqrt(l / range)), kind, k, d]); }; for (const q of B.pieces) if (q.it.k === 'beacon') put(q.p, q.far ? 'far' : 'home', .35 + .65 * Math.max(0, Math.sin(S.time * 2.1)) ** 4); const b = AN.blip; if (b && S.time - b.t < 1.6) put(t2.copy(e).addScaledVector(b.to, b.km), 'sig', 1 - (S.time - b.t) / 1.6); const n = NE.blip; if (n && S.time - n.t < 1.6) put(t2.copy(e).addScaledVector(n.to, n.km), 'nest', 1 - (S.time - n.t) / 1.6); if (NE.run?.at) put(NE.run.at.p, 'nest', .8); }
   for (const [k, t] of known) if (S.time - t > 12) known.delete(k);
   if (closest < 24 && out && S.time > tickAt) { const k = closest / 24; tickAt = S.time + .18 + k * 1.3; call(closest < 6 ? 'heart' : 'tick', closest < 6 ? .8 : .5 - k * .3); }
   const show = playing && (seen.length > 0 || mark.length > 0 || (near && (out || S.mode === 'LANDED'))); box.style.display = show ? 'block' : 'none'; if (!show) return;
@@ -45,7 +45,7 @@ export function update(dt) {
   for (const k of [1, .66, .33]) { cx.beginPath(); cx.arc(c, c, r * k, 0, 7); cx.stroke(); } cx.beginPath(); cx.moveTo(c, c - r); cx.lineTo(c, c + r); cx.moveTo(c - r, c); cx.lineTo(c + r, c); cx.strokeStyle = 'rgba(90,220,150,.22)'; cx.stroke();
   const a = S.time * 2.4, g = cx.createConicGradient(a - 1.571, c, c); g.addColorStop(0, 'rgba(90,255,170,0)'); g.addColorStop(.82, 'rgba(90,255,170,0)'); g.addColorStop(1, 'rgba(90,255,170,.4)'); cx.fillStyle = g; cx.beginPath(); cx.arc(c, c, r, 0, 7); cx.fill();
   for (const [x, y, d, kind] of seen) { const k = Math.min(1, Math.sqrt(d / range)) * r / Math.max(d, .001), X = c + x * k, Y = c - y * k; cx.fillStyle = kind === 0 ? '#8fe8b0' : kind === 2 ? '#ffffff' : kind === 3 ? '#c96bff' : '#ff4a3a'; cx.shadowColor = cx.fillStyle; cx.shadowBlur = 10; cx.beginPath(); cx.arc(X, Y, kind === 0 ? 4 : kind === 3 ? 8 + 3 * Math.sin(S.time * 9) : 6.5, 0, 7); cx.fill(); cx.shadowBlur = 0; }
-  for (const [x, y, k, kind, a] of mark) { const X = c + x * k * (r - 5), Y = c - y * k * (r - 5); cx.globalAlpha = a; cx.strokeStyle = cx.fillStyle = kind === 'home' ? '#ff9a4c' : kind === 'far' ? '#7cc4ff' : '#cfe9ff'; cx.lineWidth = 3; cx.beginPath(); cx.arc(X, Y, 5, 0, 7); cx.fill(); cx.beginPath(); cx.arc(X, Y, 6 + 14 * (1 - a), 0, 7); cx.stroke(); cx.globalAlpha = 1; }
+  for (const [x, y, k, kind, a] of mark) { const X = c + x * k * (r - 5), Y = c - y * k * (r - 5); cx.globalAlpha = a; cx.strokeStyle = cx.fillStyle = kind === 'home' ? '#ff9a4c' : kind === 'far' ? '#7cc4ff' : kind === 'nest' ? '#ff5a3c' : '#cfe9ff'; cx.lineWidth = 3; cx.beginPath(); cx.arc(X, Y, 5, 0, 7); cx.fill(); cx.beginPath(); cx.arc(X, Y, 6 + 14 * (1 - a), 0, 7); cx.stroke(); cx.globalAlpha = 1; }
   cx.fillStyle = '#eaf5fc'; cx.beginPath(); cx.moveTo(c, c - 11); cx.lineTo(c + 7, c + 8); cx.lineTo(c - 7, c + 8); cx.closePath(); cx.fill();
   const t = seen.filter(s => s[3] > 0).length; const says = closest < 1e9 ? `${Math.round(closest)} m` : t ? `${t} CONTACT${t > 1 ? 'S' : ''}` : 'RADAR'; if (line.textContent !== says) line.textContent = says;
 }

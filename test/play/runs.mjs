@@ -1,5 +1,6 @@
 // runs.mjs v1.0 - a run of the horde starts, pauses, ends and is remembered
-import { spawn } from 'child_process'; import { rig, land, ok } from './rig.mjs'; const g = await rig(1), p = g.pg, W = ms => p.waitForTimeout(ms), E = (f, a) => p.evaluate(f, a);
+import { spawn } from 'child_process'; import { rig, land as down, ok } from './rig.mjs'; const land = p => down(p, ['mercury', 20, 30]);          // a world where runs happen: the Moon is silent (hive.js)
+ const g = await rig(1), p = g.pg, W = ms => p.waitForTimeout(ms), E = (f, a) => p.evaluate(f, a);
 const stored = () => E(() => localStorage.getItem('axle.horde')), sum = () => E(() => { const e = document.querySelector('#hsum'); return e?.getClientRects().length ? e.innerText.replace(/\s+/g, ' ') : ''; }), popped = () => E(() => document.querySelector('#hpop').textContent), bar = () => E(() => document.querySelector('#horde').innerText.replace(/\s+/g, ' ')), toasts = () => E(() => document.querySelector('#toasts').textContent);
 const run = () => E(() => { const R = AX.RN.RUN; return { on: R.on, wave: R.wave, kills: R.kills, combo: R.combo, best: R.best, cheat: R.cheat, hp: AX.RN.shown(), heads: AX.HO.H.heads.length, sentries: AX.SG.L.length }; });
 const wave = (w, ms = 5000) => p.waitForFunction(w => AX.RN.RUN.on && AX.RN.RUN.wave >= w, w, { timeout: ms }).then(() => true, () => false), start = async w => { await E(w => AX.HO.start(w), w); const r = await wave(w); await W(200); return r; };
@@ -8,14 +9,17 @@ const clearWave = to => E(async to => { for (let i = 0; i < 220 && AX.RN.RUN.wav
 const die = async () => { await E(() => AX.RN.bite(200)); await W(250); return sum(); };
 const boot = async () => { await p.waitForFunction(() => window.AX && !document.querySelector('#go')?.disabled, null, { timeout: 40000 }); await p.addScriptTag({ path: 'test/play/help.js' }); await p.click('#go'); await W(700); return land(p); };
 try {
-  await p.click('#go'); await W(700); ok('on foot on the Moon', await land(p) === 'WALK'); await E(() => localStorage.removeItem('axle.horde'));
+  await p.click('#go'); await W(700); ok('on foot on the Moon', await down(p) === 'WALK');
+  let m = await E(async () => { const { HO, RN } = AX; await zz(2500); const none = HO.H.heads.length; HO.H.visit = -1; await zz(5500); const one = HO.H.heads.length; HO.damage(HO.H.heads[0], 99, 'you'); await zz(3500); return { none, one, on: RN.RUN.on, left: HO.H.heads.length, popped: RN.RUN.kills, bar: document.querySelector('#horde').getClientRects().length }; });
+  ok('on the Moon nobody loiters, one head drops by, and bursting it starts nothing', m.none === 0 && m.one === 1 && !m.on && m.left === 0 && !m.bar, m);
+  ok('on foot on Mercury', await land(p) === 'WALK'); await W(500); await E(() => { for (let i = 0; i < 5; i++) AX.HO.visit(); }); await E(() => localStorage.removeItem('axle.horde'));
   // Enter with no summary is what it always was
   await E(() => { document.querySelector('#toasts').innerHTML = ''; }); await p.keyboard.press('Enter'); await W(400); ok('Enter with no summary does what it did', !await E(() => AX.RN.RUN.on) && !!(await toasts() || await E(() => !!AX.S.ap)), await toasts());
   // with no run going, only a burst on foot starts one
   let q = await E(() => { const { S, HO, RN, SG } = AX, H = HO.H.heads, n = H.length; SG.build(); S.mode = 'LANDED'; HO.damage(H[0], 99, 'you'); HO.damage(H[0], 99, 'sentry'); HO.damage(H[0], 99, 'you'); return { n, left: H.length, on: RN.RUN.on, popped: RN.RUN.kills, sentries: SG.L.length }; });
-  ok('from the ship, heads burst one after another and no run starts', !q.on && q.left === q.n - 3 && q.popped === 3 && q.sentries === 1, q);
-  await E(() => tpl('moon', 20, 30, 3)); await W(600); q = await E(() => ({ sentries: AX.SG.L.length, t: document.querySelector('#toasts').textContent })); ok('and flying off ends nothing and takes no sentry', q.sentries === 1 && !/Run over/.test(q.t), q);
-  await E(() => AX.SG.clear(AX.S.F.b)); await land(p); await W(600); q = await E(() => { const before = AX.RN.RUN.on; AX.HO.damage(AX.HO.H.heads[0], 99, 'you'); return { before, on: AX.RN.RUN.on, kills: AX.RN.RUN.kills }; }); ok('on foot the first burst starts a run', !q.before && q.on && q.kills === 1, q);
+  ok('from the ship, heads burst one after another and no run starts', !q.on && q.left === q.n - 3 && q.popped - m.popped === 3 && q.sentries === 1, q);
+  await E(() => tpl('mercury', 20, 30, 3)); await W(600); q = await E(() => ({ sentries: AX.SG.L.length, t: document.querySelector('#toasts').textContent })); ok('and flying off ends nothing and takes no sentry', q.sentries === 1 && !/Run over/.test(q.t), q);
+  await E(() => AX.SG.clear(AX.S.F.b)); await land(p); await W(600); q = await E(() => { AX.HO.visit(); const before = AX.RN.RUN.on; AX.HO.damage(AX.HO.H.heads[0], 99, 'you'); return { before, on: AX.RN.RUN.on, kills: AX.RN.RUN.kills }; }); ok('on foot the first burst starts a run', !q.before && q.on && q.kills === 1, q);
   // a wave, then the next
   await E(() => AX.HO.start(1)); ok('bursting the wave brings wave 2', await clearWave(2) === 2, await run()); ok('no NEW RECORD on the first run', !/RECORD/.test(await popped()), await popped());
   // killed by heads
@@ -31,11 +35,11 @@ try {
   await p.keyboard.press('3'); await W(1500);
   r = await E(async () => { const { S, I, M } = AX, m = S.man, hp = []; let shots = 0; I.locked = true; while (AX.RN.RUN.on && shots < 4) { m.pos.setLength(M.groundAt(m.pos)); m.v.set(0, 0, 0); m.vz = 0; m.air = false; m.pitch = -1.5; I.lmb = true; shots++; await zz(150); I.lmb = false; await zz(1100); hp.push(AX.RN.shown()); } I.locked = false; return { shots, hp, ship: m.pos.distanceTo(S.pos) * 1000 }; }); s = await sum();
   ok('own rockets end it: YOUR RUN IS OVER', r.shots >= 2 && /YOUR RUN IS OVER/.test(s) && /WAVE 1 your best is 2/.test(s), { s, ...r }); ok('and I am back at the ship, as before', r.ship < 14, r);
-  let rec = JSON.parse(await stored()); ok('saved under other, with the world', rec.other?.wave === 2 && rec.other.world === 'Moon' && !rec.uranus, rec);
+  let rec = JSON.parse(await stored()); ok('saved under other, with the world', rec.other?.wave === 2 && rec.other.world === 'Mercury' && !rec.uranus, rec);
   await p.click('#hsum button'); ok('the button starts again', await wave(1, 4000), await run());
   // the summary goes away
   await die(); await E(() => { const m = AX.S.man; m.pos.addScaledVector(m.h, .011); m.pos.setLength(AX.M.groundAt(m.pos)); }); await W(400); ok('walking 10 m puts it away', !await sum() && !await E(() => AX.RN.showing()));
-  await W(4500); r = await run(); ok('then calm heads drift back', r.heads > 0 && !r.on, r);
+  await E(() => { AX.HO.H.visit = -1; }); await W(9000); r = await run(); ok('then, some time, a calm head drops by again', r.heads === 1 && !r.on, r);
   await start(1); await die(); await E(() => { AX.S.mode = 'LANDED'; }); await W(300); ok('getting into the ship puts it away', !await sum()); await E(() => { AX.S.mode = 'WALK'; });
   await start(1); await die(); await W(13000); const at13 = await sum(); await W(3000); ok('and so do 15 seconds', !!at13 && !await sum(), at13);
   // remembered
@@ -51,7 +55,7 @@ try {
   r = await E(async () => { const { S, M, HO, RN } = AX, m = S.man; HO.H.heads.forEach((h, i) => { h.p.copy(m.pos).addScaledVector(m.h, (14 + i * 2) / 1000); h.p.setLength(M.groundAt(h.p) + h.alt / 1000); }); RN.bite(10); S.hpT = S.time - 5; S.mode = 'LANDED';          // close enough for the sentries, so only the pause can save them
     const snap = () => HO.H.heads.map(h => [h.hp, ...h.p.toArray()].join()).join(';'), a = snap(), n = HO.H.heads.length, q = HO.H.queue.length; await zz(3000); const same = snap() === a && HO.H.queue.length === q; HO.damage(HO.H.heads[0], 99, 'you'); const o = { same, n, q, after: HO.H.heads.length, hp: RN.shown() }; S.mode = 'WALK'; await zz(1500); o.moved = snap() !== a; o.hp2 = RN.shown(); return o; });
   ok('in the ship nothing moves, spawns, dies or heals', r.same && r.n >= 5 && r.after === r.n && r.hp === 90, r); ok('back on foot it goes on', r.moved && r.hp2 === 100, r);
-  await die(); r = await E(() => ({ sentries: AX.SG.L.filter(s => s.body.key === 'moon').length, wait: AX.SG.wait() })); ok('the run takes the sentries with it', r.sentries === 0 && r.wait === 0, r);
+  await die(); r = await E(() => ({ sentries: AX.SG.L.filter(s => s.body.key === 'mercury').length, wait: AX.SG.wait() })); ok('the run takes the sentries with it', r.sentries === 0 && r.wait === 0, r);
   // who gets the credit
   await start(6); await coming(8); r = await E(() => { const H = AX.HO.H, R = AX.RN.RUN; for (const h of H.heads.slice(0, 5)) AX.HO.damage(h, 99, 'sentry'); const a = [R.kills, R.combo]; for (const h of H.heads.slice(0, 3)) AX.HO.damage(h, 99, 'you'); return { a, b: [R.kills, R.combo, R.best] }; });
   ok('sentry bursts are popped but build no combo', r.a.join() === '5,0' && r.b.join() === '8,3,3', r);
@@ -62,11 +66,11 @@ try {
   await start(1); r = await E(() => { const none = AX.RN.val('suit'); Object.assign(AX.RN.RUN.lv, { split: 2, suit: 1 }); AX.RN.bite(20); return { none, suit: AX.RN.val('suit'), hp: AX.RN.shown() }; }); s = await die();
   ok('upgrades: the suit softens bites and the summary lists them', r.none === null && r.suit === .65 && Math.abs(r.hp - 87) < .01 && /Split rockets 2 · Thick suit 1/.test(s) && await E(() => AX.RN.val('suit')) === null, { s, ...r });
   // leaving
-  await start(1); await E(() => tpl('moon', 20, 30, 3)); await W(600); const best = JSON.parse(await stored()).other.wave, t = await toasts(); ok('flying off ends it with a toast, no summary', !(await run()).on && !await sum() && t.includes('Run over at wave 1') && t.includes(`Your best is ${best}.`), t);
+  await start(1); await E(() => tpl('mercury', 20, 30, 3)); await W(600); const best = JSON.parse(await stored()).other.wave, t = await toasts(); ok('flying off ends it with a toast, no summary', !(await run()).on && !await sum() && t.includes('Run over at wave 1') && t.includes(`Your best is ${best}.`), t);
   // online the server never hears of bites or of the pause, so its number must not hand health back. A real server, which heals on the first hit after 6 quiet seconds
   const url = p.url(), srv = spawn(process.execPath, ['server/mp.mjs'], { env: { ...process.env, PORT: '8981', ORIGINS: '*', FAST: '1' }, stdio: 'ignore' });
   try {
-    await W(700); await p.goto(url.replace('mp=off', 'mp=ws://127.0.0.1:8981')); ok('online on the Moon', await boot() === 'WALK' && await E(() => AX.mp.on)); await E(() => { AX.S.gun = false; });      // gun away, so no drones come
+    await W(700); await p.goto(url.replace('mp=off', 'mp=ws://127.0.0.1:8981')); ok('online on Mercury', await boot() === 'WALK' && await E(() => AX.mp.on)); await E(() => { AX.S.gun = false; });      // gun away, so no drones come
     const hurt = async (w, n) => { await E(([w, n]) => AX.A.harm(w, n), [w, n]); await W(500); return E(() => AX.RN.shown()); }, quiet = () => E(async () => { for (let i = 0; i < 13; i++) { AX.RN.bite(0); await zz(500); } });      // bite(0): the client is kept from healing, as by bites
     let a = await hurt(2, 60); ok('with no bites the server number is taken as it is', a === 40, a); a = await E(() => { for (let i = 0; i < 3; i++) AX.RN.bite(8); return AX.RN.shown(); }); ok('three bites', a === 16, a);
     await quiet(); a = await hurt(2, 10); ok('a hit after the server healed takes off its damage, never adds', a === 6, a); a = await hurt(20, 5); ok('and so does the next one', a === 1, a);

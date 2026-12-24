@@ -1,13 +1,14 @@
 // horde.js v2.0 - a floating head. Seeing one is rare: every long while one drifts up, looks you over, and leaves again unless you start something. Uranus, where they live, sees them more often.
 import * as THREE from 'three';
 import { bleed, gibs as guts } from './blood.js';
-import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as A from './arena.js'; import { label } from './cmd.js'; import { bodies } from './ephem.js'; import { MAG } from './gun.js'; import { waveOf, headHp } from './rules.js'; import * as RN from './run.js';
+import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as A from './arena.js'; import { label } from './cmd.js'; import { bodies } from './ephem.js'; import { MAG } from './gun.js'; import { waveOf, headHp } from './rules.js'; import * as RN from './run.js'; import { role } from './hive.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new QU(), m4 = new THREE.Matrix4(), col = new THREE.Color(), R = Math.random, rnd = a => (R() - .5) * 2 * a;
 export const ALIENS = true;                                                    // the head is a real person's face; the user confirmed on 2026-12-22 that they agreed. false leaves it out of dist/
 const QUIET = /[?&]noaliens/.test(location.search);                             // for the tests of guns and movement, which would otherwise be bitten
-const ICHOR = [.3, .75, .2], home = () => S.F.b?.key === 'uranus', lives = () => !QUIET && !/^(Star|$)/.test(S.F.b?.d?.kind || ''), SIZE = .68, IDLE = low ? 9 : 14, ALIVE = low ? 26 : 48, GIBS = low ? 180 : 520;
+const ICHOR = [.3, .75, .2], home = () => S.F.b?.key === 'uranus', lives = () => !QUIET && !/^(Star|$)/.test(S.F.b?.d?.kind || ''), SIZE = .68, STAY = 80, ALIVE = low ? 26 : 48, GIBS = low ? 180 : 520;
+const gap = first => home() ? (first ? 35 + R() * 45 : 120 + R() * 180) : first ? 300 + R() * 360 : 600 + R() * 600;     // seconds between visits
 export const SOUNDS = ((ALIENS ? 'h_gargle1 h_gargle2 h_gargle3 h_gargle4 h_boom h_splat h_hit h_bite ' : '') + 't_set t_spot t_idle t_fire bd_explode1 bd_explode2 bd_dryfire').split(' ');
-export const H = { heads: [], wave: 0, phase: 'idle', t: 0, queue: [], next: null };      // only what spawning needs; the run's counts are in run.js. next: kinds for the coming wave, for tests
+export const H = { heads: [], wave: 0, phase: 'idle', t: 0, queue: [], next: null, visit: 0, get kills() { return RN.RUN.kills; } };      // only what spawning needs; the run's counts are in run.js. next: kinds for the coming wave, for tests. visit: when the next head drops by
 let grp, hud, geo, headMat, gib, gibs = [], gi = 0, flashes = [], rings = [], light, blasts = [], bar, popEl, popT = 0, gargleT = 0, spawnT = 0, gone = 0;
 function pop(t, c = '#eaf5fc', sz = 34, sec = 1.1) { if (!popEl) return; popEl.textContent = t; popEl.style.color = c; popEl.style.fontSize = sz + 'px'; popT = sec; }
 const up = p => t4.copy(p).normalize();
@@ -53,7 +54,7 @@ body.touch #horde{top:auto;bottom:170px;font-size:11px;gap:8px}`;
 export function drop(key = 'uranus') {
   const b = bodies[key], d = t1.copy(b.loc).negate().normalize().applyQuaternion(b.qInv).clone().add(t2.set(.25, .2, 0)).normalize(), ahead = t3.set(0, 1, 0).addScaledVector(d, -d.y).normalize().clone();
   const hover = r => { const p = d.clone().multiplyScalar(r); A.jump(b, true, p, p.clone().addScaledVector(ahead, .05)); };
-  hover(b.R); setTimeout(() => { hover(M.groundAt(d.clone().multiplyScalar(b.R)) + .06); M.act(); H.next = -1; let n = 0; const out = setInterval(() => { if (S.mode === 'LANDED') M.act(); if (S.mode === 'WALK' || n++ > 100) clearInterval(out); }, 300); }, 900);       // the planet takes a moment to exist, then land like anyone would
+  hover(b.R); setTimeout(() => { hover(M.groundAt(d.clone().multiplyScalar(b.R)) + .06); M.act(); H.visit = -1; let n = 0; const out = setInterval(() => { if (S.mode === 'LANDED') M.act(); if (S.mode === 'WALK' || n++ > 100) clearInterval(out); }, 300); }, 900);       // the planet takes a moment to exist, then land like anyone would
 }
 
 // ---------------------------------------------------------------- making heads
@@ -65,14 +66,17 @@ function make(p, angry, alt) {
   const h = { head: 1, p: p.clone(), ground: p.clone(), alt: alt ?? 1.2 + R() * 1.8, want: 1.2 + R() * 1.8, hp: headHp('floater', H.wave, home()), s, m: mesh, angry, ph: R() * 6.28, yaw: R() * 6.28, gt: R() * 5, bite: 0, flinch: 0, kv: new V(), dead: 0, sp: 1.9 + R() * .9 };
   h.ground.copy(p); h.p.setLength(M.groundAt(p) + h.alt / 1000); H.heads.push(h); return h;
 }
+export function visit() {                                                             // one, far off and to the side, coming up out of nowhere
+  const h = make(place(34 + R() * 30, (R() < .5 ? -1 : 1) * (.7 + R() * 2)), 0, -2); h.until = S.time + STAY; h.want = 1.6 + R(); return h;
+}
 function nextWave() { H.wave++; H.phase = 'fight'; H.queue = H.next || waveOf(H.wave, home()); H.next = null; spawnT = 0; const record = RN.wave(H.wave); pop(record ? `WAVE ${H.wave} · NEW RECORD` : `WAVE ${H.wave}`, record ? '#ffce54' : '#ff9a63', record ? 38 : 46, 1.8); snd.play('h_gargle3', .8, .6); }
 function clear() { for (const h of H.heads) h.m.removeFromParent(); H.heads.length = 0; blasts.length = 0; H.phase = 'idle'; H.wave = 0; H.queue = []; H.next = null; }
 function leave() { if (RN.RUN.on) RN.end('left'); else if (H.heads.length || H.wave) clear(); }      // too high, or another world
-function provoke(h) { if (h.angry) return; h.angry = 1; snd.play('h_hit', .5 * vol(h.p) + .05, .8 + R() * .3); }
+function provoke(h) { if (h.angry) return; h.angry = 1; if (h.until) h.until = S.time + STAY; snd.play('h_hit', .5 * vol(h.p) + .05, .8 + R() * .3); }
 
 // ---------------------------------------------------------------- runs
 export function start(w = 1, kinds = null) { clear(); RN.begin(); H.wave = w - 1; H.next = kinds; H.phase = 'pause'; H.t = 2; gone = 0; S.hp = 100; S.bit = 0; M.gun.n = [...MAG]; }      // wave w in 2 s, fresh
-export function again() { if (!RN.showing() || !onFoot()) return false; start(); return true; }
+export function again() { if (!RN.showing() || !onFoot() || S.hush) return false; start(); return true; }
 export function died() { RN.end('death'); }                                    // any death that was not by heads
 
 // ---------------------------------------------------------------- hurting and bursting
@@ -89,7 +93,7 @@ function burst(h, by) {
   h.dead = 1; h.m.removeFromParent(); const i = H.heads.indexOf(h); if (i >= 0) H.heads.splice(i, 1);
   const u = up(h.p).clone(), v = vol(h.p, 30), near = h.p.distanceTo(S.man.pos) * 1000;
   const mine = by === 'you' || by === 'boon' || by === 'chain';            // boon: an upgrade of yours. chain: a chain you or a gun of yours started
-  if (!RN.RUN.on && onFoot()) { RN.begin(); H.phase = 'pause'; H.t = 2.5; }  // the first burst on foot starts a run. From the ship a head just bursts
+  if (!RN.RUN.on && onFoot() && !S.hush && role(S.F.b?.key) !== 'silent') { RN.begin(); H.phase = 'pause'; H.t = 2.5; for (const o of H.heads) o.until = 0; }  // the first burst on foot starts a run. From the ship a head just bursts, and on a silent world nobody comes to see (hive.js)
   RN.popped(mine); const c = RN.RUN.combo;
   if (mine && c > 1) pop(`x${c}${c >= 12 ? '  GARGLE APOCALYPSE' : c >= 8 ? '  HEAD HURRICANE' : c >= 5 ? '  SPLATTERFEST' : ''}`, c >= 8 ? '#ff5ad0' : c >= 5 ? '#ffce54' : '#eaf5fc', Math.min(58, 28 + c * 3));
   snd.play('h_boom', .85 * v + .06, .9 + R() * .3); snd.play('h_splat', .8 * v + .04, .8 + R() * .5); if (R() < .35) snd.play(R() < .5 ? 'bd_explode1' : 'bd_explode2', .25 * v, 1.3);
@@ -107,7 +111,7 @@ function burst(h, by) {
 // ---------------------------------------------------------------- every frame
 function think(h, dt) {
   const m = S.man, u = up(h.p).clone(), me = eye(t2), dMe = h.p.distanceTo(me) * 1000;
-  const going = S.time > h.until;                                                                  // it has seen enough
+  const going = !!h.until && S.time > h.until;                                                                  // it has seen enough
   if (!h.angry && dMe < 5) h.p.addScaledVector(t4.copy(h.p).sub(me).normalize(), (5 - dMe) * dt * 2 / 1000);
   let goal = null, speed = 0, sentry = null;
   if (!h.angry && !going && onFoot() && dMe > 7) { goal = me; speed = 1.3; }                        // it drifts over to have a look
@@ -153,12 +157,15 @@ function effects(dt, f) {
   if (light.intensity > 0) { light.intensity = Math.max(0, light.intensity - dt * 260); if (light.userData.p) M.gun.toCam(light.userData.p, light.position); }
 }
 export function update(dt) {
-  if (!gib || (ALIENS && !geo)) return; if (H.body !== S.F.b) { leave(); H.body = S.F.b; }
+  if (!gib || (ALIENS && !geo)) return; if (H.body !== S.F.b) { leave(); H.body = S.F.b; H.visit = H.visit < 0 ? -1 : 0; }
   const at = ALIENS && lives() && S.F.rot, down = at && (S.mode === 'WALK' || S.navAlt < .5), f = fq().clone();
   if (!at || S.navAlt > 1.5) leave();
   gargleT -= dt; RN.tick(dt); const still = RN.paused();                    // in the ship the run waits: nothing spawns, moves or bursts
   if (at && down && !still && S.time > gone) {
-    if (S.mode === 'WALK' && H.phase === 'idle' && !H.heads.length && !RN.showing()) { for (let i = 0, n = home() ? IDLE : low ? 3 : 5; i < n; i++) make(place(i < 5 ? 11 + i * 4 : 24 + R() * 90, i < 5 ? rnd(.55) : rnd(3.14)), 0); hud.hint('heads', 'You are not alone', `Shoot one and the others will notice. ${label('sentry')} drops a sentry gun.`); }
+    if (onFoot() && H.phase === 'idle' && !RN.showing()) {                    // the clock only runs while you are out there to see it
+      if (H.visit <= 0) H.visit = S.time + (H.visit < 0 ? 4 : gap(true));
+      else if (S.time > H.visit && !H.heads.length && !S.hush) { visit(); H.visit = S.time + gap(false); }
+    }
     if (S.mode === 'WALK' && H.phase === 'pause' && (H.t -= dt) <= 0) { for (const h of H.heads) if (h.p.distanceTo(S.man.pos) * 1000 < 45) provoke(h); nextWave(); }
     if (H.phase === 'fight') {
       spawnT -= dt;
@@ -168,6 +175,7 @@ export function update(dt) {
   }
   for (const h of [...H.heads]) {
     if (!H.heads.includes(h)) continue;                                       // the one before may have ended the run
+    if (h.until && (h.p.distanceTo(S.man.pos) > .4 || h.alt > 45)) { h.m.removeFromParent(); H.heads.splice(H.heads.indexOf(h), 1); continue; } if (h.until && S.hush) h.until = Math.min(h.until, S.time);      // a visitor leaves, at once when something worse is coming
     if (!still) { if (h.p.distanceTo(S.man.pos) > .4 && S.mode === 'WALK') { if (h.angry) { h.p.copy(place(60 + R() * 30, rnd(3.14))); } else { h.p.copy(place(30 + R() * 80, rnd(3.14))); } h.p.setLength(M.groundAt(h.p) + h.alt / 1000); } think(h, dt); if (!H.heads.includes(h)) continue; }
     draw(h, f);
   }
@@ -178,7 +186,7 @@ export function update(dt) {
 }
 let last = ''; function interfaceUpdate(dt, at) {
   if (popT > 0) popT -= dt; popEl.style.opacity = popT > 0 ? Math.min(1, popT * 3) : 0; popEl.style.transform = `translate(-50%,0) scale(${1 + Math.max(0, popT - .7) * .8})`;
-  const n = SG.here().length, show = S.ui && (S.mode === 'WALK' && !S.hop && (at || n > 0 || M.touch)); const w = Math.ceil(SG.wait()), left = H.queue.length + H.heads.filter(h => h.angry).length, best = RN.RUN.on ? RN.bestWave() : 0;
-  const a = !at ? '' : H.phase === 'fight' ? `WAVE <b>${H.wave}</b>${best ? ` · best <b>${best}</b>` : ''}` : H.phase === 'pause' ? 'More are coming…' : home() ? 'Heads everywhere' : 'Heads about', c = at ? `${H.phase === 'fight' ? `<b>${left}</b> left · ` : ''}Popped <b>${RN.RUN.kills}</b>` : '', btn = n >= SG.MAX ? `SENTRIES ${n}/${SG.MAX}` : w > 0 ? `SENTRY ${n}/${SG.MAX} · ${w}s` : `${M.touch ? '' : `[${label('sentry')}] `}DROP SENTRY ${n}/${SG.MAX}`;
-  const key = [show, a, c, btn].join(); if (key === last) return; last = key; bar.style.display = show ? 'flex' : 'none'; const [s1, s2, b] = bar.children; s1.innerHTML = a; s2.innerHTML = c; s1.style.display = a ? '' : 'none'; s2.style.display = c ? '' : 'none'; b.textContent = btn; b.classList.toggle('no', w > 0 || n >= SG.MAX);
+  const on = at && H.phase !== 'idle', n = SG.here().length, show = S.ui && (S.mode === 'WALK' && !S.hop && (on || n > 0 || M.touch)); const w = Math.ceil(SG.wait()), left = H.queue.length + H.heads.filter(h => h.angry).length, best = RN.RUN.on ? RN.bestWave() : 0;
+  const a = !on ? '' : H.phase === 'fight' ? `WAVE <b>${H.wave}</b>${best ? ` · best <b>${best}</b>` : ''}` : H.phase === 'pause' ? 'More are coming…' : '', c = on ? `${H.phase === 'fight' ? `<b>${left}</b> left · ` : ''}Popped <b>${RN.RUN.kills}</b>` : '', btn = n >= SG.MAX ? `SENTRIES ${n}/${SG.MAX}` : w > 0 ? `SENTRY ${n}/${SG.MAX} · ${w}s` : `${M.touch ? '' : `[${label('sentry')}] `}DROP SENTRY ${n}/${SG.MAX}`;
+  const key = [show, a, c, btn].join(); if (key === last) return; last = key; bar.style.display = show ? 'flex' : 'none'; const [s1, s2, b] = bar.children; s1.innerHTML = a; s2.innerHTML = c; s1.style.display = a ? '' : 'none'; s2.style.display = c ? '' : 'none'; if (M.touch && !on) { b.dataset.a = 'build'; b.textContent = 'BUILD'; b.classList.remove('no'); return; } b.dataset.a = 'sentry'; b.textContent = btn; b.classList.toggle('no', w > 0 || n >= SG.MAX);
 }

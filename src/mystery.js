@@ -39,7 +39,7 @@ function go(kind, o) { const e = me().clone(), u = e.clone().normalize(), s = ST
 function stop() { MY.on = null; if (grp) for (const o of [fig, slab, bloom, met]) o.visible = false; }
 const turn = (o, h, u) => { M.lookQ(h, u, o.quaternion); o.quaternion.premultiply(S.F.b.q); };
 export function update(dt) {
-  if (!grp) return; const good = ok(), b = S.F.b?.key; if (body !== b || !good && MY.on) { stop(); if (body !== b) { body = b; MY.core = null; core.visible = ring.visible = false; MY.next = S.time + EVERY[0] * (.5 + R() * .7); } } if (!good) return void (MY.next = Math.max(MY.next, S.time + 60));
+  if (!grp) return; const good = ok(), b = S.F.b?.key; if (body !== b || !good && MY.on) { stop(); if (body !== b) { body = b; MY.core = null; core.visible = ring.visible = false; MY.next = S.time + EVERY[0] * (.5 + R() * .7); } } if (!good) return void (MY.next = Math.max(MY.next, S.time + 60)); if (S.hush) MY.next = Math.max(MY.next, S.time + 45);
   if (!QUIET && !MY.on && S.time > MY.next && S.mode === 'WALK') { MY.next = S.time + EVERY[0] + R() * (EVERY[1] - EVERY[0]); const fog = WX.k > .35 && WX.kind !== 'meteors', L = fog ? ['bloom', 'bloom', 'figure'] : CC.dark ? ['figure', 'slab', 'meteor', 'bloom'] : ['meteor', 'slab', 'figure']; go(L[Math.floor(R() * L.length)]); }
   if (MY.core) glow(dt); const o = MY.on; if (!o) return; o.t += dt; const e = me(), u = t1.copy(e).normalize().clone(); if (STEP[o.kind](o, dt, e, u) === false) stop();
 }
