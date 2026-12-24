@@ -8,14 +8,17 @@ const clearWave = to => E(async to => { for (let i = 0; i < 220 && AX.RN.RUN.wav
 const die = async () => { await E(() => AX.RN.bite(200)); await W(250); return sum(); };
 const boot = async () => { await p.waitForFunction(() => window.AX && !document.querySelector('#go')?.disabled, null, { timeout: 40000 }); await p.addScriptTag({ path: 'test/play/help.js' }); await p.click('#go'); await W(700); return land(p); };
 try {
-  await p.click('#go'); await W(700); ok('on foot on the Moon', await land(p) === 'WALK'); await E(() => localStorage.removeItem('axle.horde'));
+  await p.click('#go'); await W(700); ok('on foot on the Moon', await land(p) === 'WALK');
+  const m = await E(async () => { const { HO, RN } = AX; await zz(2500); const none = HO.H.heads.length; HO.H.visit = -1; await zz(5500); return { none, one: HO.H.heads.length, on: RN.RUN.on, popped: RN.RUN.kills, bar: document.querySelector('#horde').getClientRects().length }; });
+  ok('nobody loiters, then one head drops by, and that is no run', m.none === 0 && m.one === 1 && !m.on && !m.bar, m);
+  await E(() => { for (let i = 0; i < 5; i++) AX.HO.visit(); }); await E(() => localStorage.removeItem('axle.horde'));
   // Enter with no summary is what it always was
   await E(() => { document.querySelector('#toasts').innerHTML = ''; }); await p.keyboard.press('Enter'); await W(400); ok('Enter with no summary does what it did', !await E(() => AX.RN.RUN.on) && !!(await toasts() || await E(() => !!AX.S.ap)), await toasts());
   // with no run going, only a burst on foot starts one
   let q = await E(() => { const { S, HO, RN, SG } = AX, H = HO.H.heads, n = H.length; SG.build(); S.mode = 'LANDED'; HO.damage(H[0], 99, 'you'); HO.damage(H[0], 99, 'sentry'); HO.damage(H[0], 99, 'you'); return { n, left: H.length, on: RN.RUN.on, popped: RN.RUN.kills, sentries: SG.L.length }; });
-  ok('from the ship, heads burst one after another and no run starts', !q.on && q.left === q.n - 3 && q.popped === 3 && q.sentries === 1, q);
+  ok('from the ship, heads burst one after another and no run starts', !q.on && q.left === q.n - 3 && q.popped - m.popped === 3 && q.sentries === 1, q);
   await E(() => tpl('moon', 20, 30, 3)); await W(600); q = await E(() => ({ sentries: AX.SG.L.length, t: document.querySelector('#toasts').textContent })); ok('and flying off ends nothing and takes no sentry', q.sentries === 1 && !/Run over/.test(q.t), q);
-  await E(() => AX.SG.clear(AX.S.F.b)); await land(p); await W(600); q = await E(() => { const before = AX.RN.RUN.on; AX.HO.damage(AX.HO.H.heads[0], 99, 'you'); return { before, on: AX.RN.RUN.on, kills: AX.RN.RUN.kills }; }); ok('on foot the first burst starts a run', !q.before && q.on && q.kills === 1, q);
+  await E(() => AX.SG.clear(AX.S.F.b)); await land(p); await W(600); q = await E(() => { AX.HO.visit(); const before = AX.RN.RUN.on; AX.HO.damage(AX.HO.H.heads[0], 99, 'you'); return { before, on: AX.RN.RUN.on, kills: AX.RN.RUN.kills }; }); ok('on foot the first burst starts a run', !q.before && q.on && q.kills === 1, q);
   // a wave, then the next
   await E(() => AX.HO.start(1)); ok('bursting the wave brings wave 2', await clearWave(2) === 2, await run()); ok('no NEW RECORD on the first run', !/RECORD/.test(await popped()), await popped());
   // killed by heads
@@ -35,7 +38,7 @@ try {
   await p.click('#hsum button'); ok('the button starts again', await wave(1, 4000), await run());
   // the summary goes away
   await die(); await E(() => { const m = AX.S.man; m.pos.addScaledVector(m.h, .011); m.pos.setLength(AX.M.groundAt(m.pos)); }); await W(400); ok('walking 10 m puts it away', !await sum() && !await E(() => AX.RN.showing()));
-  await W(4500); r = await run(); ok('then calm heads drift back', r.heads > 0 && !r.on, r);
+  await E(() => { AX.HO.H.visit = -1; }); await W(9000); r = await run(); ok('then, some time, a calm head drops by again', r.heads === 1 && !r.on, r);
   await start(1); await die(); await E(() => { AX.S.mode = 'LANDED'; }); await W(300); ok('getting into the ship puts it away', !await sum()); await E(() => { AX.S.mode = 'WALK'; });
   await start(1); await die(); await W(13000); const at13 = await sum(); await W(3000); ok('and so do 15 seconds', !!at13 && !await sum(), at13);
   // remembered
