@@ -32,7 +32,26 @@ function arrive(def) {
   S.floor = p => { const W = E.DG.field(b), l = p.length(); return Math.min(b.R, W.F.ground(p.x, p.y, p.z, b.R, 0) ?? b.R) || l; };
   run(3); return b;
 }
-for (const def of E.LIST) test(`${def.key}: in at the mouth, through the seal, over the middle and out again`, () => {
+const solidWorld = k => !E.bodies[k].gas && k !== 'sun', at = (c, x, y, z) => G.toWorld(c.F, x, y, z, new V());
+for (const def of E.LIST.filter(d => solidWorld(d.key))) test(`${def.key}: the core is at the middle of the world, and digging is the way in`, () => {
+  const b = arrive(def), c = CO.cur, m = S.man, R = def.chamber.R, W = E.DG.field(b); assert.ok(c && c.def === def && c.mid, 'laid out as soon as you are on the world'); assert.ok(!c.vis, 'not drawn from the surface');
+  const o = at(c, 0, 0, 0); assert.ok(o.length() < 1e-9, 'its middle is the middle of the world');
+  for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [.6, -.6, .5]]) { const n = Math.hypot(...d), u = d.map(v => v / n); assert.equal(W.F.rock(...Object.values(at(c, ...u.map(v => v * (R + 40))))), true, 'rock round the chamber, on every side'); assert.equal(W.F.rock(...Object.values(at(c, ...u.map(v => v * (R - 8))))), false, 'air inside'); }
+  // dig sizes: small at the top, far bigger on a big world's way down, small again at the roof
+  const hole = (r, deep) => { S.time += .7; return E.DG.D.core(b, at(c, 0, r, 0), 2, deep) * 1000; }; assert.ok(hole(b.R * 1000, 0) <= 4); assert.ok(hole(b.R * 500, b.R / 2) >= Math.min(60000, b.R * .5), 'a big world goes by fast enough'); assert.ok(hole(R + 10, b.R - R / 1000) < 20);
+  // in from each of six sides: you come down on something, and it holds you
+  for (const u of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { at(c, ...u.map(v => v * (R - 6))); G.toWorld(c.F, ...u.map(v => v * (R - 6)), m.pos); const f = M.mpx.floor(m.pos, 0); assert.ok(f * 1000 >= def.chamber.heart.r - .01 && f * 1000 < R - 5.3, `floor at ${f * 1000} m for ${u}`); G.toWorld(c.F, ...u.map(v => v * (f * 1000 - .05)), m.pos); M.mpx.walls({ pos: m.pos, vz: 0 }); assert.ok(m.pos.length() >= f - .0006, 'not sunk into it'); }
+  assert.ok(E.visit('chamber')); run(200); assert.ok(c.vis, 'drawn'); const i = E.info(); assert.ok(i.open && i.far < R + 1, 'inside, nothing shut ' + JSON.stringify([i.inside, i.open, i.far, R, i.local]));
+  assert.equal(E.AR.AR.drops.filter(d => d.spotKey.startsWith(`core:${def.key}:v`)).length, def.vault.count, 'the vault is filled'); assert.ok(E.AR.AR.drops.some(d => d.spotKey.startsWith(`core:${def.key}:c`)), 'caches too');
+  for (const d of E.AR.AR.drops.filter(d => d.spotKey.startsWith(`core:${def.key}:`))) assert.ok(d.p.length() * 1000 < R, 'all of it at the middle');
+  G.toWorld(c.F, 0, R / 2, 0, m.pos); assert.ok(M.mpx.gee(m.pos, 9.8) === def.chamber.gravity * (c.gk ?? 1)); assert.ok(E.MON.MON.live.some(x => x.core), 'something lives here'); M.mpx.step(1); M.mpx.wind(m.pos, new V(1, 0, 0), .03);
+  assert.ok(M.mpx.inside(o), 'the heart is solid'); assert.ok(M.mpx.wallRay(at(c, 0, R - 2, 0), o), 'and a shot meets it');
+  for (const s of c.solids.filter(s => !s.off)) M.mpx.struck({ core: s }, o, new V(1, 0, 0), 3); for (const t of [...M.mpx.drones()]) if (t.coreT) M.mpx.dhit(t, 17, 1); run(90);
+  S.F = { b, rot: false }; run(2); assert.equal(world.scene.children.length, 0); assert.equal(world.hide.length, 0); assert.equal(CO.cur, null);
+  arrive(def); run(5); assert.ok(CO.cur.mid); E.visit('chamber'); run(10); assert.ok(CO.cur.vis, 'and back'); S.F = { b, rot: false }; run(2);
+  assert.ok(E.SND.heard.has(`core_${def.key}_amb`)); for (const n of E.SND.heard) if (n && n.startsWith('core_')) assert.ok(fs.existsSync(path.join(root, 'public/snd', n + '.mp3')), 'sound missing: ' + n);
+});
+for (const def of E.LIST.filter(d => !solidWorld(d.key))) test(`${def.key}: in at the mouth, through the seal, over the middle and out again`, () => {
   const b = arrive(def), c = CO.cur, m = S.man; assert.ok(c && c.def === def, 'the core is laid out when you are near'); assert.ok(c.vis, 'and drawn');
   assert.ok(E.visit('mouth')); run(10);
   // the whole way down is air (a man's middle, a metre up), from below the lip to the chamber

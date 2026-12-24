@@ -135,7 +135,9 @@ A rocket, a BFG ball, a ship laser or a crashing ship takes a bite out of the gr
 - `src/hollow.js`: the seven caverns and the hollow heart of Planet Gnosis. Each is one more hole in the same rock (a shell of air all the way round), so digging in, falling through and shooting the roof down need no code of their own. `bite()` there sets how fast one digs on Gnosis: 15 to 20 minutes to the middle with any gun. `src/gnosis-deep.js`: what they look like. `test/play/descent.mjs` digs the whole way, `test/play/caverns.mjs` looks into each one.
 - `src/carve.js`: the shape of a hole and all holes of a world, plain maths. `src/dig.js`: drawing them, walking and flying in them.
 - `src/building.js`: one building made of walls, floors and columns. Each blast cuts parts open, parts with no way down to the ground fall, and a storey that has lost about half its strength brings the building down. `src/ruin.js`: puts it in the city, with the collapse, dust and rubble.
-- The server keeps the last 600 blasts of each world for 30 days and gives them to whoever arrives. Every browser works out the same holes and ruins from that list. When it is full, small holes from guns go before crash craters. They are saved in `/var/lib/galaxy-mp/holes.json`, so a restart keeps them.
+- `src/cores/`: the core of every world. On worlds you can dig it lies at the very middle (`radial.js`: floors are pieces of spheres, and `bite()` there sets how fast you get down, by the world's size). The Sun and the gas giants keep theirs at the end of a way down.
+- `test/play/tocore.mjs world lat lon minutes` digs all the way down in the real game.
+- The server keeps the last 4000 blasts of each world for 30 days and gives them to whoever arrives. Every browser works out the same holes and ruins from that list. When it is full, small holes from guns go before crash craters. They are saved in `/var/lib/galaxy-mp/holes.json`, so a restart keeps them.
 
 ## Streets, wrecks and the Moon flags
 

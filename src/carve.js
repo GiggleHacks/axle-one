@@ -10,7 +10,7 @@ export class Carve {
     this.x = x; this.y = y; this.z = z; this.r = r; this.seed = seed; this.R = r * (seed >= ROUND ? 1.074 : 1.246); this.p = this.m = null; this.N = n || Math.max(12, Math.min(26, Math.round(9 + Math.log2(Math.max(1, r * 1000)) * 2.4)));          // R: no bump reaches further. The wall itself is only worked out when somebody comes near: a way down to the middle of a world is two thousand holes
   }
   get P() { if (!this.p) this.shape(); return this.p; }
-  get M() { if (!this.m) this.shape(); return this.m; }
+  get M() { if (!this.m) this.shape(); this.hot = 1; return this.m; }
   get G() { return grid(this.N); }
   rest() { this.p = this.m = null; this.r0 = 0; }
   shape() {
