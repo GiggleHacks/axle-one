@@ -35,7 +35,7 @@ export function update() {
   if (S.torchOn) {
     const m = S.man, first = S.view === 1; fw.copy(m.h); if (S.F.rot) toW(fw, fw); fw.addScaledVector(up, -fw.dot(up)).normalize(); side.crossVectors(fw, up).normalize(); dir.copy(fw).multiplyScalar(Math.cos(m.pitch)).addScaledVector(up, Math.sin(m.pitch));
     if (first) head.set(0, 0, 0).addScaledVector(up, -.28); else pilot.root.getWorldPosition(head).addScaledVector(up, 1.22); head.addScaledVector(side, .22).addScaledVector(dir, .3);
-    spot.intensity = 70 * (S.dim ?? 1); spot.angle = .42; spot.distance = 90; spot.position.copy(head); spot.target.position.copy(head).addScaledVector(dir, 10); spot.target.updateMatrixWorld(); cone(0, head, dir, (S.under > 3 ? 4.4 : 3.1) * (S.dim ?? 1)); show(mine, head, dir, first ? 0 : .55, !first);
+    spot.intensity = 70 * (S.dim ?? 1); spot.angle = .42; spot.distance = 90; spot.position.copy(head); spot.target.position.copy(head).addScaledVector(dir, 10); spot.target.updateMatrixWorld(); cone(0, head, dir, (S.under > 3 ? 3.5 : 3.1) * (S.dim ?? 1)); show(mine, head, dir, first ? 0 : .55, !first);
   } else { spot.intensity = 0; TORCH.uTorchP.value[0].w = 0; mine.beam.visible = mine.glow.visible = false; }
   let i = 1;
   if (S.beamsOn) {                                            // two big lamps in the nose, like a submarine's: far on the ground, and the light itself hangs in the dark

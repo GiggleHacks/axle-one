@@ -5,6 +5,8 @@ import * as DG from './dig.js';
 import { dirOf } from './ephem.js';
 import * as F from './fmt.js';
 import * as FI from './find.js';
+import { mp } from './mp.js';
+const Y = new THREE.Vector3(0, 1, 0), tq = new THREE.Quaternion();
 
 const V = THREE.Vector3, QU = THREE.Quaternion;
 const clamp = THREE.MathUtils.clamp;
@@ -41,6 +43,7 @@ export class PlanetMap3D {
     this.el = 0.42;
     this.dist = 3.2;     // in units of planet radius R
     this.distT = 3.2;
+    this.up = new THREE.Quaternion();
     this.target = new V();
     this.targetT = new V();
     this.followMe = false;
@@ -218,7 +221,7 @@ export class PlanetMap3D {
   ask(e) { const r = this.cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let hit = null, d = 30; for (const [id, px, py, w] of this.people) { const q = Math.hypot(Math.max(0, x - px - w, px - x), y - py); if (q < d) { d = q; hit = id; } } if (hit) FI.openMenu(hit, e.clientX, e.clientY); }
 
   zoom(k) {
-    this.distT = clamp(this.distT * k, 0.004, 6.0);
+    this.distT = clamp(this.distT * k, 0.09 / this.R, 6.0);
   }
 
   applyXray() {
@@ -252,8 +255,11 @@ export class PlanetMap3D {
     this.targetT.copy(p).divideScalar(this.R);
     this.followMe = true;
     // Zoom nicely into the burrow area if underground, or close surface view otherwise
-    const want = S.under > 2 ? clamp(Math.max(0.015, (S.under / 1000) * 6 / this.R), 0.012, 0.45) : 0.45;
-    this.distT = want;
+    // The whole way up fits in, and whoever else is down there within reason
+    let wide = Math.max(60, S.under) / 1000;
+    for (const o of mp.others.values()) if (o.s && o.body === b && o.mode === 2 && o.apart < Math.max(3000, S.under * 6)) wide = Math.max(wide, o.apart / 1000);
+    this.distT = S.under > 2 ? clamp(wide * 3.1 / this.R, 0.0001, 3.2) : clamp(wide * 4 / this.R, 0.0004, 0.45);
+    this.el = 0.22;
   }
 
   wholePlanet() {
@@ -364,7 +370,7 @@ export class PlanetMap3D {
     this.R = b.R || 1;
     const p = (S.mode === 'WALK' || S.mode === 'EVA') ? S.man.pos : S.pos;
     const pn = p.clone().divideScalar(this.R);
-    if (this.followMe) this.targetT.copy(pn);
+    if (this.followMe) this.targetT.copy(pn).multiplyScalar(1 + Math.max(0, S.under) / 2000 / p.length());
     const ease = 1 - Math.exp(-dt * 7);
     this.dist += (this.distT - this.dist) * ease;
     this.target.lerp(this.targetT, ease);
@@ -372,7 +378,7 @@ export class PlanetMap3D {
     // Rebuild tunnels when count or zoom band changes
     const W = DG.D.worlds.get(b.key);
     const nTun = W?.F?.list?.length || W?.ev?.length || 0;
-    const zoomBand = Math.round(Math.log2(Math.max(0.004, this.dist)) * 2);
+    const zoomBand = Math.round(Math.log2(Math.max(1e-6, this.dist)) * 2);
     const sig = `${b.key}:${nTun}:${zoomBand}`;
     if (sig !== this.tunnelSig) {
       this.tunnelSig = sig;
@@ -383,7 +389,7 @@ export class PlanetMap3D {
 
     // Update player marker, heading arrow & surface plumb line
     const pulse = 1 + 0.14 * Math.sin(time * 5);
-    const mScale = Math.max(0.0008, this.dist * 0.0085);
+    const mScale = this.dist * 0.0085;
     this.meMesh.position.copy(pn);
     this.meMesh.scale.setScalar(mScale * pulse);
 
@@ -397,8 +403,8 @@ export class PlanetMap3D {
     this.headGeo.setFromPoints([pn.clone(), pn.clone().addScaledVector(hd, mScale * 3.8)]);
 
     // Radial plumb line from player up to surface (r = 1.0)
-    const dir = pn.clone().normalize();
-    this.plumbGeo.setFromPoints([pn.clone(), dir.clone()]);
+    const dir = pn.clone().normalize(), top = dir.clone().multiplyScalar(pn.length() + Math.max(0, S.under) / 1000 / this.R);
+    this.plumbGeo.setFromPoints([pn.clone(), top.clone()]);
     this.plumbLine.computeLineDistances();
 
     // Align global axes inside planet map with universe X/Y/Z
@@ -406,11 +412,15 @@ export class PlanetMap3D {
     else this.axesGrp.quaternion.identity();
 
     // Place camera
+    // Beside a burrow up is up: the sky at the top of the picture, the core at the bottom
+    this.up.slerp(this.followMe ? tq.setFromUnitVectors(Y, dir) : tq.identity(), ease);
+    this.cam.up.copy(Y).applyQuaternion(this.up);
+    this.cam.near = this.dist * 0.02; this.cam.far = this.dist * 4 + 8; this.cam.updateProjectionMatrix();
     this.cam.position.set(
       Math.sin(this.az) * Math.cos(this.el),
       Math.sin(this.el),
       Math.cos(this.az) * Math.cos(this.el)
-    ).multiplyScalar(this.dist).add(this.target);
+    ).applyQuaternion(this.up).multiplyScalar(this.dist).add(this.target);
     this.cam.lookAt(this.target);
     this.cam.updateMatrixWorld();
 
@@ -442,10 +452,10 @@ export class PlanetMap3D {
     tag(new V(0, 0, 1.42).applyQuaternion(axQ), '+Z', '#34d6f4', 1);
 
     // Surface anchor & player label (offset vertically so they never collide)
-    const depthM = Math.max(0, (b.R - p.length()) * 1000);
+    const depthM = S.under > 2 ? S.under : 0;
     const depthStr = depthM >= 1000 ? (depthM / 1000).toFixed(2) + ' km deep' : Math.round(depthM) + ' m deep';
     tag(pn, depthM > 2 ? `YOU (${depthStr})` : 'YOU', '#ff7ac8', 1, 14);
-    if (depthM > 4) tag(dir, 'SURFACE', '#34d6f4', 0, -10);
+    if (depthM > 4) tag(top, 'SURFACE', '#34d6f4', 0, -10);
     if (b.key === 'gnosis') {
       tag(dirOf(80, 20, new V()).multiplyScalar(1.04), 'CORE SHAFT', '#d088ff');
       tag(new V(0, 0, 0), 'HOLLOW CORE', '#b47aff');

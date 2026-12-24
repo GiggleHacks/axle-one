@@ -94,7 +94,7 @@ void main(){
   vec3 L = uSunC*vL.x*max(dot(N,uSun),0.) + uSkyC*vL.y*(.6+.4*dot(N,uUp)) + vec3(.010,.011,.013) + uCave*(.62+.38*dot(N,uUp)+.35*b.w); vec3 l = vec3(0.);
   { vec3 k = -vR; float ld = dm; L += vec3(1.,.95,.87)*uFill*(max(dot(N,-rd),0.)*.75+.25)/(1.+ld*ld*.012/(uScale*uScale)); }
   for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 k = uTorchP[i].xyz - vR; float ld = length(k); k /= ld; float r = uTorchP[i].w - step(6., uTorchP[i].w)*6.; L += vec3(1.,.94,.82)*r*(smoothstep(.82,.97,dot(-k,uTorchD[i]))+.09)*max(dot(N,k)*.7+.3,0.)*(.18+.82*smoothstep(.2,7.,ld))/(1.+ld*ld*.0012/(uScale*uScale)); }
-  for(int i = 0; i < ${NG}; i++){ float R = uGlowP[i].w; if(R <= 0.) break; vec3 k = uGlowP[i].xyz - vR; float ld = length(k), x = ld/R; if(x > 3.2) continue; L += uGlowC[i]*(max(dot(N,k/max(ld,.01)),0.)*.8+.2)*1.5*(1.-smoothstep(1.6,3.2,x))/(1.+x*x*5.5); }          // pools of light
+  for(int i = 0; i < ${NG}; i++){ float R = uGlowP[i].w; if(R <= 0.) break; vec3 k = uGlowP[i].xyz - vR; float ld = length(k), x = ld/R; if(x > 3.2) continue; L += uGlowC[i]*(max(dot(N,k/max(ld,.01)),0.)*.8+.2)*1.15*(1.-smoothstep(1.6,3.2,x))/(1.+x*x*4.2)*smoothstep(-.12,.5,x); }          // pools of light
   if(uNV > .01){ L += uNV*.45*(vec3(.085,.095,.09) + vec3(.32,.34,.32)*(max(dot(N,-rd),0.)*.6+.4)/(1.+dm*dm*.00018)); }
   if(uFlash.w > 0.){ vec3 k = uFlash.xyz - vR; float ld = length(k); L += vec3(1.,.52,.2)*uFlash.w*max(dot(N,k/max(ld,.01))*.7+.3,0.)/(1.+ld*ld*.02); }
   if(uFoot.w > 0.){ vec3 k = vR-uFoot.xyz; float up = dot(k,uUp), r = length(k-uUp*up); L *= 1.-.62*(1.-smoothstep(.12,.55,r))*smoothstep(-1.2,-.0,up)*step(up,.4); }
@@ -102,7 +102,7 @@ void main(){
   o = mix(o, uFog.rgb, 1.-exp(-dm*uFog.w));
   if(uRing > 0.){ float g = log(max(dep,1.))*55. + b.w*1.4; o += uRingC*uRing*pow(max(0.,sin(g)),24.)*(.75+.25*sin(uTime*5.-g*2.))*(1.-smoothstep(.25,.9,fwidth(g))); }          // bands of light round a burrow, closer together the higher up: you see how fast you go
   float fd = dm*uFogD; o = mix(uFogC, o, exp(-fd*fd));
-  if(uHaze > 0.) for(int i = 0; i < ${NG}; i++){ float R = uGlowP[i].w; if(R <= 0.) break; vec3 P = uGlowP[i].xyz; float q = dot(P,rd), g = 1./sqrt(max(dot(P,P)-q*q, R*R*.004)); o += uGlowC[i]*uHaze*R*g*(atan((dm-q)*g)+atan(q*g))*.05*exp(-length(P)*.045/R*4.); }          // and the haze round each: how much of its light the dust on the way to the eye throws back
+  if(uHaze > 0.) for(int i = 0; i < ${NG}; i++){ float R = uGlowP[i].w; if(R <= 0.) break; vec3 P = uGlowP[i].xyz; float q = dot(P,rd), g = 1./sqrt(max(dot(P,P)-q*q, R*R*.004)); o += uGlowC[i]*uHaze*R*g*(atan((dm-q)*g)+atan(q*g))*.036*exp(-length(P)*.18/R); }          // and the haze round each: how much of its light the dust on the way to the eye throws back
   for(int i = 0; i < 4; i++){ float far = uFloodP[i].w; if(far <= 0.) continue; vec3 k = uFloodP[i].xyz - vR; float ld = length(k), x = ld/far; if(x >= 1.7) continue; o += (col+.03)*vec3(.85,.92,1.)*(max(dot(N,k/max(ld,.01)),0.)*.85+.3)*(1.7/(1.+x*x*2.6))*(1.-smoothstep(1.,1.7,x))*uExp; }          // floodlights: after the fog, which they cut through
   gl_FragColor = vec4(o,1.);
 }` });

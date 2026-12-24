@@ -1,5 +1,5 @@
-// burrow.js v1.0 - burrowing with the saw. Hold it against the ground and you go where you look, as deep as you like and out the other side of the world.
-// Here: the drill, the trail back, the map of it, the escape rope and the dark. What lives down there is in deep.js, the holes themselves are dig.js's.
+// burrow.js v1.0 - burrowing with the digging gun. Hold it against the ground and you go where you look, as deep as you like and out the other side of the world.
+// Here: the drill, the trail back, the map of it, the jetpack out and the dark. What lives down there is in deep.js, the holes themselves are dig.js's.
 import * as THREE from 'three';
 import * as M from './main.js'; import { S } from './main.js'; import * as DG from './dig.js'; import * as WD from './deep.js'; import * as FK from './folk.js'; import { axis } from './input.js'; import * as DB from './debris.js'; import { label } from './cmd.js'; import { paceAt, sizeAt } from './law.js'; import * as FL from './flow.js'; import * as JT from './jet.js'; import { mp } from './mp.js'; import * as snd from './audio.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp, ex = (dt, k) => 1 - Math.exp(-dt * k), R = Math.random;
@@ -138,7 +138,7 @@ function dark(dt, z) {
   for (let i = 0; i < 3; i++) { fogC[i] += (Z[2][i] * (z > 4 ? 1 : 1.9) + Z[3][i] * .004 - fogC[i]) * k; ringC[i] += (Z[3][i] - ringC[i]) * k; edge[i] += (+Z[4].split(',')[i] - edge[i]) * k; }
   const wide = size(d) * 1000; K.fill = lerp(1, .8, dk); K.fog = dk ? (1 - .9 * lamp) / (Math.max(24, wide * 15) * lerp(3, 1, dk)) : 0; K.col = fogC; K.reach = dk ? Math.max(1, wide / 3) : 1; K.ring = dk ? sm(d, 20, 130) * .075 * (1 - .6 * lamp) : 0; K.ringC = ringC;
   ui.dark.style.opacity = (dk * (.34 + .16 * sm(d, 40, 900)) * (1 - .85 * lamp)).toFixed(3); if (dk) ui.dark.style.setProperty('--edge', edge.map(x => x | 0).join(','));
-  if (dk) { world.amb.intensity *= 1 - .72 * dk; world.scene.environmentIntensity *= 1 - .65 * dk; world.envK *= 1 - .65 * dk; }
+  if (dk) { world.amb.intensity *= 1 - .4 * dk; world.amb.intensity += .16 * dk; world.scene.environmentIntensity *= 1 - .65 * dk; world.envK *= 1 - .65 * dk; }
 }
 function effects(dt, z) {
   const D = B.drill; WD.sfx.grind(D ? .35 + .65 * D.rev : 0, D ? Math.min(2.4, .8 + D.speed / 160) : 1);
