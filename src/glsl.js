@@ -1,4 +1,5 @@
-// glsl.js v1.0 - shared shader code. Lengths inside atmosphere code are in planet radii.
+// glsl.js v1.1 - shared shader code. Lengths inside atmosphere code are in planet radii.
+import { LAMPS } from './torchu.js'; import { TABLE, SHOP, DH } from './fit.js'; const V4 = L => `vec4[](${L.map(v => `vec4(${v.map(x => x.toFixed(3)).join()})`).join()})`;
 export const ATM_U = /* glsl */`
 uniform vec3 uSun, uCam, uBR, uBM, uBO, uOzCol, uHz; uniform vec4 uAtm; uniform float uSunI, uOz, uSunSoft;   // uAtm: top radius, HR, HM, mie g
 `;
@@ -46,7 +47,7 @@ void main(){
   #ifdef BASE
   vG = vec2(uv.x, 1.-uv.y); vDet = vec2(0.); vUv = vec2(0.); vUp = normal;
   #elif defined(CITY)
-  vG = uCG.xy + uv*uCG.zw; vDet = uCD.xy + uv*uCD.zw; vUv = uv; vUp = vec3(0.); vP = aW.xy; vW = aW; vC = vec3(aC.xy*uTileT.zw + uTileT.xy, aC.z);
+  vG = uCG.xy + uv*uCG.zw; vDet = uCD.xy + uv*uCD.zw; vUv = uv; vUp = vec3(0.); vP = aW.xy; vW = aW; vC = fract(aW.w) > .01 && aW.w > 1. && aW.w < 2. ? aC : vec3(aC.xy*uTileT.zw + uTileT.xy, aC.z);
   #else
   vG = aG; vDet = aDet; vUv = uv; vUp = vec3(0.);
   #endif
@@ -72,15 +73,20 @@ uniform vec4 uShine; uniform sampler2D uMap, uNight, uTile, uDetT; uniform vec4 
 varying vec3 vRel, vN, vUp; varying vec2 vG, vUv, vDet; varying float vH;
 #ifdef CITY
 varying vec2 vP; flat varying vec4 vW; flat varying vec3 vC; uniform float uBrick, uDust; float h1(float x){ return fract(sin(x*127.1)*43758.5); } float h2(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5); }
+// Bakersfield (fit.js). F1: wall beside a window, sill, head, 1 for a glass front + 2 for blank other sides. F2: door width
+const vec4 F1[15] = ${V4(TABLE.map(t => [t[2], t[3], t[4], t[5] + 2 * t[6]]))}; const float F2[15] = float[](${TABLE.map(t => t[7].toFixed(2)).join()});
+vec3 lookC(float v){ float r = floor(v/131072.), g = floor(mod(v,131072.)/2048.), b = floor(mod(v,2048.)/32.); vec3 c = vec3(r,g,b)/63.; return c*c*(.35+.65*c)*.50; }
 #endif
-${ATM_U}${ATM}
+${LAMPS}${ATM_U}${ATM}
 vec3 det(vec2 p){ return texture2D(uDetT,p).rgb; }
 #ifdef GAS
 ${VN}
 #endif
 void main(){
   #include <logdepthbuf_fragment>
+#ifndef CITY
   if(uSiteS.x > 0.){ vec3 q = (uSite*vec4(vRel*6371000.,1.)).xyz; if(abs(q.x) < uSiteS.x && abs(q.y) < uSiteS.y && abs(q.z) < 900.) discard; }      // a hand made place brings its own ground
+  #endif
   float dist = length(vRel); vec3 rd = vRel/dist, pw = uCam + vRel, up = normalize(pw), N = normalize(vN);
   vec2 g = vG; 
   #ifdef GAS
@@ -108,7 +114,24 @@ void main(){
     #endif
     col = mix(col, t, uTileOn); if(uMatch <= 0.) wc = col; }
   #ifdef CITY
-  wc = vec3(1.,0.,0.); float inn = 0., sky1 = 0.; if(vW.w > 1.5){                                       // the inside of a building somebody shot open. 2 wall, 3 broken concrete, 4 floor, 5 ceiling
+  wc = vec3(1.,0.,0.); float inn = 0., sky1 = 0., own = fract(vW.w), lamp0 = 0.; if(own > .01 || vW.w > 5.5){                                  // a building of Bakersfield: its own colour, its own plan
+    int kd = int(own*32.); float dm = dist/uInv, s = fract(vW.z*.6180339), side = abs(dot(N,up)); vec2 dp = vP*vec2(vW.w > .5 && vW.w < 1.5 ? vC.x : 1., 1.); float n1 = (det(dp/7.3).b+det(dp.yx/2.9+.37).b)*.5, n2 = det(dp.yx/1.13).b; if(vW.w > .5 && vW.w < 2.5){ n1 = mix(.5,n1,.55); n2 = mix(.5,n2,.4); } vec3 base = lookC(vW.z);
+    if(vW.w > 5.5){ float c = vW.z; vec3 q = vec3(floor(c/65536.), floor(mod(c,65536.)/256.), mod(c,256.))/255.; col = q*q*(.75+.4*n2); inn = 1.; }                                   // furniture
+    else if(vW.w > 4.5){ vec2 f = abs(fract(vP/vec2(3.6,2.4))-.5), t = abs(fract(vP/.6)-.5); float lamp = kd == 0 || kd == 1 ? step(length(f*vec2(3.6,2.4)),.2) : step(f.x,.17)*step(f.y,.07); col = vec3(.62,.60,.55)*(.86+.2*n1)*(kd > 2 && dm < 40. ? .82+.18*step(max(t.x,t.y),.48) : 1.); inn = 1.; glow = lamp; }
+    else if(vW.w > 3.5){ vec3 wood = mix(vec3(.20,.115,.055), vec3(.33,.20,.10), fract(s*3.7)), tile = mix(vec3(.30,.29,.27), vec3(.20,.24,.27), fract(s*5.3)); if(kd == 0 || kd == 6 || kd == 9){ float pl = floor(vP.y/.16); col = wood*(.78+.44*h1(pl+s*9.))*(.8+.35*n2)*(1.-.5*smoothstep(.45,.5,abs(fract(vP.y/.16)-.5))*(1.-smoothstep(8.,30.,dm))); } else if(kd == 5 || kd == 1) col = vec3(.24,.235,.225)*(.7+.6*n1); else { vec2 f = floor(vP/.6), g = abs(fract(vP/.6)-.5); col = tile*(.85+.3*mod(f.x+f.y,2.))*(.85+.25*n1)*(1.-.35*step(.485,max(g.x,g.y))*(1.-smoothstep(10.,35.,dm))); } inn = 1.; }
+    else if(vW.w > 1.5){ vec3 t = mix(vec3(.60,.56,.47), vec3(.50,.55,.54), fract(s*7.1)); if(fract(s*4.3) > .7) t = mix(t, base, .6); col = t*(.88+.2*n1)*mix(.62,1.,smoothstep(0.,.5,vP.y)); col = mix(col, vec3(.50,.48,.44), step(vP.y,.12)); inn = 1.; }
+    else if(vW.w < .5){ col *= mix(.95,1.05,s); if(dot(N,up) < .995 && dot(N,up) > .1){ float h = vP.y; float r = fract(h/.17); col *= mix(1., .80+.28*r, 1.-smoothstep(25.,80.,dm)); } if(dot(N,up) < 0.) col = base*.6; }
+    else {
+      vec4 ft = F1[kd]; float cd = vC.y, H = vC.z, nS = floor(cd/4096.); cd -= nS*4096.; float door = floor(cd/16.)-1., fb = cd-(door+1.)*16., fh = H/nS, q = clamp(floor(vP.y/fh),0.,nS-1.), z = vP.y-q*fh, ci = floor(vP.x), fx = vP.x-ci, cw = vC.x, mx = vP.x*cw; bool front = mod(fb,2.) > .5, none = mod(floor(fb/2.),2.) > .5, gar = fb > 3.5, sh = mod(ft.w,2.) > .5 && front && q < .5, isd = q < .5 && ci == door, isg = gar && q < .5 && ci < .5;
+      vec3 rg = sh ? vec3(${SHOP.map(v => v.toFixed(3)).join()}) : ft.xyz; rg.z = min(rg.z, fh-.35); float aa = max(fwidth(mx)+fwidth(vP.y)*.0, fwidth(vP.y))*.8+.006, dx = min(fx-rg.x, 1.-rg.x-fx)*cw, dz = min(z-rg.y, rg.z-z); bool has = !none && kd != 1 && !isd && !isg && !(ft.w > 1.5 && q < .5 && !sh) && vP.y > 0.; float wd = has ? min(dx,dz) : -9., win = smoothstep(-aa,aa,wd);
+      vec3 trim = mix(vec3(.40,.385,.35), base*.55, step(.6,s)); float br = kd == 3 || kd == 4 || kd == 9 || kd == 14 ? step(.62,fract(s*9.7)) : 0.; vec3 w = base*(.86+.26*n1)*(1.-.10*n2); if(br > 0.){ vec2 b = vec2(mx/.42, vP.y/.13); b.x += .5*mod(floor(b.y),2.); vec2 f = abs(fract(b)-.5); float k = 1.-smoothstep(9.,28.,dm); w *= (1.-.30*k*step(.44,max(f.x*.93,f.y)))*(1.+(h2(floor(b))-.5)*.35*k); } else if(kd < 2 && fract(s*6.1) > .72) w *= 1.-.22*smoothstep(.40,.5,abs(fract(vP.y/.2)-.5))*(1.-smoothstep(12.,45.,dm)); if(kd == 5) w *= .92+.14*smoothstep(.2,.5,abs(fract(mx/.35)-.5))*(1.-smoothstep(20.,70.,dm));
+      w *= mix(.60,1.,smoothstep(-.1,1.1,vP.y)); w = mix(w, trim, smoothstep(-.12-aa,-.12+aa,wd)*(kd == 5 ? .0 : 1.)*(1.-win)); if(kd > 1 && kd != 6) w = mix(w, trim*.9, smoothstep(H-.42-aa,H-.42+aa,vP.y));
+      vec3 acc = mix(mix(vec3(.42,.06,.045), vec3(.05,.12,.28), step(.33,s)), vec3(.05,.20,.12), step(.66,s)); if(sh && kd != 4 && kd != 12){ float a = smoothstep(2.82-aa,2.82+aa,z)*(1.-smoothstep(3.35-aa,3.35+aa,z)); w = mix(w, kd == 3 && s > .5 ? mix(acc, vec3(.42,.40,.37), step(.5,fract(mx/.9))) : acc, a); lamp0 = a*.35; }
+      if(isd){ float hw = min(F2[kd], cw*.92)*.5, d = min(hw-abs(fx-.5)*cw, ${DH.toFixed(2)}-z), k = smoothstep(-aa,aa,d); w = mix(w, trim, smoothstep(-.1-aa,-.1+aa,d)*(1.-k)); vec3 dc = kd == 0 || kd == 2 ? mix(acc, vec3(.20,.11,.06), step(.4,fract(s*3.1))) : vec3(.05,.06,.065); w = mix(w, dc*(1.-.4*smoothstep(.09,.06,abs(abs(fx-.5)*cw-hw*.55))), k); lamp0 = k*.25; }
+      if(isg){ float d = min(min(1.38,cw*.46)-abs(fx-.5)*cw, 2.15-z), k = smoothstep(-aa,aa,d)*step(0.,z); w = mix(w, trim*(.95-.35*smoothstep(.45,.5,abs(fract(z/.54)-.5))), k); }
+      vec3 rf = reflect(rd,N); float sky = clamp(dot(rf,up)*.5+.55,0.,1.); vec2 id = vec2(ci+vC.y*.013,q); vec3 gl = mix(vec3(.018,.024,.030), vec3(.16,.23,.32), sky*sky*(.35+.65*pow(1.-max(dot(-rd,N),0.),2.)))*mix(.75,1.25,h2(id+s*91.)); if(!sh) gl = mix(gl, vec3(.22,.21,.18), step(.72,h2(id*3.1+s))*.55); gl = mix(gl, trim*.7, (1.-smoothstep(.02,.05,abs(abs(fx-.5)*cw-(sh ? cw*.25 : 0.))))*(1.-smoothstep(20.,60.,dm)));
+      col = mix(w, gl, win); glow = win*(sh ? .9 : step(h2(id*1.7+s*37.), kd == 0 || kd == 11 ? .55 : .34)*.85); }
+  } else if(vW.w > 1.5){                                       // the inside of a building somebody shot open. 2 wall, 3 broken concrete, 4 floor, 5 ceiling
     float s = vW.z, H = vC.z, tall = smoothstep(28.,70.,H), k1 = h1(s+.3), k2 = h1(s+.7), n1 = det(vP/3.1).b, n2 = det(vP.yx/.83).b, dm = dist/uInv;
     if(vW.w < 2.5){ col = mix(vec3(.44,.41,.36), vec3(.34,.38,.40), k1)*(.82+.3*n1); float fh = mix(3.1,3.7,tall), glass = step(.45,k1)*tall, cw = mix(2.4+k2*1.6, 1.5, glass); vec2 p = vec2(vP.x/cw, vP.y/fh), f = fract(p); float mg = mix(.24,.07,glass), mv = mix(.26,.10,glass); vec2 e = fwidth(p)*.7+.015; float win = smoothstep(mg-e.x,mg+e.x,f.x)*smoothstep(1.-mg+e.x,1.-mg-e.x,f.x)*smoothstep(mv-e.y,mv+e.y,f.y)*smoothstep(1.-mv*.7+e.y,1.-mv*.7-e.y,f.y)*step(.6,vP.y)*step(vP.y,H-.7); sky1 = win*(1.-.7*step(.965,fract(p.x*2.))); col *= mix(.55,1.,smoothstep(.0,.14,f.y)); inn = 1.; }
     else if(vW.w < 3.5){ col = vec3(.30,.285,.265)*(.45+.75*n1+.35*n2)*mix(.75,1.2,s); inn = .25; }
@@ -186,24 +209,33 @@ void main(){
   L += uBR/max(max(uBR.r,uBR.g),max(uBR.b,1e-4))*day*.18*min(1.,uAtm.y*uBR.b);
   #endif
   #ifdef CITY
-  L += vec3(.75,.88,1.05)*day*.17*min(vW.w,1.); L = mix(L, L*.62+vec3(.05,.047,.042), inn);
+  L += vec3(.75,.88,1.05)*day*.17*min(vW.w,1.); L = mix(L, L*.62+vec3(.05,.047,.042), inn); if(inn > .5 && (own > .01 || vW.w > 5.5)){ vec3 e = normalize(cross(uNorth, up)); L = vec3(1.,.90,.74)*(.50+.16*max(dot(N,up),0.)+.10*dot(N,e)+.07*dot(N,cross(up,e))) ; L = L*mix(.46,1.,day) + day*vec3(.10,.12,.15); }
   #endif
   if(uLamp.w > 0.){ vec3 lv = uLamp.xyz - vRel/uInv; float ld = length(lv); L += vec3(1.,.95,.86)*uLamp.w*max(dot(N,lv/ld)*.8+.2,0.)*pow(max(0.,1.-ld/70.),2.)/(1.+ld*ld*.006); }
   for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 lv = uTorchP[i].xyz - vRel/uInv; float ld = length(lv); if(ld > 110.) continue; vec3 l = lv/ld; L += vec3(1.,.94,.82)*uTorchP[i].w*smoothstep(.885,.975,dot(-l,uTorchD[i]))*max(dot(N,l)*.65+.35,0.)*(1.-smoothstep(55.,110.,ld))/(1.+ld*ld*.0017); }   // flashlights
+  #if defined(NIGHT) && !defined(BASE)
+  if(uSL[0].w > 0.){ float k = 1.; 
+  #ifdef CITY
+  k = 1.-inn;
+  #endif
+  L += streetL(vRel/uInv, N, up)*k; }
+  #endif
   vec3 o = col*L*mix(uExp, 1.0, land);
   #ifdef CITY
-  o += vec3(.62,.74,.9)*sky1*(day*.62+.012); if(vW.w > 4.5) o += vec3(1.,.9,.72)*glow*.5;
+  o += vec3(.62,.74,.9)*sky1*(day*.62+.012); if(vW.w > 4.5 && vW.w < 5.5) o += vec3(1.,.9,.72)*glow*(own > .01 ? 1.6 : .5);
   #endif
   if(wet > 0.){ vec3 h = normalize(uSun - rd); float s = pow(max(dot(N,h),0.), uDetA>0.?380.:90.)*day; float fr = pow(1.-max(dot(-rd,N),0.),5.); o += wet*sT*(s*(uDetA>0.?7.:.9) + fr*.12*day); }
   #ifdef NIGHT
   { float dk = 1.-smoothstep(-.12,.06,dot(up,uSun)); vec3 nl = texture2D(uNight,vG).rgb; nl = max(nl-vec3(.035),0.); o += nl*nl*vec3(9.,6.6,4.2)*dk*uNite.x;   // the glow of cities, seen from space only
+    { float s = dot(up,uSun), tw = smoothstep(-.2,.0,s)*(1.-smoothstep(.12,.42,s)); o += col*uExp*vec3(.40,.40,.46)*(.6+.4*max(dot(N,up),0.))*tw*uNite.y; }          // the sky still lights the streets while the sun is low
     if(uNite.y > 0. && dk > 0.){ o += col*uExp*vec3(.15,.19,.27)*(.55+.45*max(dot(N,up),0.))*uNite.y*dk;                                                        // moonlight, so the ground can be seen
       float dm = dist/uInv; vec2 q = vDet/32., id = mod(floor(q),256.); vec3 r = fract(sin(vec3(dot(id,vec2(12.99,78.23)),dot(id,vec2(39.35,11.14)),dot(id,vec2(73.16,52.24))))*43758.5); vec2 f = fract(q)-.2-.6*r.yz; float w = 1.+dm*.0012; float lamp = exp(-dot(f,f)*260./(w*w))/w*step(r.x,.14*smoothstep(.02,.4,nl.g));
       #ifndef CITY
       o += vec3(1.,.72,.38)*lamp*1.5*uNite.y*dk*(1.-smoothstep(9e3,2.4e4,dm))*(1.-wet);
       #endif
       #ifdef CITY
-      if(vW.w < 1.5) o += mix(vec3(1.,.66,.33),vec3(.85,.92,1.),step(.8,h1(vW.z+.11)))*glow*.55*uNite.y*dk;
+      if(vW.w < 1.5) o += mix(vec3(1.,.66,.33),vec3(.85,.92,1.),step(.8,own > .01 ? fract(vW.z*.37) : h1(vW.z+.11)))*glow*(own > .01 ? .95 : .55)*uNite.y*dk;
+      if(own > .01 && vW.w > 1. && vW.w < 1.5) o += col*vec3(1.,.70,.40)*(1.5*exp(-max(vP.y,0.)*.32)*(mod(vC.y,2.) > .5 ? 1. : .35)+.10)*uNite.y*dk + col*lamp0*vec3(1.,.8,.55)*uNite.y*dk*3.;          // light from the street lamps on the walls, lit signs and doors
       #endif
     } }
   #endif
