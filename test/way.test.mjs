@@ -1,0 +1,16 @@
+// way.test.mjs - the way through a tunnel that the jetpack takes (trace in src/jet.js): the shortest, right whatever the order, and quick with the holes of four people
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import * as LAW from '../src/law.js';
+// jet.js needs a page, its way finder does not
+const src = fs.readFileSync(new URL('../src/jet.js', import.meta.url), 'utf8'), a = src.indexOf('export function trace('), { trace } = await import('data:text/javascript,' + encodeURIComponent(src.slice(a, src.indexOf('const terrain = p =>', a))));
+const hole = (x, y, z, R = 2) => ({ x, y, z, R }), top = c => c.z > 99, len = w => w.slice(1).reduce((s, c, i) => s + Math.hypot(c.x - w[i].x, c.y - w[i].y, c.z - w[i].z), 0);
+const shaft = (x, from = 100, to = 40) => Array.from({ length: (from - to) / 2 + 1 }, (_, i) => hole(x, 0, from - i * 2));
+test('up the shaft to the open air', () => { const L = shaft(0), w = trace(L, L.at(-1), null, top); assert.equal(w[0], L.at(-1)); assert.ok(top(w.at(-1))); assert.ok(len(w) < 61); });
+test('down one shaft, along a tunnel and to a friend in the other', () => { const A = shaft(0), B = shaft(30), T = Array.from({ length: 14 }, (_, i) => hole(2 + i * 2, 0, 60)), L = [...B, ...T, ...A], w = trace(L, A.at(-1), B.at(-1), top); assert.ok(w); assert.equal(w.at(-1), B.at(-1)); assert.ok(w.some(c => T.includes(c))); assert.ok(len(w) < 75, len(w)); });
+test('no way: nothing', () => { assert.equal(trace([], hole(0, 0, 0), null, top), null); assert.equal(trace([...shaft(0, 80), ...shaft(30)], hole(0, 0, 40), null, top), null); assert.equal(trace(shaft(0), hole(50, 0, 50), null, top), null); });
+test('the same as trying every pair, for holes strewn about', () => {
+  let s = 7; const R = () => (s = s * 16807 % 2147483647) / 2147483647; const slow = (L, i0, z) => { const D = L.map(() => Infinity); D[i0] = 0; for (let k = 0; k < L.length; k++) { let ch = 0; for (let i = 0; i < L.length; i++) for (let j = 0; j < L.length; j++) { const l = Math.hypot(L[i].x - L[j].x, L[i].y - L[j].y, L[i].z - L[j].z), r = L[i].R + L[j].R; if (l * l < r * r * .98 && D[i] + l + 1e-6 < D[j] - 1e-12) { D[j] = D[i] + l + 1e-6; ch = 1; } } if (!ch) break; } return D[z]; };
+  let some = 0; for (let n = 0; n < 40; n++) { const L = Array.from({ length: 60 }, () => hole(R() * 40, R() * 40, R() * 40, 1.5 + R() * R() * 14)), at = p => L.reduce((b, c, i) => { const g = Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) - c.R; return g < b[1] ? [i, g] : b; }, [0, 1e9])[0], w = trace(L, L[0], L[1], top), best = slow(L, at(L[0]), at(L[1])); if (!w) assert.equal(best, Infinity); else { some++; assert.ok(Math.abs(len(w) + (w.length - 1) * 1e-6 - best) < 1e-6); } } assert.ok(some > 10, some);
+});
+test('four people on their way to one core: no frame is lost over it', () => {
+  const A = [], D = 1737e3 - 45; for (let k = 0; k < 4; k++) { let u = 0, last = -1; while (D - u > .5) { const r = LAW.sizeAt(1737, u, D - u); if (u - last > r * 950) { last = u; A.push(hole(k * .03, 0, 1737 - u / 1000, r)); } u += LAW.paceAt(1737, u, D - u) * .1; } } const up = c => c.z > 1736.999; trace(A, A.at(-1), null, up); const t = performance.now(), w = trace(A, A.at(-1), null, up); assert.ok(w && A.length > 12000, A.length); assert.ok(performance.now() - t < 60, performance.now() - t);
+});

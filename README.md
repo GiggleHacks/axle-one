@@ -162,7 +162,7 @@ A rocket, a BFG ball, a ship laser or a crashing ship takes a bite out of the gr
 - `src/building.js`: one building made of walls, floors and columns. Each blast cuts parts open, parts with no way down to the ground fall, and a storey that has lost about half its strength brings the building down. `src/ruin.js`: puts it in the city, with the collapse, dust and rubble.
 - `src/cores/`: the core of every world. On worlds you can dig it lies at the very middle (`radial.js`: floors are pieces of spheres, and `bite()` there sets how fast you get down, by the world's size). The Sun and the gas giants keep theirs at the end of a way down.
 - `test/play/tocore.mjs world lat lon minutes` digs all the way down in the real game.
-- The server keeps the last 4000 blasts of each world for 30 days and gives them to whoever arrives. Every browser works out the same holes and ruins from that list. When it is full, small holes from guns go before crash craters. They are saved in `/var/lib/galaxy-mp/holes.json`, so a restart keeps them.
+- The server keeps the last 20000 blasts of each world (`HOLES` in `src/law.js`; one full dig to a core is about 4500) for 30 days and gives them to whoever arrives. Every browser works out the same holes and ruins from that list. When it is full, small holes from guns go before crash craters. They are saved in `/var/lib/galaxy-mp/holes.json`, so a restart keeps them.
 
 ## Burrowing
 

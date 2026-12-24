@@ -1,6 +1,6 @@
 // cores/index.js v1.0 - the hollow middle of a world: the way down, the seal, the chamber, what lives there and what is kept there. One engine for all of them; a world is a few lines of data (worlds/, README.md).
 // The core lies under a fixed place on its world: its way down and chamber are real holes in the digging code's rock (dig.js, carve.js), so walking, shooting, building and the camera work in there as anywhere underground.
-import * as THREE from 'three';
+import { label } from '../cmd.js'; import * as THREE from 'three';
 import { WORLDS, COMMON } from './worlds/index.js';
 import * as R from './rules.js';
 import { bite } from '../law.js';
@@ -314,9 +314,11 @@ function creatures(c, l, dt) {
     G.toWorld(c.F, q.x, q.y, q.z, t1); let floor = M.groundAt(t1); const f = G.floorUnder(c.solids, q.x, q.z, q.y, 1.2); if (f.on) floor = Math.max(floor, G.radiusAt(c.F, t1, f.top)); const len = t1.length(); t1.setLength(m.fly ? Math.max(floor + .0012, len) : floor); m.p.copy(t1); G.toLocal(c.F, m.p, was); MON.seat?.(m);
   }
 }
-// at the middle: they wake as you break in, and the game's own creature code walks them on whatever floor is there
+// at the middle: it is quiet when you break in, so that you can look at what you dug half an hour for. They wake twelve seconds after you took the prize, or after a minute and a half, and the game's own creature code walks them on whatever floor is there
+const QUIET = 90;
 function dwellers(c, l) {
   c.woken ||= 0; if (!MON.MON.ready || NOALIENS) return; const far = Math.hypot(l.x, l.y, l.z); if (far > c.R + 25) return;
+  if (c.hush === undefined) { if (!c.inside) return; c.hush = S.time + QUIET; c.held = !!when?.['rip:' + c.def.key]; } if (c.took && !c.held) { c.held = true; c.hush = Math.min(c.hush, S.time + 12); hud.toast('It knows you took it', `Fight, or jetpack out${M.touch ? '' : ' with ' + label('reload', 'R')}.`); } if (S.time < c.hush) return;
   const put = (d, x, y, z, o) => { const q = spawn(c, d, { x, y, z }, o); if (q) q.core.q = null; };
   for (const k of c.pockets) if (!c.done.has(k.id)) { c.done.add(k.id); const d = pick(k.hab, c.def.key + k.id); for (let i = 0; i < k.n; i++) put(i && i % 2 === 0 ? pick(k.hab, c.def.key + k.id + i) : d, k.at.x + Math.cos(i * 2.4) * 4, k.at.y, k.at.z + Math.sin(i * 2.4) * 4, k); if (k.rare) put(pick('ultra_rare', c.def.key + k.id), k.at.x, k.at.y, k.at.z, k); }
   if (c.inside && !c.done.has('guard')) { c.done.add('guard'); const g = R.guardians(c.def), r = c.def.chamber.heart.r + 6; for (let i = 0; i < g.n; i++) { const a = 1.2 + i / g.n * TAU; put(pick(i === 0 && g.rare ? 'ultra_rare' : g.hab, c.def.key + 'guard' + i), Math.cos(a) * r, (i % 2 ? r : -r) * .4, Math.sin(a) * r, g); } hud.toast('Something is awake down here', c.def.name); }
@@ -331,6 +333,7 @@ function prize(c) {
   const key = 'rip:' + c.def.key, F = AR.AR.found, w = AR.AR.by.find?.(w => w?.kind === 'ripper'); if (!w) return; if (!when) try { when = JSON.parse(localStorage.getItem(TAKEN) || '{}'); } catch { when = {}; }
   if (F.has(key)) { if (!c.took && !when[key]) { c.took = 1; when[key] = Date.now(); try { localStorage.setItem(TAKEN, JSON.stringify(when)); } catch { } } if (when[key] && Date.now() - when[key] > AGAIN) { delete when[key]; F.delete(key); c.took = 0; } return; }
   if (AR.AR.drops.some(d => d.spotKey === key)) return; const l = c.me, n = Math.hypot(l.x, l.y, l.z) || 1, r = Math.min(n, c.R * .8); let x = l.x / n * r, y = l.y / n * r, z = l.z / n * r, p;
+  { const a = Math.min(1.1, Math.max(.4, 24 / (c.mid ? c.def.chamber.heart.r : r))), q = new V(x, y, z).applyAxisAngle(new V(-z, x * .3, x + 1e-3).cross(new V(x, y, z)).normalize(), a); x = q.x; y = q.y; z = q.z; }          // a short walk off, not where you come down: taking it is something you do, not something that happens to you
   if (c.mid) { const f = X.floorUnder(c.solids, x, y, z, c.R), k = ((f.on ? f.top : c.def.chamber.heart.r) + 3.4) / r; p = G.toWorld(c.F, x * k, y * k, z * k, new V()); } else { const q = c.def.chamber.heart.r + 5; x = l.x / n * q; z = l.z / n * q; if (Math.hypot(x, z) < 2) x = q; const f = G.floorUnder(c.solids, x, z, l.y + 2); p = G.toWorld(c.F, x, (f.on ? f.top : l.y) + 3, z, new V()); }
   const crew = [...(mp.others?.values() || [])].some(o => o.s && o.body === c.b && o.mode === 2 && o.man.distanceTo(S.man.pos) < .5); if (drop(c, key, w.idx, p, 3.2, crew ? 4 : 3)) { snd.play('rel_open', 1); S.shake = Math.max(S.shake, 1.5); hud.toast('Something is waiting here', 'Follow the violet light.', 'good'); }
 }

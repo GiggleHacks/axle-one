@@ -394,6 +394,7 @@ function bolts(n) {
   }
 }
 function hurtMe(n, t) {
+  if (S.under > 30 && S.time - (S.hpT ?? -9) < .3) return;          // in a tunnel there is nowhere to run: a pack takes turns
   S.god || S.dead || (S.hp -= n, S.hpT = S.time, S.shake = Math.max(S.shake, 0.85), hurtEl.style.opacity = 0.9, snd.play("bump", 0.55, 0.75), S.hp <= 0 && (S.hp = 100, clearAll(true), M.respawn(), hud.toast("You were overwhelmed! Those monsters are still waiting there.")));
 }
 // what you built is in its way: it stops there and chews until that gives. A dome keeps strays out for good, but those from a nest wear it down

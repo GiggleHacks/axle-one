@@ -6,13 +6,25 @@ const holes = key => (DG.D.worlds.get(key)?.F?.list || []).filter(c => c.r > 0 &
 export function trace(L, from, to, top) {
   const n = L.length; if (!n) return null; const gap = (c, p) => Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) - c.R, best = p => { let b = 0, d = 1e30; for (let i = 0; i < n; i++) { const g = gap(L[i], p); if (g < d) { d = g; b = i; } } return [b, d]; };
   const [a, da] = best(from); if (da > Math.max(.004, L[a].R * .5)) return null; let z = -1; if (to) { const [q, dq] = best(to); if (dq > Math.max(.004, L[q].R * .5)) return null; z = q; }
-  const D = new Float64Array(n).fill(Infinity), P = new Int32Array(n).fill(-1), done = new Uint8Array(n); D[a] = 0;
-  for (let k = 0; k < n; k++) {
-    let i = -1, d = Infinity; for (let j = 0; j < n; j++) if (!done[j] && D[j] < d) { d = D[j]; i = j; } if (i < 0) return null; done[i] = 1; const c = L[i];
+  const D = new Float64Array(n).fill(Infinity), P = new Int32Array(n).fill(-1), done = new Uint8Array(n), near = touching(L), H = [[0, a]]; D[a] = 0;
+  while (H.length) {
+    const [d, i] = pull(H); if (done[i]) continue; done[i] = 1; const c = L[i];
     if (to ? i === z : top(c)) { const out = []; for (let j = i; j >= 0; j = P[j]) out.push(L[j]); return out.reverse(); }
-    for (let j = 0; j < n; j++) { if (done[j]) continue; const o = L[j], x = o.x - c.x, y = o.y - c.y, w = o.z - c.z, r = c.R + o.R, l2 = x * x + y * y + w * w; if (l2 < r * r * .98) { const l = d + Math.sqrt(l2) + 1e-6; if (l < D[j]) { D[j] = l; P[j] = i; } } }
+    near(i, (j, l2) => { if (done[j]) return; const l = d + Math.sqrt(l2) + 1e-6; if (l < D[j]) { D[j] = l; P[j] = i; push(H, [l, j]); } });
   }
   return null;
+}
+// the shortest first
+function push(H, x) { let i = H.length; H.push(x); while (i) { const p = (i - 1) >> 1; if (H[p][0] <= x[0]) break; H[i] = H[p]; i = p; } H[i] = x; }
+function pull(H) { const r = H[0], x = H.pop(); if (H.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= H.length) break; if (c + 1 < H.length && H[c + 1][0] < H[c][0]) c++; if (H[c][0] >= x[0]) break; H[i] = H[c]; i = c; } H[i] = x; } return r; }
+// which holes touch hole i. Two friends on their way to a core make seven thousand, from two metres wide to kilometres. They are sorted by size, and in each size by how far from the middle of the world they are: only those about as deep can touch
+function touching(L) {
+  const K = new Map(), far = L.map(c => Math.hypot(c.x, c.y, c.z)); L.forEach((c, i) => { const s = Math.ceil(Math.log2(c.R)); let k = K.get(s); if (!k) K.set(s, k = { R: 0, all: [] }); k.R = Math.max(k.R, c.R); k.all.push(i); });
+  const sizes = [...K.values()]; for (const k of sizes) { k.all.sort((a, b) => far[a] - far[b]); k.far = Float64Array.from(k.all, i => far[i]); }
+  return (i, f) => { const c = L[i]; for (const k of sizes) {
+    const r = c.R + k.R, F = k.far, end = far[i] + r; let lo = 0, hi = F.length; while (lo < hi) { const m = (lo + hi) >> 1; if (F[m] < far[i] - r) lo = m + 1; else hi = m; }
+    for (; lo < F.length && F[lo] <= end; lo++) { const j = k.all[lo]; if (j === i) continue; const o = L[j], x = o.x - c.x, y = o.y - c.y, w = o.z - c.z, q = c.R + o.R, l2 = x * x + y * y + w * w; if (l2 < q * q * .98) f(j, l2); }
+  } };
 }
 const terrain = p => p.length() + DG.under(p) / 1000, open = c => { t1.set(c.x, c.y, c.z); return terrain(t1) - t1.length() < c.R * .92; };
 export const route = (key, from, to) => { const L = trace(holes(key), from, to, open); return L && L.map(c => new V(c.x, c.y, c.z)); };

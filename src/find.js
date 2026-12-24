@@ -3,6 +3,7 @@ import * as THREE from 'three'; import * as M from './main.js'; import { S, toW 
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), X = { r: 0 }; export const FI = { beams: new Map(), near: null, beep: 0 };
 let world, hud, grp, geo, menu, turn = 0, look = 0;
 const under = o => o.mode === 2 && o.deep > 3;
+export const digging = () => [...mp.others.values()].some(o => o.s && !o.away && o.body === S.F.b && under(o));          // is somebody down there, on the world you stand on? Then the map opens on its inside
 // how long between two beeps: d metres apart, wide: the size of the tunnels down there. 0: too far, silence
 export const every = (d, wide = 2) => { const far = Math.max(1500, wide * 60); return d > far ? 0 : clamp(.22 + 2.6 * Math.sqrt(d / far), .22, 2.8); };
 // ---------------------------------------------------------------- a beam over the hole somebody is digging, in their colour

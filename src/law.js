@@ -1,7 +1,9 @@
 // law.js v1.1 - how long it takes to dig to the middle of a world, in numbers only: no page needed, so it can be tested (test/law.test.mjs)
 // The drill goes V0 metres a second at the top and faster the deeper it is, and slows down again for the last stretch, so that nobody shoots past a chamber of a hundred metres at a thousand metres a second.
-// How much faster is worked out for each world, so that the way down takes SLOW minutes if you only hold the trigger. Whoever keeps the flow up (flow.js: ore, overdrive, relics) goes about twice as fast, and a friend beside you adds a fifth: 30 to 40 minutes
-export const V0 = 3.6, SLOW = 75, SMALL = .7, NEAR = .055;     // m/s, minutes, what part of that a tiny moon takes, how the last stretch is taken (metres a second per metre left)
+// How much faster is worked out for each world, so that the way down takes SLOW minutes if you only hold the trigger. Whoever keeps the flow up (flow.js: ore, overdrive, relics) goes two to three times as fast, with a friend beside them: 30 to 40 minutes. Played through in real time by test/play/fulldig.mjs
+export const V0 = 3.6, SLOW = 104, SMALL = .7, NEAR = .055;     // m/s, minutes, what part of that a tiny moon takes, how the last stretch is taken (metres a second per metre left)
+// how many holes of a world are kept. One person makes some 3300 on the way to a core: with 4000 two friends lost the way in, and out, behind them. This is enough for four. The server and the game must agree
+export const HOLES = b => b === 'gnosis' ? 4000 : 20000;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), made = new Map();
 export const minutes = R => SLOW * (SMALL + (1 - SMALL) * clamp((Math.log10(Math.max(1, R)) - 1) / 2.3, 0, 1));          // R km: up to 10 km the shortest, from 2000 km on the longest
 const leg = (k, d) => k > 1e-9 ? Math.log(1 + d * k / V0) / k : d / V0;          // seconds for d metres at V0 + k * d

@@ -30,7 +30,7 @@ export function at(L, p, { v = 1, ref = 40, rate = 1, vary = .12, gap = .05, len
   o.connect(g); g.connect(bus[b]); voices++; s.onended = () => { voices--; g.disconnect(); }; s.start(when); if (len) { g.gain.setValueAtTime(g0, when + len - .15); g.gain.linearRampToValueAtTime(0, when + len); s.stop(when + len + .02); } log?.push([n, +g0.toFixed(3), Math.round(d)]); return s;
 }
 let log = null; export const listen = on => { const o = log; log = on ? [] : null; return o; };          // for the tests: what was played, how loud, from how far
-export function loop(n, v, rate = 1, tc = .35, b = 'amb') { if (!isFinite(v) || !isFinite(rate)) return;          /* one bad number would stay in the sound's own state and throw on every frame from then on */ want[n] = [v, rate, tc, b]; }   // called every frame with the wanted level. tc: how fast it follows (s), b: which bus
+export function loop(n, v, rate = 1, tc = .35, b = 'amb') { if (!isFinite(v) || !isFinite(rate)) return;          /* one bad number would stay in the sound's own state and throw on every frame from then on */ want[n] = [Math.min(4, Math.max(0, v)), Math.min(8, Math.max(.05, rate)), tc, b]; }   // called every frame with the wanted level. tc: how fast it follows (s), b: which bus
 export function tick() {
   if (!ac) return; const t = ac.currentTime; for (const n in want) {
     const [v, r, tc, b] = want[n]; let L = loops[n]; if (!L) { if (v < .004) continue; const x = get(n); if (!x) continue; const g = ac.createGain(); g.gain.value = 0; g.connect(bus[b]); L = loops[n] = { g, x, next: 0, src: [], r: 1 }; log?.push([n, v, 0]); } if (Math.abs(L.r - r) > .004) { L.r += (r - L.r) * .08; for (const s of L.src) s.playbackRate.setTargetAtTime(L.r, t, .1); }

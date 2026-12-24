@@ -2,8 +2,8 @@
 // burrow.js drills, this says how fast and what turns up. The numbers it works with are in law.js
 import * as THREE from 'three'; import * as M from './main.js'; import { S } from './main.js'; import * as BW from './burrow.js'; import * as DG from './dig.js'; import * as snd from './audio.js'; import * as AR from './arsenal.js'; import * as WD from './deep.js'; import { axis, I } from './input.js'; import { mp } from './mp.js'; import { left, law, bite } from './law.js'; import { WORLDS } from './cores/worlds/index.js'; import { label } from './cmd.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, R = Math.random, t1 = new V(), t2 = new V(), t3 = new V(), RIGHT = new V(), UP = new V();
-export const TOP = 20, PER = .07, HOT = 1.6, CREW = .2;       // links in the longest chain, what each adds, the overdrive, a friend
-export const FL = { chain: 0, best: 0, heat: 0, stuck: 0, rush: 0, crew: 0, mult: 1, mean: 1.3, ores: [], dug: 0, since: 0, next: 150, box: null, od: 0, hint: 0, hits: 0, last: -9 };
+export const TOP = 20, PER = .05, HOT = 1.45, CREW = .2, DRAFT = .6;       // links in the longest chain, what each adds, the overdrive, a friend, the slipstream of a friend who is ahead
+export const FL = { chain: 0, best: 0, heat: 0, stuck: 0, rush: 0, crew: 0, draft: 0, mult: 1, mean: 1.3, ores: [], dug: 0, since: 0, next: 150, box: null, od: 0, hint: 0, hits: 0, last: -9 };
 let grp, world, ui, sideways = 0, upways = 0, gap = 2, seen = '', clock = 0; const G = {}, MAT = {};
 // what an ore is: colour, what it says
 const KIND = { gold: { c: 0xffc23a }, cool: { c: 0x46e6ff }, gas: { c: 0xff3b2a }, lode: { c: 0xff7af0 } };
@@ -16,7 +16,7 @@ export function steer(dir, m, up, dt) {
 export function speed(dt, under) {
   const push = axis().boost && !FL.stuck; FL.od += ((push ? 1 : 0) - FL.od) * (1 - Math.exp(-dt * 6));
   if (push) { FL.heat += dt / 8; if (FL.heat >= 1) { FL.heat = 1; FL.stuck = 3; FL.chain = Math.floor(FL.chain / 2); snd.play('rel_empty', .6); BW.B.note = { text: 'OVERHEATED', t: 2.4 }; } } else FL.heat = Math.max(0, FL.heat - dt / (FL.stuck ? 3.2 : 11)); if (FL.stuck && (FL.stuck -= dt) <= 0) FL.stuck = 0;
-  FL.rush = Math.max(0, FL.rush - dt); const k = (1 + PER * Math.min(TOP, FL.chain)) * (1 + (HOT - 1) * FL.od) * (FL.stuck ? .6 : 1) * (1 + CREW * Math.min(3, FL.crew)) * (FL.rush > 0 ? 1.5 : 1) * (BW.bertha() ? 3 : 1); FL.mult += (Math.min(9, k) - FL.mult) * (1 - Math.exp(-dt * 4)); FL.mean += (FL.mult - FL.mean) * (1 - Math.exp(-dt / 40)); return FL.mult;
+  FL.rush = Math.max(0, FL.rush - dt); const k = (1 + PER * Math.min(TOP, FL.chain)) * (1 + (HOT - 1) * FL.od) * (FL.stuck ? .6 : 1) * (1 + CREW * Math.min(3, FL.crew)) * (1 + DRAFT * FL.draft) * (FL.rush > 0 ? 1.5 : 1) * (BW.bertha() ? 3 : 1); FL.mult += (Math.min(9, k) - FL.mult) * (1 - Math.exp(-dt * 4)); FL.mean += (FL.mult - FL.mean) * (1 - Math.exp(-dt / 40)); return FL.mult;
 }
 // one more link of the tunnel. Lays out what comes next
 export function bored(tip, r, f, under) {
@@ -54,7 +54,8 @@ export { bite };
 let popT = 0; function pop(t, c) { if (!ui) return; ui.pop.textContent = t; ui.pop.style.color = c; ui.pop.classList.remove('go'); void ui.pop.offsetWidth; ui.pop.classList.add('go'); popT = 1.1; }
 export function update(dt) {
   if (!grp) return; clock += dt; const D = BW.B.drill, b = S.F.b, on = S.mode === 'WALK' && BW.B.depth > 3 && !S.dead; if (!on) { if (FL.ores.length) for (const o of [...FL.ores]) drop(o); if (S.dead || !BW.B.depth) { FL.chain = 0; FL.box = null; FL.rush = 0; } }
-  FL.crew = 0; if (on) for (const o of mp.others.values()) if (o.s && !o.away && o.body === b && o.mode === 2 && o.deep > 8 && o.man.distanceTo(S.man.pos) < Math.max(2, BW.size(BW.B.depth) * 60)) FL.crew++;
+  // whoever digs down beside you makes you faster, and whoever is ahead of you pulls you along until you are level: friends arrive together
+  FL.crew = 0; let pull = 0; if (on) for (const o of mp.others.values()) if (o.s && !o.away && o.body === b && o.mode === 2 && o.deep > 8 && o.man.distanceTo(S.man.pos) < Math.max(2, BW.size(BW.B.depth) * 60, BW.B.depth / 2000)) { FL.crew++; pull = Math.max(pull, clamp((o.deep - BW.B.depth) / (40 + BW.B.depth * .12), 0, 1)); } FL.draft += (pull - FL.draft) * (1 - Math.exp(-dt * 1.5));
   if (!D) { FL.od = 0; FL.heat = Math.max(0, FL.heat - dt / 6); FL.stuck = Math.max(0, FL.stuck - dt); if (FL.chain && clock - FL.last > 9) { FL.chain--; FL.last = clock - 7.5; } } else { FL.dug += dt; FL.since += dt; if (FL.dug < 45 && FL.hint < 1) FL.hint = 1; }
   grp.visible = on; if (on) { grp.quaternion.copy(b.q); const eye = M.camF; for (const o of [...FL.ores]) {
     o.t += dt; const head = D ? D.p : S.man.pos, d = t1.copy(o.p).sub(head), l = d.length(), al = D ? d.dot(D.dir) : l, side = D ? Math.sqrt(Math.max(0, l * l - al * al)) : l; if (D && al < o.r * 1.05 && side < o.r * (o.kind === 'gas' ? .62 : .98)) { take(o); continue; } if (D && al < -o.r * .2 || l > o.r * 26 || o.t > 14 && !D) { miss(o); continue; }
@@ -65,8 +66,8 @@ export function update(dt) {
 }
 const t1q = new THREE.Quaternion();
 function panel(dt, on) {
-  ui.el.classList.toggle('off', !on || !S.ui); if (!on) return; if (popT > 0 && (popT -= dt) <= 0) ui.pop.classList.remove('go'); const k = FL.mult.toFixed(1), key = [k, FL.chain, FL.crew, FL.stuck > 0, FL.rush > 0, Math.round(FL.heat * 40)].join(); if (key === seen) return; seen = key;
-  ui.x.textContent = `×${k}`; ui.x.style.color = FL.stuck ? '#ff6a5a' : FL.rush ? '#ff9df4' : FL.mult > 2 ? '#ffce54' : '#eaf6ff'; ui.n.textContent = FL.chain ? `CHAIN ${FL.chain}` : 'NO CHAIN'; ui.c.textContent = FL.crew ? `CREW +${Math.min(3, FL.crew) * 20}%` : ''; ui.h.style.width = FL.heat * 100 + '%'; ui.h.style.background = FL.stuck ? '#ff4a34' : FL.heat > .7 ? '#ff8a34' : '#46e6ff'; ui.t.textContent = FL.stuck ? 'OVERHEATED' : FL.hits < 5 ? (M.touch ? 'Slide the stick to hit the gold' : 'W A S D: slide into the gold') : FL.dug < 160 ? (M.touch ? 'Hold boost for overdrive, blue cools it' : `${label('speed', 'SHIFT')}: overdrive. Blue ore cools it, red is gas`) : FL.rush ? 'MOTHER LODE' : '';
+  ui.el.classList.toggle('off', !on || !S.ui); if (!on) return; if (popT > 0 && (popT -= dt) <= 0) ui.pop.classList.remove('go'); const k = FL.mult.toFixed(1), key = [k, FL.chain, FL.crew, Math.round(FL.draft * 20), FL.stuck > 0, FL.rush > 0, Math.round(FL.heat * 40)].join(); if (key === seen) return; seen = key;
+  ui.x.textContent = `×${k}`; ui.x.style.color = FL.stuck ? '#ff6a5a' : FL.rush ? '#ff9df4' : FL.mult > 2 ? '#ffce54' : '#eaf6ff'; ui.n.textContent = FL.chain ? `CHAIN ${FL.chain}` : 'NO CHAIN'; ui.c.textContent = FL.crew ? FL.draft > .15 ? `SLIPSTREAM +${Math.round(((1 + CREW * Math.min(3, FL.crew)) * (1 + DRAFT * FL.draft) - 1) * 100)}%` : `CREW +${Math.min(3, FL.crew) * 20}%` : ''; ui.h.style.width = FL.heat * 100 + '%'; ui.h.style.background = FL.stuck ? '#ff4a34' : FL.heat > .7 ? '#ff8a34' : '#46e6ff'; ui.t.textContent = FL.stuck ? 'OVERHEATED' : FL.hits < 5 ? (M.touch ? 'Slide the stick to hit the gold' : 'W A S D: slide into the gold') : FL.dug < 160 ? (M.touch ? 'Hold boost for overdrive, blue cools it' : `${label('speed', 'SHIFT')}: overdrive. Blue ore cools it, red is gas`) : FL.rush ? 'MOTHER LODE' : '';
 }
 export function init(w) {
   world = w; grp = new THREE.Group(); grp.visible = false; w.scene.add(grp); w.hide.push(grp); const cutGem = g => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.fill([1, .42, .72, .3, .86, .55][(i / 3 | 0) % 6], i * 3, i * 3 + 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; }; G.ore = cutGem(new THREE.OctahedronGeometry(1, 0)); G.ore.scale(.8, 1.35, .8); G.gas = cutGem(new THREE.IcosahedronGeometry(1, 0));          // cut stones: every face its own brightness G.ring = new THREE.TorusGeometry(1, .055, 6, 28);
