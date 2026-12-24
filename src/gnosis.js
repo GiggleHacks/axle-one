@@ -77,10 +77,10 @@ function banners() {
 // between and during the waves the place is alive: herds that mind their own business, and now and then something that does not
 const fits = (d, o) => o ? o.hab.includes(d.hab) && o.kinds.includes(d.kind) : d.hab !== 'ultra_rare';
 function life(dt) {
-  if (!MON.ready || !MON.list.length || !afoot() || S.hop || (lifeT -= dt) > 0) return; const k = cavern(), o = k >= 0 ? DP.LAYERS[k] : null, m = S.man; lifeT = .5; if (shaft()) return; const loose = MON.live.filter(u => u.gn && !u.wave && !u.dead), tame = loose.filter(u => !u.hostile), wild = loose.length - tame.length;
+  if (!MON.ready || !MON.list.length || !afoot() || S.hop || (lifeT -= dt) > 0) return; const k = cavern(), o = k >= 0 ? DP.LAYERS[k] : null, m = S.man; lifeT = .35; if (shaft()) return; const loose = MON.live.filter(u => u.gn && !u.wave && !u.dead), tame = loose.filter(u => !u.hostile), wild = loose.length - tame.length;
   for (const u of loose) if (u.p.distanceTo(m.pos) > .19) u.gone = 1;          // walked out of sight: somebody nearer takes its place
   const cap = HERD.tame * (low ? .5 : 1), rough = D.phase === 'fight' ? 0 : HERD.wild * (low ? .5 : 1);
-  if (tame.length < cap) { const L = MON.list.filter(d => fits(d, o) && d.beh !== 'aggressive' && d.beh !== 'charger' && d.hp < 420), def = L[R() * L.length | 0], p = put(def, tame.length < 5 ? 22 : 45, 120); if (p) for (let i = 0, n = def.hp > 200 ? 1 : 2 + (R() * 4 | 0); i < n; i++) { const u = bring(def, near(p, .002 + R() * .006), {}); if (u) { u.beh = 'indifferent'; u.hostile = false; u.tame = true; } } lifeT = 1.2; }
+  if (tame.length < cap) { const L = MON.list.filter(d => fits(d, o) && d.beh !== 'aggressive' && d.beh !== 'charger' && d.hp < 420), def = L[R() * L.length | 0], p = put(def, tame.length < 12 ? 14 : 30, tame.length < 12 ? 45 : 100); if (p) for (let i = 0, n = def.hp > 200 ? 1 + (R() * 2 | 0) : 3 + (R() * 5 | 0); i < n; i++) { const u = bring(def, near(p, .002 + R() * .006), {}); if (u) { u.beh = 'indifferent'; u.hostile = false; u.tame = true; } } lifeT = 1.2; }
   else if (wild < rough) { const L = MON.list.filter(d => fits(d, o) && d.hp < 320), def = L[R() * L.length | 0]; bring(def, put(def, 55, 110), { forceHostile: true, hpMul: .7 }); lifeT = 4 + R() * 5; }
 }
 function burrowers(dt) {          // they hear you dig, and come through the wall

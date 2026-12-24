@@ -135,9 +135,16 @@ function dress(P) {          // give a Planet its shape and its two looks: the h
   }
   P.drop();
 }
+// the head for the star map: 1 across the middle, with his face on it. null while the maps are not there
+let model = null; function bust() {
+  if (!asked) { asked = true; load(); } if (!G || !M) return null; if (model) return model;
+  const g = new THREE.SphereGeometry(1, 96, 72), a = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i), k = 1 + height(G, x, y, z, 1, .05), [, , , u, v] = spotOf(x, y, z); a.setXYZ(i, x * k, y * k, z * k); uv.setXY(i, u, v); }
+  const id = g.index.array; { const w = 97, U = i => uv.getX(i); for (let i = 0; i < a.count; i++) { const c = i % w; if (c && Math.abs(U(i) - U(i - 1)) > .5) uv.setX(i, U(i) + Math.round(U(i - 1) - U(i))); } void id; }          // no seam down the back of the neck
+  g.computeVertexNormals(); const map = new THREE.Texture(M.img.a); map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping; map.anisotropy = 4; map.needsUpdate = true; return model = { geo: g, map };
+}
 export const shape = {          // what planet.js asks a world with a shape of its own
   near: 9,          // km: the ground's own squares take over from the head below this
-  light, low,
+  light, low, bust,
   get ver() { return worldsReady; },          // changes when the real maps have come in and everything has to be laid out again
   height: (x, y, z, R, cell) => height(G, x, y, z, R, cell),
   attach(P) { worlds.add(P); dress(P); if (!asked) { asked = true; load(); } },
