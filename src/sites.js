@@ -17,7 +17,24 @@ export function level(d, z, x, y, radius) {
   for (const s of PLACES) {
     const m = 25 + s.blend, W = s.half[0] + m, H = s.half[1] + m, a = off(s, latAt(-1), lonAt(-1)), b = off(s, latAt(256), lonAt(256)); if (a[0] > W || b[0] < -W || b[1] > H || a[1] < -H) continue; if (o === d) o = Float32Array.from(d); const plane = radius(s.lat, s.lon) + (s.up - .06) / 1000;
     for (let j = 0; j < 256; j++) { const la = latAt(j), v = Math.max(0, Math.abs((la - s.lat) * my) - s.half[1] - 25); if (v >= s.blend) continue; const want = (plane - radius(la, s.lon)) * 1000; for (let i = 0; i < 256; i++) { const u = Math.max(0, Math.abs((lonAt(i) - s.lon) * mx(s.lat)) - s.half[0] - 25), t = Math.min(1, Math.hypot(u, v) / s.blend), w = 1 - t * t * (3 - 2 * t); if (w > 0) o[j * 256 + i] += (want - o[j * 256 + i]) * w; } }
-  } return o;
+  }
+  // Native New York City (Manhattan + Hudson/East Rivers): flatten coarse AWS DEM to sea level (0m) so BikeNYC relief/streets sit cleanly with zero z-fighting
+  const laTop = latAt(-1), laBot = latAt(256), loLeft = lonAt(-1), loRight = lonAt(256);
+  if (laTop >= 40.660 && laBot <= 40.900 && loRight >= -74.068 && loLeft <= -73.872) {
+    if (o === d) o = Float32Array.from(d);
+    for (let j = 0; j < 256; j++) {
+      const la = latAt(j);
+      const dy = la < 40.672 ? (40.672 - la) / 0.012 : la > 40.888 ? (la - 40.888) / 0.012 : 0;
+      if (dy >= 1) continue;
+      for (let i = 0; i < 256; i++) {
+        const lo = lonAt(i);
+        const dx = lo < -74.054 ? (-74.054 - lo) / 0.014 : lo > -73.886 ? (lo - -73.886) / 0.014 : 0;
+        const t = Math.min(1, Math.hypot(dx, dy));
+        if (t < 1) { const w = 1 - t * t * (3 - 2 * t); o[j * 256 + i] *= (1 - w); }
+      }
+    }
+  }
+  return o;
 }
 // the solid blocks of downtown that make way for buildings with an inside (tools/build_downtown.mjs). Gives { open(x, y), B, keep, names, ... }, or null
 let bl = null; export const blocks = () => bl ||= fetch('town/blocks.json').then(r => r.ok ? r.json() : null).then(j => { if (!j) return null; const m = new Uint8Array(j.W * j.Q); let i = 0, v = 0; for (const n of j.mask) { if (v) m.fill(1, i, i + n); i += n; v = 1 - v; } j.m = m; j.open = (x, y) => { const a = Math.floor((x - j.x0) / j.S), b = Math.floor((y - j.y0) / j.S); return a >= 0 && b >= 0 && a < j.W && b < j.Q && m[b * j.W + a] === 1; }; return j; }).catch(() => { bl = null; return null; });

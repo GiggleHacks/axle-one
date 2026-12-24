@@ -1,5 +1,5 @@
 // dig.js v1.1 - the holes you blow in a world: what you see of them (walls, the opening in the terrain, daylight coming in), what you bump into, and telling everybody else. The maths is in carve.js, buildings are in ruin.js.
-import * as THREE from 'three'; import { Carve, Field, cut, fine, sizeAt, ROUND } from './carve.js'; import { TORCH } from './torchu.js'; import { detTex } from './planet.js'; import * as M from './main.js'; import { S, low, mpx, toW, touch } from './main.js'; import { mp, tx } from './mp.js'; import { bodies } from './ephem.js'; import * as snd from './audio.js'; import * as DB from './debris.js'; import { label } from './cmd.js'; import * as AP from './apollo.js'; import * as SR from './streets.js'; import * as RU from './ruin.js'; import { dish, ramSize } from './crater.js'; import { kept } from './sites.js'; import * as GA from './gash.js'; import { Repair, cellOf, small, WALLS, SMALL } from './repair.js';
+import * as THREE from 'three'; import { Carve, Field, cut, fine, sizeAt, ROUND } from './carve.js'; import { TORCH } from './torchu.js'; import { detTex } from './planet.js'; import * as M from './main.js'; import { S, low, mpx, toW, touch } from './main.js'; import { mp, tx } from './mp.js'; import { bodies } from './ephem.js'; import * as snd from './audio.js'; import * as DB from './debris.js'; import { label } from './cmd.js'; import * as AP from './apollo.js'; import * as SR from './streets.js'; import * as RU from './ruin.js'; import * as NYC from './nyc.js'; import { dish, ramSize } from './crater.js'; import { kept } from './sites.js'; import * as GA from './gash.js'; import { Repair, cellOf, small, WALLS, SMALL } from './repair.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), R = Math.random, now = () => performance.now(), ST = 9, MAX = b => D.max?.(b) || 4000, SPAN = 24; let TEX = 256;     // ST: numbers per corner: place, normal, sun, sky, depth. SPAN: mask steps per metre
 export const D = { own: new WeakSet(), worlds: new Map(), asked: new Map(), flash: 0, sun: 1, sky: 1, W: null }, own = D.own; let grp, mat, world, hud;
 // ---------------------------------------------------------------- one world and its holes
@@ -80,7 +80,7 @@ void main(){ vP = aP; vB = normal; vL = aL; vec4 mv = modelViewMatrix*vec4(posit
 #include <logdepthbuf_vertex>
 }`, fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
-uniform sampler2D uDetT; uniform mat3 uQ; uniform vec3 uSun, uUp, uSunC, uSkyC, uTop, uA, uB, uOre; uniform float uR, uHeat, uExp, uFill, uTime; uniform vec4 uFoot, uFlash, uFog, uTorchP[4]; uniform vec3 uCave; uniform vec3 uTorchD[4]; varying vec3 vP, vB, vR, vL;
+uniform sampler2D uDetT; uniform mat3 uQ; uniform vec3 uSun, uUp, uSunC, uSkyC, uTop, uA, uB, uOre; uniform float uR, uHeat, uExp, uFill, uTime, uNV; uniform vec4 uFoot, uFlash, uFog, uTorchP[4]; uniform vec3 uCave; uniform vec3 uTorchD[4]; varying vec3 vP, vB, vR, vL;
 vec3 W; vec4 tri(vec3 p){ vec3 x = texture2D(uDetT,p.yz).rgb-.5, y = texture2D(uDetT,p.zx).rgb-.5, z = texture2D(uDetT,p.xy).rgb-.5; return vec4(vec3(0.,x.r,x.g)*W.x+vec3(y.g,0.,y.r)*W.y+vec3(z.r,z.g,0.)*W.z, x.b*W.x+y.b*W.y+z.b*W.z); }
 float band(float h, float s, float r){ float x = h/s; return mix(textureLod(uDetT,vec2(x,r),4.).b, .5, smoothstep(.12,.4,fwidth(x)*4.)); }
 void main(){
@@ -93,7 +93,8 @@ void main(){
   float heat = uHeat*smoothstep(.12,.75,dep/uR), crack = pow(max(0.,1.-abs(c.w*.7+b.w*.35)*3.2), 9.)*smoothstep(-.12,.1,d.w);
   vec3 L = uSunC*vL.x*max(dot(N,uSun),0.) + uSkyC*vL.y*(.6+.4*dot(N,uUp)) + vec3(.010,.011,.013) + uCave*(.62+.38*dot(N,uUp)+.35*b.w); vec3 l = vec3(0.);
   { vec3 k = -vR; float ld = dm; L += vec3(1.,.95,.87)*uFill*(max(dot(N,-rd),0.)*.75+.25)/(1.+ld*ld*.012); }
-  for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 k = uTorchP[i].xyz - vR; float ld = length(k); k /= ld; float r = uTorchP[i].w - step(6., uTorchP[i].w)*6.; L += vec3(1.,.94,.82)*r*(smoothstep(.885,.975,dot(-k,uTorchD[i]))+.09)*max(dot(N,k)*.7+.3,0.)*(.18+.82*smoothstep(.2,7.,ld))/(1.+ld*ld*.0012); }
+  for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 k = uTorchP[i].xyz - vR; float ld = length(k); k /= ld; float r = uTorchP[i].w - step(6., uTorchP[i].w)*6.; L += vec3(1.,.94,.82)*r*(smoothstep(.82,.97,dot(-k,uTorchD[i]))+.09)*max(dot(N,k)*.7+.3,0.)*(.18+.82*smoothstep(.2,7.,ld))/(1.+ld*ld*.0012); }
+  if(uNV > .01){ L += uNV*.45*(vec3(.085,.095,.09) + vec3(.32,.34,.32)*(max(dot(N,-rd),0.)*.6+.4)/(1.+dm*dm*.00018)); }
   if(uFlash.w > 0.){ vec3 k = uFlash.xyz - vR; float ld = length(k); L += vec3(1.,.52,.2)*uFlash.w*max(dot(N,k/max(ld,.01))*.7+.3,0.)/(1.+ld*ld*.02); }
   if(uFoot.w > 0.){ vec3 k = vR-uFoot.xyz; float up = dot(k,uUp), r = length(k-uUp*up); L *= 1.-.62*(1.-smoothstep(.12,.55,r))*smoothstep(-1.2,-.0,up)*step(up,.4); }
   vec3 o = col*L*uExp + uOre*vein*(.05+.09*sin(uTime*1.3+vP.x*.4+vP.z*.3)*.5) + heat*(vec3(1.9,.5,.07)*crack*2.2 + vec3(.05,.011,.003)); float gl = pow(max(dot(N,normalize(uSun-rd)),0.),24.)*vL.x; o += uSunC*gl*.035;
@@ -130,12 +131,12 @@ const deepAt = p => { const P = world.planets.get(S.F.b); return P ? P.terrain(p
 export const bigAt = (k, p) => sizeAt(k, deepAt(p));        // km
 // my own shot went off at p, flying along d. k: which gun, see SIZE in carve.js. Says how big the hole is in km, 0 if there is none
 export function blast(p, d, k, scale = 1) {
-  if (!S.F.rot || S.F.b !== S.nav || S.F.b.type === 'star' || !M.solid(S.F.b) || !world.planets.get(S.F.b)) return 0; D.shot?.(p, k); const deep = deepAt(p), r0 = D.size?.(S.F.b, p, k, deep) ?? D.core?.(S.F.b, p, k, deep) ?? sizeAt(k, deep) * scale / (D.hard?.(S.F.b, deep * 1000) || 1), r = r0 * (D.soft?.(S.F.b, p, r0) ?? 1), c = p.clone().addScaledVector(d, r * .25), g = deep > -r * .8 && dry(p) && !(keep(S.F.b, c)) ? 1 : 0, town = RU.reach(c, r) || GA.reach(c, r) ? 2 : 0; if (!r || !g && !town) return 0; const e = [+c.x.toFixed(6), +c.y.toFixed(6), +c.z.toFixed(6), +(r * 1000).toFixed(2), 1 + Math.floor(R() * 99999), g | town];
+  if (!S.F.rot || S.F.b !== S.nav || S.F.b.type === 'star' || !M.solid(S.F.b) || !world.planets.get(S.F.b)) return 0; D.shot?.(p, k); const deep = deepAt(p), r0 = D.size?.(S.F.b, p, k, deep) ?? D.core?.(S.F.b, p, k, deep) ?? sizeAt(k, deep) * scale / (D.hard?.(S.F.b, deep * 1000) || 1), r = r0 * (D.soft?.(S.F.b, p, r0) ?? 1), c = p.clone().addScaledVector(d, r * .25), g = deep > -r * .8 && dry(p) && !(keep(S.F.b, c)) ? 1 : 0, town = RU.reach(c, r) || GA.reach(c, r) || NYC.reach(c, r) ? 2 : 0; if (!r || !g && !town) return 0; const e = [+c.x.toFixed(6), +c.y.toFixed(6), +c.z.toFixed(6), +(r * 1000).toFixed(2), 1 + Math.floor(R() * 99999), g | town];
   D.own.add(e); hitWorld(S.F.b, e, true); if (mp.on) tx({ t: 'dig', d: e }); if (g) D.onBlast?.(c, r, deep * 1000); return g ? r : 0;
 }
 // my own shot from a hand gun: glass breaks at once, a wall gives after a few hits in the same place. hard: how much one hit counts
 export function chip(p, d, hard) {
-  if (!S.F.rot || S.F.b?.key !== 'earth' || S.F.b !== S.nav) return; const c = t3.copy(p).addScaledVector(d, .00008).clone(), what = RU.chip(c, d, hard) || GA.chip(c, d, hard); if (!what) return; const e = [+c.x.toFixed(6), +c.y.toFixed(6), +c.z.toFixed(6), what === 1 ? .35 : +(.5 + R() * .25).toFixed(2), 1 + Math.floor(R() * 99999), what === 1 ? 8 : 2]; D.own.add(e); hitWorld(S.F.b, e, true); if (mp.on) tx({ t: 'dig', d: e });
+  if (!S.F.rot || S.F.b?.key !== 'earth' || S.F.b !== S.nav) return; const c = t3.copy(p).addScaledVector(d, .00008).clone(), what = RU.chip(c, d, hard) || GA.chip(c, d, hard) || NYC.chip(c, d, hard); if (!what) return; const e = [+c.x.toFixed(6), +c.y.toFixed(6), +c.z.toFixed(6), what === 1 ? .35 : +(.5 + R() * .25).toFixed(2), 1 + Math.floor(R() * 99999), what === 1 ? 8 : 2]; D.own.add(e); hitWorld(S.F.b, e, true); if (mp.on) tx({ t: 'dig', d: e });
 }
 // Bakersfield mends itself: every hit in these blocks is forgotten, and what it broke stands again
 const mend = new Repair(); let mt = 0; export const mending = p => mend.left([p.x, p.y, p.z], Date.now());
@@ -145,7 +146,7 @@ export function fix(b, cells, fx = true) {
 }
 // a ship went into a building at v m/s (p: where): it comes down. True when there was one to take
 export function ram(p, v) {
-  if (!S.F.rot || S.F.b !== S.nav || !world.planets.get(S.F.b) || !world.planets.get(S.F.b)) return false; const r = ramSize(v); if (!RU.reach(p, r / 1000)) return false;
+  if (!S.F.rot || S.F.b !== S.nav || !world.planets.get(S.F.b)) return false; const r = ramSize(v); if (!RU.reach(p, r / 1000) && !NYC.reach(p, r / 1000)) return false;
   const e = [+p.x.toFixed(6), +p.y.toFixed(6), +p.z.toFixed(6), +r.toFixed(2), 1 + Math.floor(R() * 99999), 6]; D.own.add(e); hitWorld(S.F.b, e, true); if (mp.on) tx({ t: 'dig', d: e }); return true;          // 6: buildings, rammed
 }
 // a ship that hit the ground at speed (impact.js): a wide, shallow crater, and whatever stood there comes down. p: where it hit, w: crater radius in metres. onGround: false when it hit a roof
@@ -153,10 +154,10 @@ export function crater(p, w, onGround = true) {
   if (!S.F.rot || S.F.b !== S.nav || S.F.b.type === 'star' || !M.solid(S.F.b) || !world.planets.get(S.F.b) || keep(S.F.b, p, w)) return; const u = p.clone().normalize(), base = u.clone().multiplyScalar(Math.min(P0(p), p.length())), D = dish(w, u, 1 + Math.floor(R() * 99999));
   const send = (c, r, what) => { const e = [+c.x.toFixed(6), +c.y.toFixed(6), +c.z.toFixed(6), +(r * 1000).toFixed(2), D.seed, what]; own.add(e); hitWorld(S.F.b, e, true); if (mp.on) tx({ t: 'dig', d: e }); };
   if (onGround && dry(p)) send(u.clone().multiplyScalar(base.length() + D.lift), D.r, 1);
-  if (RU.reach(base, w / 1000) || GA.reach(base, w / 1000)) send(base, w / 1000, 2);
+  if (RU.reach(base, w / 1000) || GA.reach(base, w / 1000) || NYC.reach(base, w / 1000)) send(base, w / 1000, 2);
 }
 function hitWorld(b, e, fx) {
-  const W = open(b), here = b === S.F.b && S.F.rot, at = t3.set(e[0], e[1], e[2]).clone(), r = e[3] / 1000, far = at.distanceTo(S.mode === 'WALK' ? S.man.pos : S.pos) * 1000, soon = here && far < 900 + e[3] * 6, c = put(W, e, soon); if (b.key === 'earth') mend.hurt(e, Date.now()); if (e[5] & 10 && W.P) { RU.blast(W, e, fx); GA.hit(W, e, fx); } if (e[5] & 8) return; D.onhit?.(e, fx); if (e[5] & 4 && fx && here) D.smash?.(b, at, e[3]); if (here && fx && e[3] >= 5) SR.blast(at, e[4] >= ROUND && e[5] & 1 ? e[3] / 1.6 : e[3], 1, D.own.has(e));  if (soon && c && W.F.list.includes(c)) { c.job = 1; W.jobs.unshift({ c, k: 'make' }); if (e[3] < 20) work(W, low ? 2.5 : 4); } if (!c || !here) return;          // the first few milliseconds now, the rest in the next pictures
+  const W = open(b), here = b === S.F.b && S.F.rot, at = t3.set(e[0], e[1], e[2]).clone(), r = e[3] / 1000, far = at.distanceTo(S.mode === 'WALK' ? S.man.pos : S.pos) * 1000, soon = here && far < 900 + e[3] * 6, c = put(W, e, soon); if (b.key === 'earth') mend.hurt(e, Date.now()); if (e[5] & 10 && W.P) { RU.blast(W, e, fx); GA.hit(W, e, fx); NYC.blast(W, e, fx); } if (e[5] & 8) return; D.onhit?.(e, fx); if (e[5] & 4 && fx && here) D.smash?.(b, at, e[3]); if (here && fx && e[3] >= 5) SR.blast(at, e[4] >= ROUND && e[5] & 1 ? e[3] / 1.6 : e[3], 1, D.own.has(e));  if (soon && c && W.F.list.includes(c)) { c.job = 1; W.jobs.unshift({ c, k: 'make' }); if (e[3] < 20) work(W, low ? 2.5 : 4); } if (!c || !here) return;          // the first few milliseconds now, the rest in the next pictures
   { const T = W.P.terrain(t4.copy(at)); if (at.length() - T > r / 2) at.setLength(T); }          // a crash crater is cut by a ball that is mostly in the air: the dirt flies from the ground
   M.near.dig(at, r, holeAt); M.marks.cut(at, r); if (!fx) return; const al = colour(W, deepAt(at) * 1000), up = at.clone().normalize(), n = Math.round(clamp(10 + e[3] * 2.4, 12, low ? 20 : 46)), v = 1 / (1 + far / 45);
   DB.burst(t1.copy(at).addScaledVector(up, r * .15).clone(), null, { n, size: clamp(.1 + e[3] * .05, .15, 40), speed: 8 + Math.min(60, e[3] * 1.3), mix: [6], glow: 0, tint: al }); for (let i = 0; i < (low ? 8 : 20); i++) M.emit(t1.copy(at).addScaledVector(t2.set(R() - .5, R() - .5, R() - .5), r * 1.2), t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.006 + r * .4).addScaledVector(up, .002 + R() * .006), 1.2 + R() * 2, 1.5 + Math.min(12, e[3] * .5) * R(), al.map(x => Math.min(1, x * 1.7 + .04)), .8);
@@ -164,7 +165,7 @@ function hitWorld(b, e, fx) {
 }
 const colour = (W, d) => { const [A, B] = rockOf(W.b, M.near.al), al = M.near.al || A; return d < 2 ? al : R() < .5 ? A : B; };
 export function got(m) {                                     // news from the server
-  if (m.t === 'dig') { const b = bodies[m.b]; if (b && ok(b, m.d)) hitWorld(b, m.d, true); } else if (m.t === 'fix') { const b = bodies[m.b]; if (b && Array.isArray(m.c)) fix(b, m.c); } else if (m.t === 'digs') { const b = bodies[m.b]; if (!b) return; const W = open(b), has = new Set(W.ev.map(e => e.slice(0, 5).join())); for (const e of m.L) if (ok(b, e) && !has.has(e.slice(0, 5).join())) { put(W, e); mend.hurt(e, Date.now()); if (e[5] & 10 && W.P) { RU.blast(W, e, false); GA.hit(W, e, false); } } }
+  if (m.t === 'dig') { const b = bodies[m.b]; if (b && ok(b, m.d)) hitWorld(b, m.d, true); } else if (m.t === 'fix') { const b = bodies[m.b]; if (b && Array.isArray(m.c)) fix(b, m.c); } else if (m.t === 'digs') { const b = bodies[m.b]; if (!b) return; const W = open(b), has = new Set(W.ev.map(e => e.slice(0, 5).join())); for (const e of m.L) if (ok(b, e) && !has.has(e.slice(0, 5).join())) { put(W, e); mend.hurt(e, Date.now()); if (e[5] & 10 && W.P) { RU.blast(W, e, false); GA.hit(W, e, false); NYC.blast(W, e, false); } } }
 }
 const keep = (b, p, pad = 0) => !!D.keep?.(b, p) || (b.key === 'earth' ? kept(p) : b.key === 'moon' && !!AP.kept(p, pad));          // places that stay whole: the hand made ones, and where people landed on the Moon
 const ok = (b, e) => Array.isArray(e) && e.length === 6 && e.every(Number.isFinite) && !(e[5] & 1 && keep(b, { x: e[0], y: e[1], z: e[2] }, e[4] >= ROUND ? e[3] * .62 : 0)) && e[3] > .3 && e[3] <= Math.max(e[4] >= ROUND ? 250 : 65, 1000 * sizeAt(24, b.R + 12 - Math.hypot(e[0], e[1], e[2])) * 2.5);          // a stranger cannot take half a planet away with one message
@@ -191,7 +192,7 @@ export function update(dt) {
   if (D.sun < .995 || D.sky < .995) { world.sun.intensity *= D.sun; world.shine.intensity *= D.sky; world.amb.intensity *= (.025 + .975 * D.sky); world.lit *= (.02 + .98 * Math.max(D.sun, D.sky * .8)); world.day *= D.sky; }
   world.envK = .02 + .98 * D.sky; world.scene.environmentIntensity = .95 * world.envK;
   // Occlude sky stars when deep inside a closed burrow so they never poke through tunnel walls
-  const sealSky = !S.sea && (blind || S.under > 5 && D.sky < 0.06);
+  const sealSky = !S.sea && (blind || S.under > 2 && D.sky < .08);
   if (sealSky) { world.sky.group.visible = false; world.dots.visible = false; D._hidSky = 1; }
   else if (D._hidSky && !S.sea) { world.sky.group.visible = true; world.dots.visible = world.dim > .05; D._hidSky = 0; }
   const P = rot && world.planets.get(b); if (P) { const far = S.under > 1500 || blind; if (P.sky) P.sky.visible = !far; if (P.clouds) P.clouds.visible = !far; if (far) P.tiles.visible = false; } if (out && rot) through(b);

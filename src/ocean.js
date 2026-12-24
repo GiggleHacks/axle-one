@@ -1,7 +1,7 @@
 // ocean.js v1.0 - under the sea. Crash into the ocean, or dive from the surface, and there is a whole world down there: reefs, kelp, a trench that glows, fish, whales, ruins.
 // It is a flat piece of sea around the place where you went in: x and z along the bottom, y up, 0 at the surface, in metres. Only you see your fish.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, toF, mpx, low, touch } from './main.js'; import { FLORA, FISH, BIG, SITES } from './reef.js'; import * as GO from './gore.js'; import * as CR from './creatures.js'; import * as geoData from './geo.js'; import * as snd from './audio.js'; import { call } from './calls.js'; import { I, axis } from './input.js'; import { label } from './cmd.js'; import * as WS from './watersplash.js';
+import * as M from './main.js'; import { S, toF, mpx, low, touch } from './main.js'; import { FLORA, FISH, BIG, SITES } from './reef.js'; import * as GO from './gore.js'; import * as CR from './creatures.js'; import * as geoData from './geo.js'; import * as snd from './audio.js'; import { call } from './calls.js'; import { I, axis } from './input.js'; import { label } from './cmd.js'; import * as WS from './watersplash.js'; import * as NYC from './nyc.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, R = Math.random, rnd = a => (R() - .5) * 2 * a, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp, ex = (dt, k) => 1 - Math.exp(-dt * k), Y = new V(0, 1, 0), X = new V(1, 0, 0), t1 = new V(), t2 = new V(), t3 = new V(), qa = new QU(), qb = new QU(), m4 = new THREE.Matrix4(), one = new V(1, 1, 1);
 const CH = 32, NC = 20, RAD = low ? 2 : 3;                    // size of a piece of sea bed, how finely it is cut, how many pieces in every direction
 export const O = { on: false, phase: '', t: 0, depth: 0, kills: 0, fish: [], big: [], sites: [], chunks: new Map(), pops: 0 };
@@ -19,7 +19,7 @@ const toL = (p, o) => { const d = t3.copy(p).sub(A.o), x = d.dot(A.e), y = d.dot
 const fromL = (l, o) => { const { x, y, z } = l; return o.copy(A.o).addScaledVector(A.e, x / 1000).addScaledVector(A.u, y / 1000).addScaledVector(A.z, z / 1000); }, dirF = (l, o) => { const { x, y, z } = l; return o.set(0, 0, 0).addScaledVector(A.e, x).addScaledVector(A.u, y).addScaledVector(A.z, z); };
 const lq = new V(); export const floorAt = p => { toL(p, lq); return A.R + (bed(lq.x, lq.z) + (lq.x * lq.x + lq.z * lq.z) / (2000 * A.R)) / 1000; };
 export function wet() {                                       // is there open sea right below?
-  const n = S.nav; if (n?.key !== 'earth' || S.F.b !== n || !S.F.rot) return false; const P = world.planets.get(n), p = S.mode === 'WALK' ? S.man.pos : S.pos; if (!P || P.terrain(p) - n.R > .0005 || S.under > 1) return false; return M.near.sea || !(geoData.ready() && geoData.country(S.lat, S.lon));
+  const n = S.nav; if (n?.key !== 'earth' || S.F.b !== n || !S.F.rot) return false; const P = world.planets.get(n), p = S.mode === 'WALK' ? S.man.pos : S.pos; if (!P || S.under > 1) return false; if (NYC.isWater(p)) return true; if (P.terrain(p) - n.R > .0005) return false; return M.near.sea || !(geoData.ready() && geoData.country(S.lat, S.lon));
 }
 
 // ---------------------------------------------------------------- light in the water

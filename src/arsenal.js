@@ -80,7 +80,7 @@ async function init(n, t) {
     if (e.ok) {
       AR.list = (await e.json()).filter(w => w && w.id !== "bloom-flamethrower" && !/uac\s*flamethrower/i.test(w.name || ""));
       for (const w of AR.list) AR.by[w.idx] = w;          // numbers stay as they were when weapons are taken out of the game, so look one up in here
-      const n = AR.inv.length; AR.inv = AR.inv.filter((w) => AR.by[w.idx]); if (n !== AR.inv.length) { saveInv(); hud.toast('The arsenal was cleared out', `Only the ${AR.list.length} best found weapons are left in the game. ${n - AR.inv.length} of yours are gone.`); }
+      const n = AR.inv.length; AR.inv = AR.inv.filter((w) => AR.by[w.idx]); if (n !== AR.inv.length) saveInv();          // saved guns that are no longer in the game
       AR.ready = true;
     }
   } catch (e) {

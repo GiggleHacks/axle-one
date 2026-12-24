@@ -1,7 +1,6 @@
 // axes.js - compact global universe X/Y/Z axis & orientation indicator on the HUD
 import * as THREE from 'three';
 import { S, cam } from './main.js';
-import * as NYC from './nyc.js';
 
 const V = THREE.Vector3, QU = THREE.Quaternion;
 const invQ = new QU(), t1 = new V(), sunV = new V();
@@ -45,7 +44,7 @@ const fmt = v => {
 
 export function update() {
   if (!el) return;
-  const show = S.mode !== 'TITLE' && S.ui !== false && !NYC.state.active && !hud?.isOpen && !S.dead;
+  const show = S.mode !== 'TITLE' && S.ui !== false && !hud?.isOpen && !S.dead;
   el.classList.toggle('off', !show);
   if (!show) return;
 

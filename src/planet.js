@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import * as G from './glsl.js';
 import { baseRadius, latOf, lonOf, dirOf, bodies } from './ephem.js';
 import { relief, hills } from './noise.js';
-import { still } from './frame.js'; import { aerial, empty } from './aerial.js'; import { City } from './city.js'; import { level } from './sites.js';
+import { still } from './frame.js'; import { aerial, empty } from './aerial.js'; import { City } from './city.js'; import { level } from './sites.js'; import * as NYC from './nyc.js';
 
 const D = Math.PI / 180, V = THREE.Vector3;
 export const Q = { steps: 14, sky: 18, maxTiles: 420, sse: 2.1, perFrame: 3, texMax: 8192, dir: 'tex/', imgPar: 8 };   // quality knobs, main.js lowers them on weak devices
@@ -209,11 +209,12 @@ export class Planet {
   // radius (km) of the visible ground under a body-fixed direction
   // (a full position, not just a direction, also lands on roofs and on the floor of a hole. min: holes smaller than this do not count, km)
   dugAt(p) { const F = this.dig; if (!F?.list.length) return false; const l = p.length(), T = this.terrain(p) - 1e-6; return l < T + .0015 && !!F.at(p.x / l * T, p.y / l * T, p.z / l * T) || l < T - .0003 && !!(F.at(p.x, p.y, p.z) || F.at(p.x * (1 + 6e-4 / l), p.y * (1 + 6e-4 / l), p.z * (1 + 6e-4 / l))); }   /* feet on the floor of a hole are not in it: look half a metre up too */          // is the ground blown away here? Then a hand made place gives way
-  ground(dir, from, min = 0) { const l = dir.length(), s = l > this.b.R * .5 && this.city?.sites.at(dir); if (s && !this.dugAt(dir)) { if (this.dig) this.dig.c = null; const f = s.floor(dir, l, from); return this.city.count ? Math.max(f, this.city.roof(dir, l, from, min)) : f; } let g = this.terrain(dir); if (Math.abs(l - 1) < 1e-9) return g; if (this.dig?.list.length) g = this.dig.ground(dir.x, dir.y, dir.z, g, min); if (this.city?.count) { const h = this.city.roof(dir, l, from, min); if (h > g) { if (this.dig) this.dig.c = null; return h; } } return g; }
+  ground(dir, from, min = 0) { const l = dir.length(), s = l > this.b.R * .5 && this.city?.sites.at(dir); if (s && !this.dugAt(dir)) { if (this.dig) this.dig.c = null; const f = s.floor(dir, l, from); return this.city.count ? Math.max(f, this.city.roof(dir, l, from, min)) : f; } let g = this.terrain(dir); if (Math.abs(l - 1) < 1e-9) return g; if (this.dig?.list.length) g = this.dig.ground(dir.x, dir.y, dir.z, g, min); if (this.city?.count || (this.b.key === 'earth' && NYC.isLoaded())) { const h = this.city ? this.city.roof(dir, l, from, min) : NYC.roof(dir, l, from); if (h > g) { if (this.dig) this.dig.c = null; return h; } } return g; }
   // where a place lies in the grid of tiles at one zoom level
   tileAt(dir, z) { const lat = latOf(dir), fx = (lonOf(dir) + 180) / 360, s = 2 ** z; return this.img?.merc ? [fx * s, mercY(Math.max(-85.05, Math.min(85.05, lat))) * s] : [fx * s * 2, (90 - lat) / 180 * s]; }
   cityMat() { return new THREE.ShaderMaterial({ defines: { ...this.def, CITY: 1 }, uniforms: { ...this.u, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 4 }, uBrick: { value: .12 }, uCG: { value: new THREE.Vector4() }, uCD: { value: new THREE.Vector4() } }, vertexShader: G.SURF_V, fragmentShader: G.SURF_F }); }
   terrain(dir) {
+    if (this.b.key === 'earth') { const ns = NYC.surface(dir); if (ns) return ns; }
     const lat = latOf(dir), lon = lonOf(dir), base = baseRadius(this.b, tmpA.copy(dir).normalize());
     if (this.roots && this.ready) {
       let n = null; const merc = this.img?.merc, fx = (lon + 180) / 360, fy = merc ? mercY(Math.max(-85.05, Math.min(85.05, lat))) : (90 - lat) / 180; const at = (z) => merc ? [fx * 2 ** z, fy * 2 ** z] : [fx * 2 ** (z + 1), fy * 2 ** z];
@@ -236,7 +237,7 @@ export class Planet {
     const want = !b.d.bh && alt < (b.d.shape?.near ?? Math.max(R * 1.2, 60)) && !opt.noTiles; let ok = false;
     if (want) { if (!this.active) { this.active = true; if (DEM[b.key] && !demData[b.key]) { this.wait = loadDem(b.key).catch(() => { }).finally(() => this.wait = null); } } this.left = now; if (!this.wait) ok = this.updateTiles(camFixed, see, now); }
     else if (this.active && now - this.left > 8000) { this.active = false; this.drop(); }
-    if (b.key === 'earth' && !opt.noTiles && Q.city !== 0) { this.city ??= new City(this, demTile); this.city.update(camFixed, alt, now); }
+    if (b.key === 'earth' && !opt.noTiles && Q.city !== 0) { this.city ??= new City(this, demTile); this.city.update(camFixed, alt, now); NYC.stream(this, camFixed, alt, now); }
     this.tiles.visible = want && ok; this.base.visible = !this.tiles.visible;
   }
 }
