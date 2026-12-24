@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import * as M from './main.js'; import { S } from './main.js'; import * as DG from './dig.js'; import * as WD from './deep.js'; import * as FK from './folk.js'; import { axis } from './input.js'; import * as DB from './debris.js'; import { label } from './cmd.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp, ex = (dt, k) => 1 - Math.exp(-dt * k), R = Math.random;
 const t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V();
-export const SAW = 9, SNAP = 1.1;                             // the gun that burrows. SNAP: look steeper than this and the drill goes dead straight, so "down" really goes to the middle of the world
+export const SAW = 5, SNAP = 1.1;                             // the gun that burrows. SNAP: look steeper than this and the drill goes dead straight, so "down" really goes to the middle of the world
 const MID = .0009, BEST = 'axle.burrow';                       // km: from your feet to your middle
 export const size = under => clamp(under * .00009, .0017, 100);          // km: how wide the tunnel is, under: metres down
 export const pace = under => 5 + .13 * Math.max(0, under);                // m/s: the deeper the faster, or the Moon would take a week
