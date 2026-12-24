@@ -28,10 +28,9 @@ function got(m) {
     case 'you': FF.reset(); DG.fresh(); AR.fresh(); OP.fresh(); if (!mp.me) snd.chime(); mp.me = m; mp.on = true; S.god = S.noclip = 0; reset(i => i.lock); for (const o of [...mp.others.values()]) drop(o); m.list.forEach(add); A.A.king = m.king || 0; A.A.best = m.best || {}; A.A.pts = 0; sys(m.list.length ? `You joined as ${m.name}. ${m.list.length} other pilot${m.list.length > 1 ? 's' : ''} out here.` : `You joined as ${m.name}. You are the first one out here.`, m.c); if (!m.list.length) sys(touch ? 'CHAT talks to everyone who joins.' : `Press ${label('messagemode')} to talk to everyone who joins.`); onList(); break;
     case 'join': if (!mp.others.has(m.id)) add(m); sys(`${m.name} joined`, m.c); snd.chime(); onList(); break;
     case 'leave': { const o = mp.others.get(m.id); if (o) { sys(`${o.name} left`, o.c); snd.play('leave', .4); drop(o); } onList(); break; }
-    
     case 'ss': for (const id in m.s) { const o = mp.others.get(+id); if (o?.T.push(m.s[id], now, convert)) { o.seen = now; o.s ||= m.s[id]; } } break;
     case 'fire': { const o = mp.others.get(m.id); if (!o || S.F.b.key !== o.s?.[1]) break; const p = new V(...m.p), d = new V(...m.d); if (S.F.rot !== !!o.s[2]) break; let from = null; if (m.w !== 8 && o.pilot?.root.parent && o.pilot.gun?.visible) { const g = o.pilot.gun; g.updateWorldMatrix(true, false); from = g.userData.hold.muzzle.clone().applyMatrix4(g.matrixWorld).multiplyScalar(.001); toF(from, from).add(M.camF); } o.pilot?.shot(m.w | 0); M.gun.other(p, d, m.id, from, m.w | 0, m.r | 0, m.x | 0, m.v ? new V(...m.v) : null); break; }
-    case 'hp': A.ouch(m.hp); if (m.k && S.mode === 'WALK' && !S.hop) push(S.man, t1.set(...m.k), S.F.b.g || 1); break;
+    case 'hp': A.struck(m.hp); if (m.k && S.mode === 'WALK' && !S.hop) push(S.man, t1.set(...m.k), S.F.b.g || 1); break;
     case 'ok': break;
     case 'car': case 'cboom': case 'chit': case 'star': mpx.street?.(m); break; case 'asked': case 'friends': FF.got(m); break; case 'front': case 'fev': case 'strike': FR.got(m); break;
     default: A.got(m); if (m.t === 'tag') onList();

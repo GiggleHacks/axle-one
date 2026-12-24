@@ -1,15 +1,15 @@
 // horde.js v2.0 - a floating head. Seeing one is rare: every long while one drifts up, looks you over, and leaves again unless you start something. Uranus, where they live, sees them more often.
 import * as THREE from 'three';
 import { bleed, gibs as guts } from './blood.js';
-import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as A from './arena.js'; import { label } from './cmd.js'; import { bodies } from './ephem.js';
+import * as M from './main.js'; import { S, toW, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as A from './arena.js'; import { label } from './cmd.js'; import { bodies } from './ephem.js'; import { MAG } from './gun.js'; import { waveOf, headHp } from './rules.js'; import * as RN from './run.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new QU(), m4 = new THREE.Matrix4(), col = new THREE.Color(), R = Math.random, rnd = a => (R() - .5) * 2 * a;
 export const ALIENS = true;                                                    // the head is a real person's face; the user confirmed on 2026-12-22 that they agreed. false leaves it out of dist/
 const QUIET = /[?&]noaliens/.test(location.search);                             // for the tests of guns and movement, which would otherwise be bitten
-const ICHOR = [.3, .75, .2], home = () => S.F.b?.key === 'uranus', lives = () => !QUIET && !/^(Star|$)/.test(S.F.b?.d?.kind || ''), HP = 14, SIZE = .68, GIBS = low ? 180 : 520, STAY = 80;
-const gap = first => home() ? (first ? 35 + R() * 45 : 120 + R() * 180) : first ? 300 + R() * 360 : 600 + R() * 600;     // seconds between visits
-export const SOUNDS = ((ALIENS ? 'h_boom h_splat h_hit h_bite ' : '') + 't_set t_spot t_idle t_fire bd_explode1 bd_explode2 bd_dryfire').split(' ');
-export const H = { heads: [], next: 0, kills: 0 };
-let grp, hud, geo, headMat, gib, gibs = [], gi = 0, flashes = [], rings = [], light, bar, hurtEl;
+const ICHOR = [.3, .75, .2], home = () => S.F.b?.key === 'uranus', lives = () => !QUIET && !/^(Star|$)/.test(S.F.b?.d?.kind || ''), SIZE = .68, IDLE = low ? 9 : 14, ALIVE = low ? 26 : 48, GIBS = low ? 180 : 520;
+export const SOUNDS = ((ALIENS ? 'h_gargle1 h_gargle2 h_gargle3 h_gargle4 h_boom h_splat h_hit h_bite ' : '') + 't_set t_spot t_idle t_fire bd_explode1 bd_explode2 bd_dryfire').split(' ');
+export const H = { heads: [], wave: 0, phase: 'idle', t: 0, queue: [], next: null };      // only what spawning needs; the run's counts are in run.js. next: kinds for the coming wave, for tests
+let grp, hud, geo, headMat, gib, gibs = [], gi = 0, flashes = [], rings = [], light, blasts = [], bar, popEl, popT = 0, gargleT = 0, spawnT = 0, gone = 0;
+function pop(t, c = '#eaf5fc', sz = 34, sec = 1.1) { if (!popEl) return; popEl.textContent = t; popEl.style.color = c; popEl.style.fontSize = sz + 'px'; popT = sec; }
 const up = p => t4.copy(p).normalize();
 const fq = () => S.F.rot ? S.F.b.q : qa.identity();
 const eye = o => o.copy(S.man.pos).addScaledVector(up(S.man.pos), .0015);
@@ -32,6 +32,7 @@ export async function init(h, world) {
   for (let i = 0; i < 12; i++) { const a = new THREE.Mesh(ball, add(new THREE.Color(4, 2.2, .9))), b = new THREE.Mesh(ring, add(new THREE.Color(1.6, 2.6, 2.8))); a.visible = b.visible = false; a.frustumCulled = b.frustumCulled = false; grp.add(a, b); flashes.push({ m: a, t: 1, p: new V(), s: 1 }); rings.push({ m: b, t: 1, p: new V(), s: 1 }); }
   light = new THREE.PointLight(0xffb060, 0, 40, 1.6); grp.add(light);
   dom();
+  RN.init(hud, { over: () => { clear(); SG.clear(H.body || S.F.b); gone = S.time + 4; }, lost: () => { clear(); gone = S.time + 4; hud.toast('The heads got you', 'They are drifting back.'); } });      // over: a run ended. lost: bitten down with no run going
   const sg = await SG.init(world.scene, { toast: (a, b) => hud.toast(a, b), hit: (o, n, by) => damage(o, n, by) }); world.hide.push(grp, sg);
   if (!ALIENS) return;
   await loadHead();
@@ -41,11 +42,11 @@ export async function init(h, world) {
 }
 function dom() {
   const css = document.createElement('style'); css.textContent = `#horde{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:5;display:none;gap:14px;align-items:center;font:700 13px "JetBrains Mono",monospace;color:#eaf5fc;background:rgba(4,10,18,.72);border:1px solid #1f4a6b;border-radius:8px;padding:7px 14px;white-space:nowrap}
-#horde button{font:700 12px "JetBrains Mono",monospace;color:#04111c;background:#56f09a;border:0;border-radius:5px;padding:5px 10px;cursor:pointer;pointer-events:auto}#horde button.no{background:#24384a;color:#8fb0c4}
-#hhurt{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(190,10,30,.85))}
+#horde b{color:#ff9a63}#horde button{font:700 12px "JetBrains Mono",monospace;color:#04111c;background:#56f09a;border:0;border-radius:5px;padding:5px 10px;cursor:pointer;pointer-events:auto}#horde button.no{background:#24384a;color:#8fb0c4}
+#hpop{position:fixed;left:50%;top:26%;transform:translate(-50%,0);z-index:5;pointer-events:none;font:800 34px "JetBrains Mono",monospace;text-shadow:0 2px 12px #000;opacity:0;white-space:nowrap}
 body.touch #horde{top:auto;bottom:170px;font-size:11px;gap:8px}`;
   document.head.append(css);
-  bar = document.createElement('div'); bar.id = 'horde'; bar.innerHTML = '<button data-a="sentry"></button>'; hurtEl = Object.assign(document.createElement('div'), { id: 'hhurt' }); document.body.append(bar, hurtEl);
+  bar = document.createElement('div'); bar.id = 'horde'; bar.innerHTML = '<span></span><span></span><button data-a="sentry"></button>'; popEl = Object.assign(document.createElement('div'), { id: 'hpop' }); document.body.append(bar, popEl);
 }
 
 // ---------------------------------------------------------------- straight there: ?uranus on the web address
@@ -61,18 +62,22 @@ function place(dist, angle) {                                                  /
 }
 function make(p, angry, alt) {
   const mesh = new THREE.Mesh(geo, headMat), s = SIZE * (.82 + R() * .4); mesh.castShadow = false; mesh.frustumCulled = true; grp.add(mesh);
-  const h = { head: 1, p: p.clone(), ground: p.clone(), alt: alt ?? 1.2 + R() * 1.8, want: 1.2 + R() * 1.8, hp: HP, s, m: mesh, angry, ph: R() * 6.28, yaw: R() * 6.28, gt: R() * 5, bite: 0, flinch: 0, kv: new V(), dead: 0, sp: 1.9 + R() * .9 };
+  const h = { head: 1, p: p.clone(), ground: p.clone(), alt: alt ?? 1.2 + R() * 1.8, want: 1.2 + R() * 1.8, hp: headHp('floater', H.wave, home()), s, m: mesh, angry, ph: R() * 6.28, yaw: R() * 6.28, gt: R() * 5, bite: 0, flinch: 0, kv: new V(), dead: 0, sp: 1.9 + R() * .9 };
   h.ground.copy(p); h.p.setLength(M.groundAt(p) + h.alt / 1000); H.heads.push(h); return h;
 }
-function visit() {                                                             // one, far off and to the side, coming up out of nowhere
-  const h = make(place(34 + R() * 30, (R() < .5 ? -1 : 1) * (.7 + R() * 2)), 0, -2); h.until = S.time + STAY; h.want = 1.6 + R(); return h;
-}
-function clear() { for (const h of H.heads) h.m.removeFromParent(); H.heads.length = 0; }
-function provoke(h) { if (h.angry) return; h.angry = 1; h.until = S.time + STAY; snd.play('h_hit', .5 * vol(h.p) + .05, .8 + R() * .3); }
+function nextWave() { H.wave++; H.phase = 'fight'; H.queue = H.next || waveOf(H.wave, home()); H.next = null; spawnT = 0; const record = RN.wave(H.wave); pop(record ? `WAVE ${H.wave} · NEW RECORD` : `WAVE ${H.wave}`, record ? '#ffce54' : '#ff9a63', record ? 38 : 46, 1.8); snd.play('h_gargle3', .8, .6); }
+function clear() { for (const h of H.heads) h.m.removeFromParent(); H.heads.length = 0; blasts.length = 0; H.phase = 'idle'; H.wave = 0; H.queue = []; H.next = null; }
+function leave() { if (RN.RUN.on) RN.end('left'); else if (H.heads.length || H.wave) clear(); }      // too high, or another world
+function provoke(h) { if (h.angry) return; h.angry = 1; snd.play('h_hit', .5 * vol(h.p) + .05, .8 + R() * .3); }
+
+// ---------------------------------------------------------------- runs
+export function start(w = 1, kinds = null) { clear(); RN.begin(); H.wave = w - 1; H.next = kinds; H.phase = 'pause'; H.t = 2; gone = 0; S.hp = 100; S.bit = 0; M.gun.n = [...MAG]; }      // wave w in 2 s, fresh
+export function again() { if (!RN.showing() || !onFoot()) return false; start(); return true; }
+export function died() { RN.end('death'); }                                    // any death that was not by heads
 
 // ---------------------------------------------------------------- hurting and bursting
 export function damage(o, n, by) {
-  if (!o.head) { if (by === 'sentry') dsentry(o, n); return; } if (o.dead || !(n > 0)) return;
+  if (!o.head) { if (by === 'sentry') dsentry(o, n); return; } if (o.dead || !(n > 0) || RN.paused()) return;
   o.hp -= n; o.flinch = .18; provoke(o);
   const push = t1.copy(o.p).sub(by === 'you' ? S.man.pos : o.p).normalize(); o.kv.addScaledVector(push, Math.min(6, n * 1.6)); bleed(o.p, ICHOR, push.clone(), .9);
   if (o.hp <= 0) burst(o, by);
@@ -83,7 +88,10 @@ let dsT = new Map(); function dsentry(o, n) { const k = (dsT.get(o) || 0) + n; i
 function burst(h, by) {
   h.dead = 1; h.m.removeFromParent(); const i = H.heads.indexOf(h); if (i >= 0) H.heads.splice(i, 1);
   const u = up(h.p).clone(), v = vol(h.p, 30), near = h.p.distanceTo(S.man.pos) * 1000;
-  H.kills++;
+  const mine = by === 'you' || by === 'boon' || by === 'chain';            // boon: an upgrade of yours. chain: a chain you or a gun of yours started
+  if (!RN.RUN.on && onFoot()) { RN.begin(); H.phase = 'pause'; H.t = 2.5; }  // the first burst on foot starts a run. From the ship a head just bursts
+  RN.popped(mine); const c = RN.RUN.combo;
+  if (mine && c > 1) pop(`x${c}${c >= 12 ? '  GARGLE APOCALYPSE' : c >= 8 ? '  HEAD HURRICANE' : c >= 5 ? '  SPLATTERFEST' : ''}`, c >= 8 ? '#ff5ad0' : c >= 5 ? '#ffce54' : '#eaf5fc', Math.min(58, 28 + c * 3));
   snd.play('h_boom', .85 * v + .06, .9 + R() * .3); snd.play('h_splat', .8 * v + .04, .8 + R() * .5); if (R() < .35) snd.play(R() < .5 ? 'bd_explode1' : 'bd_explode2', .25 * v, 1.3);
   S.shake = Math.max(S.shake, 1.5 / (1 + near / 8));
   const f = flashes[gi % flashes.length], r = rings[gi % rings.length]; f.t = r.t = 0; f.p.copy(h.p); r.p.copy(h.p); f.s = h.s * 3.8; r.s = h.s * 11;
@@ -93,6 +101,7 @@ function burst(h, by) {
   for (let k = 0, n = low ? 14 : 34; k < n; k++) { const g = gibs[gi = (gi + 1) % GIBS]; g.t = 2.2 + R() * 2; g.p.copy(h.p).add(t1.set(rnd(.4), rnd(.5), rnd(.4)).multiplyScalar(h.s / 1000)); g.v.set(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(4 + R() * 11).addScaledVector(u, 3 + R() * 6).addScaledVector(h.kv, .5); g.r.set(rnd(9), rnd(9), rnd(9)); g.a = 0; g.s = (k < 5 ? .26 : .08 + R() * .12) * h.s * 1.6; gib.setColorAt(gi, col.set(skin[k < 5 ? k % 2 : Math.floor(R() * skin.length)])); }
   gib.instanceColor.needsUpdate = true;
   for (let k = 0; k < 6; k++) M.emit(h.p, t1.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(.012), .25 + R() * .5, .6 + R() * .6, R() < .5 ? [.3, .9, .55] : [.75, .2, .35]);
+  blasts.push({ t: S.time + .09 + R() * .06, p: h.p.clone(), by });                                                                    // the blast sets off its neighbours
 }
 
 // ---------------------------------------------------------------- every frame
@@ -122,9 +131,7 @@ function think(h, dt) {
 }
 function bitten(h) {
   if (S.god) return;
-  S.hp -= 8; S.hpT = S.time; S.shake = Math.max(S.shake, 1.2); snd.play('h_bite', .9, .9 + R() * .25); snd.play('bump', .6, .7); hurtEl.style.opacity = 1; h.kv.addScaledVector(t1.copy(h.p).sub(S.man.pos).normalize(), 7);
-  if (S.hp > 0) return;
-  clear(); S.hp = 100; M.respawn(); hud.toast('The head got you');
+  snd.play('h_bite', .9, .9 + R() * .25); snd.play('bump', .6, .7); h.kv.addScaledVector(t1.copy(h.p).sub(S.man.pos).normalize(), 7); RN.bite(8);
 }
 function draw(h, f) {
   M.gun.toCam(h.p, h.m.position); const u = up(h.p).clone(), look = t1.copy(h.face || u);
@@ -146,20 +153,32 @@ function effects(dt, f) {
   if (light.intensity > 0) { light.intensity = Math.max(0, light.intensity - dt * 260); if (light.userData.p) M.gun.toCam(light.userData.p, light.position); }
 }
 export function update(dt) {
-  if (!gib || (ALIENS && !geo)) return; if (H.body !== S.F.b) { clear(); H.body = S.F.b; H.next = H.next < 0 ? -1 : 0; }
+  if (!gib || (ALIENS && !geo)) return; if (H.body !== S.F.b) { leave(); H.body = S.F.b; }
   const at = ALIENS && lives() && S.F.rot, down = at && (S.mode === 'WALK' || S.navAlt < .5), f = fq().clone();
-  if (!at || S.navAlt > 1.5) clear();
-  if (at && down && onFoot()) {                                                                     // the clock only runs while you are out there to see it
-    if (H.next <= 0) H.next = S.time + (H.next < 0 ? 4 : gap(true));
-    else if (S.time > H.next && !H.heads.length) { visit(); H.next = S.time + gap(false); }
+  if (!at || S.navAlt > 1.5) leave();
+  gargleT -= dt; RN.tick(dt); const still = RN.paused();                    // in the ship the run waits: nothing spawns, moves or bursts
+  if (at && down && !still && S.time > gone) {
+    if (S.mode === 'WALK' && H.phase === 'idle' && !H.heads.length && !RN.showing()) { for (let i = 0, n = home() ? IDLE : low ? 3 : 5; i < n; i++) make(place(i < 5 ? 11 + i * 4 : 24 + R() * 90, i < 5 ? rnd(.55) : rnd(3.14)), 0); hud.hint('heads', 'You are not alone', `Shoot one and the others will notice. ${label('sentry')} drops a sentry gun.`); }
+    if (S.mode === 'WALK' && H.phase === 'pause' && (H.t -= dt) <= 0) { for (const h of H.heads) if (h.p.distanceTo(S.man.pos) * 1000 < 45) provoke(h); nextWave(); }
+    if (H.phase === 'fight') {
+      spawnT -= dt;
+      if (H.queue.length && spawnT <= 0 && H.heads.length < ALIVE) { spawnT = Math.max(.12, .7 - H.wave * .06); H.queue.shift(); const h = make(place(48 + R() * 45, R() < .6 ? rnd(.9) : rnd(3.14)), 1, -2.5); h.want = 1.4 + R() * 2; }
+      else if (!H.queue.length && !H.heads.some(h => h.angry)) { H.phase = 'pause'; H.t = 4.5; pop(`WAVE ${H.wave} CLEARED`, '#56f09a', 40, 2.2); snd.play('h_gargle2', .5, .5); }
+    }
   }
-  for (const h of [...H.heads]) { if (h.p.distanceTo(S.man.pos) > .4 || h.alt > 45) { h.m.removeFromParent(); H.heads.splice(H.heads.indexOf(h), 1); continue; } think(h, dt); if (!H.heads.includes(h)) continue; draw(h, f); }
+  for (const h of [...H.heads]) {
+    if (!H.heads.includes(h)) continue;                                       // the one before may have ended the run
+    if (!still) { if (h.p.distanceTo(S.man.pos) > .4 && S.mode === 'WALK') { if (h.angry) { h.p.copy(place(60 + R() * 30, rnd(3.14))); } else { h.p.copy(place(30 + R() * 80, rnd(3.14))); } h.p.setLength(M.groundAt(h.p) + h.alt / 1000); } think(h, dt); if (!H.heads.includes(h)) continue; }
+    draw(h, f);
+  }
+  blasts = blasts.filter(b => { if (still || b.t > S.time) return true; const by = b.by === 'you' || b.by === 'chain' ? 'chain' : b.by === 'boon' ? 'boon' : 'schain'; for (const h of [...H.heads]) if (h.p.distanceTo(b.p) * 1000 < 3.1) damage(h, 3, by); return false; });
   effects(dt, f);
-  SG.update(dt, mpx.drones().filter(o => !o.tame), f);                              // sentries leave the animals alone
-  interfaceUpdate(dt);
+  SG.update(dt, (still ? mpx.drones().filter(o => !o.head) : H.heads.length ? [...mpx.drones()] : mpx.drones()).filter(o => !o.tame), f);
+  interfaceUpdate(dt, at);
 }
-let last = ''; function interfaceUpdate(dt) {
-  if (+hurtEl.style.opacity > 0) hurtEl.style.opacity = Math.max(0, +hurtEl.style.opacity - dt * 1.8);
-  const n = SG.here().length, show = S.ui && S.mode === 'WALK' && !S.hop && (n > 0 || M.touch), w = Math.ceil(SG.wait()), btn = n >= SG.MAX ? `SENTRIES ${n}/${SG.MAX}` : w > 0 ? `SENTRY ${n}/${SG.MAX} · ${w}s` : `${M.touch || !label('sentry') ? '' : `[${label('sentry')}] `}DROP SENTRY ${n}/${SG.MAX}`;
-  const key = [show, btn].join(); if (key === last) return; last = key; bar.style.display = show ? 'flex' : 'none'; const b = bar.firstChild; if (M.touch) { b.dataset.a = 'build'; b.textContent = 'BUILD'; return; } b.textContent = btn; b.classList.toggle('no', w > 0 || n >= SG.MAX);
+let last = ''; function interfaceUpdate(dt, at) {
+  if (popT > 0) popT -= dt; popEl.style.opacity = popT > 0 ? Math.min(1, popT * 3) : 0; popEl.style.transform = `translate(-50%,0) scale(${1 + Math.max(0, popT - .7) * .8})`;
+  const n = SG.here().length, show = S.ui && (S.mode === 'WALK' && !S.hop && (at || n > 0 || M.touch)); const w = Math.ceil(SG.wait()), left = H.queue.length + H.heads.filter(h => h.angry).length, best = RN.RUN.on ? RN.bestWave() : 0;
+  const a = !at ? '' : H.phase === 'fight' ? `WAVE <b>${H.wave}</b>${best ? ` · best <b>${best}</b>` : ''}` : H.phase === 'pause' ? 'More are coming…' : home() ? 'Heads everywhere' : 'Heads about', c = at ? `${H.phase === 'fight' ? `<b>${left}</b> left · ` : ''}Popped <b>${RN.RUN.kills}</b>` : '', btn = n >= SG.MAX ? `SENTRIES ${n}/${SG.MAX}` : w > 0 ? `SENTRY ${n}/${SG.MAX} · ${w}s` : `${M.touch ? '' : `[${label('sentry')}] `}DROP SENTRY ${n}/${SG.MAX}`;
+  const key = [show, a, c, btn].join(); if (key === last) return; last = key; bar.style.display = show ? 'flex' : 'none'; const [s1, s2, b] = bar.children; s1.innerHTML = a; s2.innerHTML = c; s1.style.display = a ? '' : 'none'; s2.style.display = c ? '' : 'none'; b.textContent = btn; b.classList.toggle('no', w > 0 || n >= SG.MAX);
 }
