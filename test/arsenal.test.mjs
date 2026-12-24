@@ -8,9 +8,9 @@ const monSrc = fs.readFileSync('src/monsters.js', 'utf8');
 const weapons = JSON.parse(fs.readFileSync('public/arsenal/weapons.json', 'utf8'));
 const monsters = JSON.parse(fs.readFileSync('public/arsenal/monsters.json', 'utf8'));
 
-test('default spawn loadout keeps exact 6 weapons from user screenshot', () => {
+test('default spawn loadout matches voted 8 weapons (Super Shotgun out; LMG, Grenade Launcher, Flamethrower in)', () => {
   const names = gunSrc.match(/NAMES = \[([^\]]+)\]/)[1].match(/'[^']+'/g).map(s => s.slice(1, -1));
-  assert.deepEqual(names, ['SUPER SHOTGUN', 'SNIPER RIFLE', 'ROCKET LAUNCHER', 'PLASMA GUN', 'BFG 9000', 'GAUNTLET']);
+  assert.deepEqual(names, ['LMG', 'SNIPER RIFLE', 'ROCKET LAUNCHER', 'PLASMA GUN', 'BFG 9000', 'GAUNTLET', 'GRENADE LAUNCHER', 'FLAMETHROWER']);
 });
 
 test('250 curated weapons: all animated, zero pistols, unique sprites & sounds, generous finite ammo', () => {

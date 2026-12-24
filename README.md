@@ -1,4 +1,4 @@
-# AXLE ONE
+# MegaMan Galaxy
 
 A space exploration game in the browser, written from scratch. You fly the polished steel ship from `generated_video.mp4` through the real solar system, with real positions for the current time, and on to the stars and the galaxy.
 

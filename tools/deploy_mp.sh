@@ -5,7 +5,7 @@ H=root@72.62.241.93
 npx esbuild server/mp.mjs --bundle --platform=node --format=cjs --outfile=dist-server/mp.cjs --log-level=warning
 cat > dist-server/galaxy-mp.service <<'S'
 [Unit]
-Description=AXLE ONE multiplayer (galaxy.larrywew.fun)
+Description=MegaMan Galaxy multiplayer (galaxy.larrywew.fun)
 After=network.target
 [Service]
 ExecStart=/usr/bin/env node /opt/galaxy-mp/mp.cjs
