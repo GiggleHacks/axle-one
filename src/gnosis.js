@@ -60,7 +60,7 @@ export function rupture() {
 // ---------------------------------------------------------------- things to do
 function sing(o) { const t = S.time; if (t - o.used < .8) return; o.used = t; sfx('gn_crystal', .8, o.note || .8 + R() * .5); }
 function chime(o) { const t = S.time; if (t - o.used < 1.5) return; o.used = t; sfx('gn_chime', .7, o.note); sfx('gn_magic', .35, o.note); heal(8); }
-const seed = (p, tier) => { const pool = tierPool(AR.list, tier), i = pool[R() * pool.length | 0], w = AR.list[i]; if (w) spawnGroundDrop(w.idx ?? i, w.ammo, p, '', false); };
+const seed = (p, tier) => { const pool = tierPool(AR.list, tier), i = pool[R() * pool.length | 0], w = AR.getWeapon(i); if (w) spawnGroundDrop(w.idx, w.ammo, p, '', false); };
 const near = (p, d = .003) => { const up = p.clone().normalize(), a = new V(0, 1, 0).cross(up).normalize(), b = new V().crossVectors(up, a), t = R() * 6.283, q = p.clone().addScaledVector(a, Math.cos(t) * d).addScaledVector(b, Math.sin(t) * d); return q.setLength(groundAt(q)); };
 function idol(o) {
   done.add(o.key); sfx('gn_magic', .9, .7 + R() * .6); const k = R() * 3 | 0;
@@ -149,9 +149,25 @@ function steer(n, was, dt) {
 // ---------------------------------------------------------------- the way down
 function layer(k) {
   const st = STRATA[k], m = S.man; hud.toast(st.name, st.say); sfx('gn_magic', .5, .6 + k * .12);
-  if (MON.ready) { const L = MON.list.filter(d => d.hab === st.hab); for (let i = 0; i < st.beasts && L.length; i++) spawnMonster(L[R() * L.length | 0], near(m.pos, .0025 + R() * .004), { forceHostile: true }); }
-  if (AR.ready) for (let i = 0; i < (k > 2 ? 2 : 1); i++) seed(near(m.pos, .0012), st.tier);
   if (k === 3) { const up = m.pos.clone().normalize(), d = m.h.clone(), p = m.pos.clone().addScaledVector(up, .0008); for (let i = 0; i < 6; i++) { d.applyAxisAngle(up, (R() - .5) * 1.7); p.addScaledVector(d, .0022); DG.blast(p, d, 2, 2); } }          // a burrow wandering off
+  if (MON.ready) {
+    const L = MON.list.filter(d => d.hab === st.hab), W = DG.D.worlds.get(body.key), openSpots = [];
+    // Only spawn inside existing carved open tunnel/burrow cavities — never inside solid walls!
+    if (W?.F?.list?.length) {
+      for (const c of W.F.list) {
+        const q = new V(c.x, c.y, c.z), d = q.distanceTo(m.pos) * 1000;
+        if (d > 5.5 && d < 55 && !DG.rock(q)) openSpots.push(q);
+      }
+    }
+    for (let i = 0; i < st.beasts && L.length && openSpots.length; i++) {
+      const p = openSpots[R() * openSpots.length | 0];
+      spawnMonster(L[R() * L.length | 0], p.clone(), { forceHostile: true, underground: true });
+    }
+  }
+  if (AR.ready) {
+    const spot = !DG.rock(m.pos) ? near(m.pos, .0012) : m.pos.clone();
+    for (let i = 0; i < (k > 2 ? 2 : 1); i++) seed(spot, st.tier);
+  }
 }
 function makeRig(scene) {
   const g = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0x8a8f9c, metalness: .7, roughness: .4 }), hot = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.2, .3) });
@@ -202,7 +218,8 @@ function sounds(L) {
   const wet = L && Math.min(Math.max(0, Math.hypot(L.x, L.z) - 30), ...CV.FALLS.map(([x, z]) => Math.hypot(L.x - x, L.z - z)));          // the lake, or the nearest fall
   snd.loop('gn_core_amb', L ? .6 : 0); snd.loop('gn_water', L ? .5 * clamp(1 - wet / 45, .12, 1) : 0); snd.loop('gn_amb', !L && onG() && S.navAlt < 1 ? .45 : 0);
 }
-function leave() { visit = inside = false; reset(); CV.reset(); CV.group.visible = false; LD.group.visible = false; LD.forget(); done.clear(); deepest = 0; seededCore = seededTop = false; drill = fuse = null; rig.g.visible = false; rig.p = null; delete body.d.step; reverb(false); banners(); }
+const coreBg = new THREE.Color(0x020106);
+function leave() { visit = inside = false; reset(); CV.reset(); CV.group.visible = false; LD.group.visible = false; LD.forget(); done.clear(); deepest = 0; seededCore = seededTop = false; drill = fuse = null; rig.g.visible = false; rig.p = null; delete body.d.step; if (!S.sea) { world.sky.group.visible = true; world.dots.visible = world.dim > .05; world.scene.background = null; } reverb(false); banners(); }
 export function init(h, w) {
   hud = h; world = w; body = bodies.gnosis; RC = body.R * .45; body.d.shape = shape; LD.init(w.scene); rig = makeRig(w.scene);
   banner = document.createElement('div'); banner.style.cssText = 'position:fixed;left:50%;top:86px;transform:translateX(-50%);display:none;pointer-events:none;font:700 15px/1.4 system-ui,sans-serif;letter-spacing:.12em;color:#ffd9f4;text-shadow:0 0 12px #c030b0,0 1px 2px #000;z-index:5'; document.body.appendChild(banner);
@@ -229,18 +246,21 @@ export function update(dt) {
   if (!visit) { visit = true; snd.preload(SOUNDS); }
   const m = S.man, core = deep(M.camF) || afoot() && deep(m.pos), planet = world.planets.get(body);
   if (core !== inside) {
-    inside = core; if (core) { CV.build(world.scene); view = S.view; S.view = 1; body.d.step = 'core'; } else { S.view = view; delete body.d.step; }
+    inside = core; if (core) { CV.build(world.scene); view = S.view; S.view = 1; body.d.step = 'core'; } else { S.view = view; delete body.d.step; if (!S.sea) { world.sky.group.visible = true; world.dots.visible = world.dim > .05; world.scene.background = null; } }
     for (const u of tracked) if (!u.dead) u.p.copy(put(u.def));          // whatever is after you follows you in, and out
     reverb(core); shine(core);
   }
-  if (core) M.R && (M.R.toneMappingExposure = 1.05);
+  if (core) M.R && (M.R.toneMappingExposure = .92);
   CV.group.visible = core; LD.group.visible = !core && S.navAlt < 1.5; rig.g.visible = !core && !!rig.p && rig.p.distanceTo(M.camF) < 3;
   let L = null;
   if (core) {
     L = local(afoot() ? m.pos : M.camF);
     M.gun.toCam(t1.copy(CN).multiplyScalar(RC), CV.group.position); CV.group.quaternion.copy(body.q).multiply(basisQ);
     if (CV.update(dt, S.time, [L.x, L.y, L.z]) && (critterT -= dt) <= 0) { critterT = .6; sfx(`gn_critter${1 + (R() * 3 | 0)}`, .35, .9 + R() * .3); }
-    world.sun.intensity = 0; if (world.shine) world.shine.intensity = 0; world.amb.intensity = .25; world.scene.environmentIntensity = .25; world.day = 0; world.lit = 0; if (planet) planet.group.visible = false;          // no sky in here
+    // Deep, dark interior: seal off stars/sky/sun completely so nothing bleeds through the chamber walls
+    world.sun.intensity = 0; if (world.shine) world.shine.intensity = 0; world.amb.intensity = .03; world.scene.environmentIntensity = .03; world.day = 0; world.lit = 0;
+    world.sky.group.visible = false; world.dots.visible = false; if (world.borders) world.borders.visible = false; world.scene.background = coreBg;
+    if (planet) planet.group.visible = false;
     deeper(dt);
   } else {
     if (LD.group.visible) LD.update(dt, afoot() ? m.pos : M.camF, body, planet, body.q, Math.max(0, S.under || 0));
@@ -248,6 +268,6 @@ export function update(dt) {
     if (afoot() && !S.car && !S.hop) top(dt);
   }
   fight(dt); banners(); sounds(L);
-  if (core) for (const u of MON.live) if (u.mat.uniforms.uLit) u.mat.uniforms.uLit.value = .95;
+  if (core) for (const u of MON.live) if (u.mat.uniforms.uLit) u.mat.uniforms.uLit.value = S.torchOn ? .82 : .32;
 }
 export const dbg = { get director() { return D; }, get queue() { return queue; }, get rig() { return rig; }, cave: CV, land: LD, seal: () => CV.SEAL, hurry() { D.t = .1; } };

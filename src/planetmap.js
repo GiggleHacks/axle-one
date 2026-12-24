@@ -1,0 +1,475 @@
+// planetmap.js - interactive 3D internal planet X-ray map: excavated tunnels, player trail, Gnosis core, depth plumb line, zoom & orbit
+import * as THREE from 'three';
+import { S } from './main.js';
+import * as DG from './dig.js';
+import { dirOf } from './ephem.js';
+import * as F from './fmt.js';
+
+const V = THREE.Vector3, QU = THREE.Quaternion;
+const clamp = THREE.MathUtils.clamp;
+const FONT = '"JetBrains Mono",ui-monospace,Consolas,monospace';
+const MAX_TRAIL = 4000;
+
+export const trails = new Map(); // body.key -> [{x,y,z,u}] (body-fixed km, u=underground)
+
+export function recordTrail(bodyKey, p, underground, R) {
+  if (!bodyKey || !p) return;
+  let arr = trails.get(bodyKey);
+  if (!arr) trails.set(bodyKey, arr = []);
+  const minDist = underground ? 0.0015 : Math.max(0.002, (R || 1000) * 0.0008);
+  const last = arr[arr.length - 1];
+  if (last) {
+    const dx = p.x - last.x, dy = p.y - last.y, dz = p.z - last.z;
+    if (last.u === !!underground && dx * dx + dy * dy + dz * dz < minDist * minDist) return;
+  }
+  arr.push({ x: p.x, y: p.y, z: p.z, u: !!underground });
+  if (arr.length > MAX_TRAIL) arr.splice(0, arr.length - MAX_TRAIL);
+}
+
+export function clearTrail(bodyKey) {
+  if (bodyKey) trails.delete(bodyKey);
+  else trails.clear();
+}
+
+export class PlanetMap3D {
+  constructor(cv, lb, api) {
+    this.cv = cv;
+    this.lb = lb;
+    this.api = api;
+    this.az = 0.7;
+    this.el = 0.42;
+    this.dist = 3.2;     // in units of planet radius R
+    this.distT = 3.2;
+    this.target = new V();
+    this.targetT = new V();
+    this.followMe = false;
+    this.xrayMode = 0;   // 0 = ghost shell, 1 = wireframe only, 2 = cutaway semi-solid
+    this.active = false;
+    this.bodyKey = null;
+    this.R = 1;
+    this.tunnelSig = '';
+    this.pt = new Map();
+    this.dirty = true;
+    this.badge = null;
+    this.input();
+  }
+
+  initScene() {
+    if (this.scene) return;
+    this.scene = new THREE.Scene();
+    this.cam = new THREE.PerspectiveCamera(42, 1, 0.0005, 100);
+    this.root = new THREE.Group(); // scaled in normalized planet radii (1 = R)
+    this.scene.add(this.root);
+
+    this.scene.add(new THREE.AmbientLight(0x88b4d8, 0.7));
+    const dl = new THREE.DirectionalLight(0xffffff, 1.4);
+    dl.position.set(5, 3, 4);
+    this.scene.add(dl);
+
+    // Planet translucent outer shell + wireframe lat/lon grid
+    const sg = new THREE.SphereGeometry(1, 48, 32);
+    this.shellMat = new THREE.MeshPhongMaterial({
+      color: 0x1a4966,
+      emissive: 0x061926,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      shininess: 35,
+    });
+    this.shell = new THREE.Mesh(sg, this.shellMat);
+    this.shell.renderOrder = 1;
+    this.root.add(this.shell);
+
+    this.wireMat = new THREE.MeshBasicMaterial({
+      color: 0x34d6f4,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+    });
+    this.wire = new THREE.Mesh(new THREE.SphereGeometry(1.001, 24, 16), this.wireMat);
+    this.wire.renderOrder = 2;
+    this.root.add(this.wire);
+
+    // Equator ring
+    const eqPts = [];
+    for (let i = 0; i <= 96; i++) {
+      const a = i / 96 * Math.PI * 2;
+      eqPts.push(new V(Math.cos(a) * 1.005, 0, Math.sin(a) * 1.005));
+    }
+    this.eqLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(eqPts),
+      new THREE.LineBasicMaterial({ color: 0x56c8f5, transparent: true, opacity: 0.42 })
+    );
+    this.root.add(this.eqLine);
+
+    // Hollow core sphere for Planet Gnosis (0.45 R) + glowing ring + pole entrance marker
+    this.coreGrp = new THREE.Group();
+    this.coreGrp.visible = false;
+    const coreMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.45, 32, 20),
+      new THREE.MeshBasicMaterial({ color: 0x9b59ff, transparent: true, opacity: 0.18, wireframe: true, depthWrite: false })
+    );
+    const coreSolid = new THREE.Mesh(
+      new THREE.SphereGeometry(0.445, 28, 18),
+      new THREE.MeshBasicMaterial({ color: 0x2c1054, transparent: true, opacity: 0.28, depthWrite: false })
+    );
+    const cn = dirOf(80, 20, new V());
+    const shaftGeo = new THREE.BufferGeometry().setFromPoints([cn.clone().multiplyScalar(0.45), cn.clone().multiplyScalar(1.02)]);
+    const shaftLine = new THREE.Line(shaftGeo, new THREE.LineBasicMaterial({ color: 0xd088ff, transparent: true, opacity: 0.7 }));
+    this.coreGrp.add(coreSolid, coreMesh, shaftLine);
+    this.root.add(this.coreGrp);
+
+    // Global X / Y / Z axes through center (in body-local frame, rotated to match universe in frame)
+    this.axesGrp = new THREE.Group();
+    const mkAxis = (dir, col) => {
+      const g = new THREE.BufferGeometry().setFromPoints([dir.clone().multiplyScalar(-1.28), dir.clone().multiplyScalar(1.38)]);
+      return new THREE.Line(g, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.55 }));
+    };
+    this.axesGrp.add(mkAxis(new V(1, 0, 0), 0xff5e5e), mkAxis(new V(0, 1, 0), 0x56f09a), mkAxis(new V(0, 0, 1), 0x34d6f4));
+    this.root.add(this.axesGrp);
+
+    // Excavated tunnels container
+    this.tunnelGrp = new THREE.Group();
+    this.root.add(this.tunnelGrp);
+    this.tunnelGeo = new THREE.SphereGeometry(1, 14, 10);
+    this.tunnelMat = new THREE.MeshBasicMaterial({ color: 0xff8c2b, transparent: true, opacity: 0.72, depthWrite: false });
+    this.tunnelWireMat = new THREE.MeshBasicMaterial({ color: 0xffd07a, wireframe: true, transparent: true, opacity: 0.48, depthWrite: false });
+
+    // Player trail lines (surface = cyan, underground = glowing amber)
+    this.trailSurfGeo = new THREE.BufferGeometry();
+    this.trailSurfLine = new THREE.LineSegments(this.trailSurfGeo, new THREE.LineBasicMaterial({ color: 0x34d6f4, transparent: true, opacity: 0.85, depthTest: false }));
+    this.trailSurfLine.renderOrder = 6;
+    this.root.add(this.trailSurfLine);
+
+    this.trailUnderGeo = new THREE.BufferGeometry();
+    this.trailUnderLine = new THREE.LineSegments(this.trailUnderGeo, new THREE.LineBasicMaterial({ color: 0xffc845, transparent: true, opacity: 0.96, depthTest: false }));
+    this.trailUnderLine.renderOrder = 7;
+    this.root.add(this.trailUnderLine);
+
+    // Plumb line from player straight up to planet surface overhead
+    this.plumbGeo = new THREE.BufferGeometry().setFromPoints([new V(), new V()]);
+    this.plumbLine = new THREE.Line(this.plumbGeo, new THREE.LineDashedMaterial({ color: 0xff7ad9, dashSize: 0.02, gapSize: 0.015, transparent: true, opacity: 0.85, depthTest: false }));
+    this.plumbLine.renderOrder = 8;
+    this.root.add(this.plumbLine);
+
+    // Player marker + heading arrow
+    this.meMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xff4fa3, depthTest: false })
+    );
+    this.meMesh.renderOrder = 10;
+    this.root.add(this.meMesh);
+
+    this.meRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.4, 1.85, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false })
+    );
+    this.meRing.renderOrder = 10;
+    this.root.add(this.meRing);
+
+    this.headGeo = new THREE.BufferGeometry().setFromPoints([new V(), new V(0, 0, 1)]);
+    this.headLine = new THREE.Line(this.headGeo, new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false }));
+    this.headLine.renderOrder = 11;
+    this.root.add(this.headLine);
+  }
+
+  input() {
+    const c = this.cv, P = this.pt;
+    let pinch = 0;
+    c.addEventListener('pointerdown', e => {
+      if (!this.active) return;
+      c.setPointerCapture(e.pointerId);
+      P.set(e.pointerId, [e.clientX, e.clientY]);
+      pinch = 0;
+    });
+    c.addEventListener('pointermove', e => {
+      if (!this.active) return;
+      const p = P.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p[0], dy = e.clientY - p[1];
+      p[0] = e.clientX; p[1] = e.clientY;
+      if (P.size === 2) {
+        const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (pinch) this.zoom(pinch / d);
+        pinch = d;
+        return;
+      }
+      this.az -= dx * 0.007;
+      this.el = clamp(this.el + dy * 0.006, -1.48, 1.48);
+    });
+    const up = e => { P.delete(e.pointerId); };
+    c.addEventListener('pointerup', up);
+    c.addEventListener('pointercancel', up);
+    c.addEventListener('wheel', e => {
+      if (!this.active) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.zoom(Math.exp(clamp(e.deltaY / 100, -3, 3) * 0.22));
+    }, { passive: false, capture: true });
+  }
+
+  zoom(k) {
+    this.distT = clamp(this.distT * k, 0.004, 6.0);
+  }
+
+  applyXray() {
+    if (!this.shellMat) return;
+    if (this.xrayMode === 0) {
+      this.shellMat.opacity = 0.16;
+      this.wireMat.opacity = 0.14;
+      this.shell.visible = true;
+    } else if (this.xrayMode === 1) {
+      this.shell.visible = false;
+      this.wireMat.opacity = 0.28;
+    } else {
+      this.shellMat.opacity = 0.42;
+      this.wireMat.opacity = 0.20;
+      this.shell.visible = true;
+    }
+  }
+
+  cycleXray() {
+    this.xrayMode = (this.xrayMode + 1) % 3;
+    this.applyXray();
+    return ['GHOST', 'WIREFRAME', 'SHELL'][this.xrayMode];
+  }
+
+  centerOnMe() {
+    const b = S.F.b || S.nav;
+    if (!b) return;
+    this.bodyKey = b.key;
+    this.R = b.R || 1;
+    const p = (S.mode === 'WALK' || S.mode === 'EVA') ? S.man.pos : S.pos;
+    this.targetT.copy(p).divideScalar(this.R);
+    this.followMe = true;
+    // Zoom nicely into the burrow area if underground, or close surface view otherwise
+    const want = S.under > 2 ? clamp(Math.max(0.015, (S.under / 1000) * 6 / this.R), 0.012, 0.45) : 0.45;
+    this.distT = want;
+  }
+
+  wholePlanet() {
+    this.followMe = false;
+    this.targetT.set(0, 0, 0);
+    this.distT = 3.2;
+    this.el = 0.42;
+  }
+
+  open() {
+    this.initScene();
+    this.active = true;
+    const b = S.F.b || S.nav;
+    if (b && b.key !== this.bodyKey) {
+      this.bodyKey = b.key;
+      this.R = b.R || 1;
+      this.tunnelSig = '';
+    }
+    this.coreGrp.visible = b?.key === 'gnosis';
+    if (b) {
+      const col = b.d?.color ? new THREE.Color(...b.d.color) : new THREE.Color(0x1f5f82);
+      this.shellMat.color.copy(col);
+    }
+    this.applyXray();
+    if (S.under > 2) this.centerOnMe();
+    else this.wholePlanet();
+    this.dist = this.distT * 1.15;
+    this.target.copy(this.targetT);
+  }
+
+  close() {
+    this.active = false;
+  }
+
+  rebuildTunnels(b) {
+    while (this.tunnelGrp.children.length) {
+      const ch = this.tunnelGrp.children.pop();
+      ch.geometry?.dispose?.();
+    }
+    const W = DG.D.worlds.get(b.key);
+    if (!W) { this.tunnelCount = 0; return; }
+    const list = W.F?.list?.length ? W.F.list.map(c => [c.x, c.y, c.z, c.r * 1000]) : (W.ev || []).filter(e => e[5] & 1).map(e => [e[0], e[1], e[2], e[3]]);
+    this.tunnelCount = list.length;
+    if (!list.length) return;
+    const R = b.R || 1;
+    // Build InstancedMesh for excavated cavities (exact scaled positions) + crisp connecting line segments
+    const inst = new THREE.InstancedMesh(this.tunnelGeo, this.tunnelMat, list.length);
+    const m4 = new THREE.Matrix4(), q = new QU(), sc = new V(), pos = new V();
+    const minRad = Math.max(0.0028, this.dist * 0.0065);
+    const pts = [];
+    for (let i = 0; i < list.length; i++) {
+      const [x, y, z, radM] = list[i];
+      pos.set(x / R, y / R, z / R);
+      const sr = Math.max((radM / 1000) / R, minRad);
+      sc.setScalar(sr);
+      m4.compose(pos, q, sc);
+      inst.setMatrixAt(i, m4);
+      if (i > 0) {
+        const [px, py, pz] = list[i - 1];
+        const d = Math.hypot(x - px, y - py, z - pz);
+        if (d < 0.25) {
+          pts.push(new V(px / R, py / R, pz / R), pos.clone());
+        }
+      }
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    inst.renderOrder = 5;
+    this.tunnelGrp.add(inst);
+    if (pts.length) {
+      const lg = new THREE.BufferGeometry().setFromPoints(pts);
+      const line = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.9, depthTest: false }));
+      line.renderOrder = 6;
+      this.tunnelGrp.add(line);
+    }
+  }
+
+  rebuildTrail(b) {
+    const arr = trails.get(b.key) || [];
+    const R = b.R || 1;
+    const surf = [], under = [];
+    for (let i = 1; i < arr.length; i++) {
+      const a = arr[i - 1], c = arr[i];
+      const target = (a.u || c.u) ? under : surf;
+      target.push(a.x / R, a.y / R, a.z / R, c.x / R, c.y / R, c.z / R);
+    }
+    this.trailSurfGeo.setAttribute('position', new THREE.Float32BufferAttribute(surf, 3));
+    this.trailUnderGeo.setAttribute('position', new THREE.Float32BufferAttribute(under, 3));
+    return arr.length;
+  }
+
+  frame(dt, time, renderer) {
+    if (!this.active || !renderer || !this.scene) return;
+    const b = S.F.b || S.nav;
+    if (!b) return;
+    const c = this.cv, box = c.getBoundingClientRect(), w = box.width, h = box.height;
+    if (w < 10) return;
+    const pr = Math.min(2, devicePixelRatio || 1);
+    if (this.w !== w || this.h !== h) {
+      this.w = w; this.h = h;
+      renderer.setPixelRatio(pr);
+      renderer.setSize(w, h, false);
+      this.cam.aspect = w / h;
+      this.cam.updateProjectionMatrix();
+      this.lb.width = w * pr;
+      this.lb.height = h * pr;
+    }
+
+    this.R = b.R || 1;
+    const p = (S.mode === 'WALK' || S.mode === 'EVA') ? S.man.pos : S.pos;
+    const pn = p.clone().divideScalar(this.R);
+    if (this.followMe) this.targetT.copy(pn);
+    const ease = 1 - Math.exp(-dt * 7);
+    this.dist += (this.distT - this.dist) * ease;
+    this.target.lerp(this.targetT, ease);
+
+    // Rebuild tunnels when count or zoom band changes
+    const W = DG.D.worlds.get(b.key);
+    const nTun = W?.F?.list?.length || W?.ev?.length || 0;
+    const zoomBand = Math.round(Math.log2(Math.max(0.004, this.dist)) * 2);
+    const sig = `${b.key}:${nTun}:${zoomBand}`;
+    if (sig !== this.tunnelSig) {
+      this.tunnelSig = sig;
+      this.rebuildTunnels(b);
+    }
+
+    const nTrail = this.rebuildTrail(b);
+
+    // Update player marker, heading arrow & surface plumb line
+    const pulse = 1 + 0.16 * Math.sin(time * 5);
+    const mScale = Math.max(0.0012, this.dist * 0.018);
+    this.meMesh.position.copy(pn);
+    this.meMesh.scale.setScalar(mScale * pulse);
+
+    this.meRing.position.copy(pn);
+    this.meRing.quaternion.copy(this.cam.quaternion);
+    this.meRing.scale.setScalar(mScale * (1.2 + ((time * 0.8) % 1) * 1.4));
+    this.meRing.material.opacity = 1 - ((time * 0.8) % 1);
+
+    // Heading arrow
+    const hd = (S.mode === 'WALK' ? S.man.h : new V(0, 0, -1).applyQuaternion(S.q)).clone().normalize();
+    this.headGeo.setFromPoints([pn.clone(), pn.clone().addScaledVector(hd, mScale * 3.8)]);
+
+    // Radial plumb line from player up to surface (r = 1.0)
+    const dir = pn.clone().normalize();
+    this.plumbGeo.setFromPoints([pn.clone(), dir.clone()]);
+    this.plumbLine.computeLineDistances();
+
+    // Align global axes inside planet map with universe X/Y/Z
+    if (b.qInv) this.axesGrp.quaternion.copy(b.qInv);
+    else this.axesGrp.quaternion.identity();
+
+    // Place camera
+    this.cam.position.set(
+      Math.sin(this.az) * Math.cos(this.el),
+      Math.sin(this.el),
+      Math.cos(this.az) * Math.cos(this.el)
+    ).multiplyScalar(this.dist).add(this.target);
+    this.cam.lookAt(this.target);
+    this.cam.updateMatrixWorld();
+
+    renderer.render(this.scene, this.cam);
+
+    // 2D labels overlay
+    const x = this.lb.getContext('2d');
+    x.setTransform(pr, 0, 0, pr, 0, 0);
+    x.clearRect(0, 0, w, h);
+    const proj = v => {
+      const q = v.clone().project(this.cam);
+      return q.z > 1 || q.z < -1 ? null : [(q.x * 0.5 + 0.5) * w, (0.5 - q.y * 0.5) * h];
+    };
+    const tag = (v, text, col, bold = 0) => {
+      const pt = proj(v);
+      if (!pt) return;
+      x.font = `${bold ? 800 : 600} ${bold ? 12 : 10.5}px ${FONT}`;
+      x.lineWidth = 3;
+      x.strokeStyle = 'rgba(3,8,15,.85)';
+      x.strokeText(text, pt[0] + 8, pt[1] + 4);
+      x.fillStyle = col;
+      x.fillText(text, pt[0] + 8, pt[1] + 4);
+    };
+
+    // Axis labels
+    const axQ = b.qInv || new QU();
+    tag(new V(1.42, 0, 0).applyQuaternion(axQ), '+X', '#ff5e5e', 1);
+    tag(new V(0, 1.42, 0).applyQuaternion(axQ), '+Y', '#56f09a', 1);
+    tag(new V(0, 0, 1.42).applyQuaternion(axQ), '+Z', '#34d6f4', 1);
+
+    // Surface anchor & player label
+    const depthM = Math.max(0, (b.R - p.length()) * 1000);
+    const depthStr = depthM >= 1000 ? (depthM / 1000).toFixed(2) + ' km deep' : Math.round(depthM) + ' m deep';
+    tag(pn, depthM > 2 ? `YOU (${depthStr})` : 'YOU', '#ff7ac8', 1);
+    if (depthM > 4) tag(dir, 'SURFACE', '#34d6f4');
+    if (b.key === 'gnosis') {
+      tag(dirOf(80, 20, new V()).multiplyScalar(1.04), 'CORE SHAFT', '#d088ff');
+      tag(new V(0, 0, 0), 'HOLLOW CORE', '#b47aff');
+    }
+
+    // Caption bar update
+    this.api.caption?.(
+      `<b>${b.name} Interior</b> · ${depthM > 2 ? depthStr : 'Surface'} · ${this.tunnelCount || 0} tunnel nodes · ${nTrail} trail pts · ` +
+      `<span style="color:#ff5e5e">X</span> ${p.x.toFixed(2)} <span style="color:#56f09a">Y</span> ${p.y.toFixed(2)} <span style="color:#34d6f4">Z</span> ${p.z.toFixed(2)} km` +
+      ` · Drag to orbit, scroll to zoom`
+    );
+  }
+}
+
+// Corner hint badge when deep underground
+export function updateUnderBadge() {
+  if (!document.body) return;
+  let el = document.getElementById('under-hint');
+  if (!el) {
+    el = document.createElement('button');
+    el.id = 'under-hint';
+    el.className = 'off';
+    el.innerHTML = '<b>INTERNAL MAP</b><span>TAB</span>';
+    el.addEventListener('click', () => window.AX?.hud?.open('inside'));
+    document.body.append(el);
+  }
+  const show = S.mode === 'WALK' && S.under > 12 && !S.dead && S.ui !== false && !window.AX?.hud?.isOpen;
+  el.classList.toggle('off', !show);
+  if (show) {
+    const d = S.under >= 1000 ? `${(S.under / 1000).toFixed(2)} km` : `${Math.round(S.under)} m`;
+    const t = `<b>INTERNAL MAP</b><span>${d} · TAB</span>`;
+    if (el._h !== t) { el._h = t; el.innerHTML = t; }
+  }
+}

@@ -8,13 +8,14 @@ const monSrc = fs.readFileSync('src/monsters.js', 'utf8');
 const weapons = JSON.parse(fs.readFileSync('public/arsenal/weapons.json', 'utf8'));
 const monsters = JSON.parse(fs.readFileSync('public/arsenal/monsters.json', 'utf8'));
 
-test('default spawn loadout matches voted 8 weapons (Super Shotgun out; LMG, Grenade Launcher, Flamethrower in)', () => {
+test('default spawn loadout matches voted 10 weapons (AWP, AK-47, Laser Mine in; Sniper Rifle out)', () => {
   const names = gunSrc.match(/NAMES = \[([^\]]+)\]/)[1].match(/'[^']+'/g).map(s => s.slice(1, -1));
-  assert.deepEqual(names, ['LMG', 'SNIPER RIFLE', 'ROCKET LAUNCHER', 'PLASMA GUN', 'BFG 9000', 'GAUNTLET', 'GRENADE LAUNCHER', 'FLAMETHROWER']);
+  assert.deepEqual(names, ['LMG', 'AWP', 'ROCKET LAUNCHER', 'PLASMA GUN', 'BFG 9000', 'GAUNTLET', 'GRENADE LAUNCHER', 'FLAMETHROWER', 'AK-47', 'LASER MINE']);
 });
 
-test('250 curated weapons: all animated, zero pistols, unique sprites & sounds, generous finite ammo', () => {
-  assert.equal(weapons.length, 250);
+test('249 curated weapons (UAC FlameThrower removed): all animated, zero pistols, unique sprites & sounds, generous finite ammo', () => {
+  assert.equal(weapons.length, 249);
+  assert.ok(!weapons.some(w => /uac\s*flamethrower/i.test(w.name || '') || w.id === 'bloom-flamethrower'), 'UAC FlameThrower must be removed');
   const sprs = new Set(), snds = new Set(), kinds = new Set();
   const pistolRe = /\b(pistol|revolver|handgun|glock|deagle|beretta|luger|derringer|sidearm|autoloader)\b/i;
   for (const w of weapons) {
@@ -27,8 +28,8 @@ test('250 curated weapons: all animated, zero pistols, unique sprites & sounds, 
     snds.add(w.snd);
     kinds.add(w.kind);
   }
-  assert.equal(sprs.size, 250, '250 unique weapon sprite sheets');
-  assert.equal(snds.size, 250, '250 unique weapon sound files');
+  assert.equal(sprs.size, 249, '249 unique weapon sprite sheets');
+  assert.equal(snds.size, 249, '249 unique weapon sound files');
   assert.ok(kinds.size >= 10, `expected high weapon variety, got ${kinds.size} archetypes`);
   assert.ok(weapons.some(w => w.cr >= 3), 'some weapons blow massive holes in terrain');
   assert.ok(weapons.some(w => w.op === 1), 'some weapons are overpowered');

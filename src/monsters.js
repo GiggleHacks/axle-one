@@ -57,7 +57,7 @@ async function init(n, t) {
     return o.length ? [...s, ...o] : s;
   }, mpx.dhit = (s, o, r) => {
     if (!s.alien) return i(s, o, r);
-    let a = o === 24 ? r : { 0: 13 * r, 2: 110 * r, 3: 38, 5: 45, 8: 28, 9: 18, 10: 16, 12: 340 * r, 13: 24 * r, 14: 45, 15: 95 * r, 17: 26 }[o] ?? 20 * r;
+    let a = o === 24 ? r : { 0: 13 * r, 2: 110 * r, 3: 38, 5: 45, 8: 28, 9: 18, 10: 16, 12: 340 * r, 13: 24 * r, 14: 45, 15: 140 * r, 17: 26, 29: 190 * r }[o] ?? 20 * r;
     damageMonster(s, a, "you");
   };
   try {
@@ -112,10 +112,21 @@ function stirred(n, t, e) {
   if (NONE || MON.calm?.() || !MON.ready || !S.F.rot || !S.F.b || MON.wave || e < 14 || S.time - stirredAt < 14 || MON.live.filter((l) => !l.dead && l.underground).length >= 3) return;
   let s = e > 180 ? 0.24 : e > 75 ? 0.17 : 0.11;
   if (R() > s) return;
+  // Never spawn monsters inside solid rock walls: only emerge from an existing open carved tunnel cavity!
+  const W = DG.D.worlds.get(S.F.b.key), me = S.mode === "WALK" ? S.man.pos : S.pos;
+  let spot = null;
+  if (W?.F?.list?.length) {
+    const open = W.F.list.filter(c => {
+      const q = t1.set(c.x, c.y, c.z), d = q.distanceTo(me) * 1000;
+      return d >= 6 && d <= 85 && !DG.rock(q);
+    });
+    if (open.length) { const c = open[Math.floor(R() * open.length)]; spot = new V(c.x, c.y, c.z); }
+  }
+  if (!spot) return;
   stirredAt = S.time;
   let o = e > 180 && R() < 0.35 ? "ultra_rare" : e > 75 ? "deep" : "underground", r = choose(S.F.b.key, o);
   if (!r) return;
-  spawnMonster(r, n.clone(), { underground: true }) && (r.s?.see && snd.playUrl(r.s.see, 0.34, 0.85 + R() * 0.2), e > 75 && hud.toast("Something stirred in the deep...", `You uncovered a ${r.name} (${Math.round(e)} m deep)`));
+  spawnMonster(r, spot, { underground: true }) && (r.s?.see && snd.playUrl(r.s.see, 0.34, 0.85 + R() * 0.2), e > 75 && hud.toast("Something stirred in the deep...", `You heard a ${r.name} down in the tunnel (${Math.round(e)} m deep)`));
 }
 const bako = () => S.F.b?.key === 'earth' && cellOf([S.man.pos.x, S.man.pos.y, S.man.pos.z]) !== null;          // Bakersfield, where they are thick on the ground
 function wander() {

@@ -91,6 +91,7 @@ export class VM3D {
           g.setAttribute('position', new THREE.BufferAttribute(b64ToF32(s.pos), 3));
           g.setAttribute('normal', new THREE.BufferAttribute(b64ToF32(s.norm), 3));
           g.setAttribute('uv', new THREE.BufferAttribute(b64ToF32(s.uv), 2));
+          if (s.indexed && s.idx) g.setIndex(new THREE.BufferAttribute(b64ToU16(s.idx), 1));
           const map = loader.load(`${s.tex}?v=${VER}`);
           map.colorSpace = THREE.SRGBColorSpace;
           map.flipY = false;
@@ -100,6 +101,32 @@ export class VM3D {
           root.add(new THREE.Mesh(g, mat));
         }
         root.userData.kind = 'ns1';
+      } else if (data.game === 'cod4') {
+        // Call of Duty 4 viewmodel XModel: barrel runs along -Z, +X right, +Y up
+        const [[mx0, my0, mz0], [mx1, my1, mz1]] = data.bounds;
+        const cx = (mx0 + mx1) * 0.5, cy = (my0 + my1) * 0.5, cz = (mz0 + mz1) * 0.5;
+        const span = Math.max(mx1 - mx0, my1 - my0, mz1 - mz0, 1e-4);
+        const inner = new THREE.Group();
+        for (const s of data.submeshes) {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.BufferAttribute(b64ToF32(s.pos), 3));
+          g.setAttribute('normal', new THREE.BufferAttribute(b64ToF32(s.norm), 3));
+          g.setAttribute('uv', new THREE.BufferAttribute(b64ToF32(s.uv), 2));
+          if (s.indexed && s.idx) g.setIndex(new THREE.BufferAttribute(b64ToU16(s.idx), 1));
+          const map = loader.load(`${s.tex}?v=${VER}`);
+          map.colorSpace = THREE.SRGBColorSpace;
+          map.flipY = false;
+          const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+            map, roughness: 0.48, metalness: 0.42, side: THREE.DoubleSide,
+          }));
+          mesh.position.set(-cx, -cy, -cz);
+          inner.add(mesh);
+        }
+        inner.scale.setScalar(1.58 / span);
+        inner.rotation.set(0.01, 0.06, 0.0);
+        inner.position.set(0.30, -0.32, -1.10);
+        root.add(inner);
+        root.userData.kind = 'cod4';
       } else {
         // NS2 Spark flamethrower.model: convert Z-up (+X fwd, +Y left, +Z up) -> WebGL (-y, z, -x)
         const s = data.submeshes[0];
@@ -180,8 +207,9 @@ export class VM3D {
     this.dip += (dipAmt - this.dip) * Math.min(1, dt * 10);
 
     const ph = time * 5.2;
+    // NS1 / CS 1.6 GoldSrc viewmodels sit directly around (0,0,0) in larger units; CoD4 & NS2 are normalized
     const isNS1 = grp.userData.kind === 'ns1';
-    this.cam.fov = isNS1 ? 74 : 58;
+    this.cam.fov = isNS1 ? 74 : grp.userData.kind === 'cod4' ? 58 : 58;
     this.cam.near = isNS1 ? 0.5 : 0.08;
     this.cam.updateProjectionMatrix();
 

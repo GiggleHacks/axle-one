@@ -98,12 +98,16 @@ function surround(P, k) {
   const q = new THREE.Quaternion(), c = new THREE.Vector3(), eye = new THREE.Vector3(), up = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), smooth = THREE.MathUtils.smoothstep;
   air.onBeforeRender = (renderer, scene, camera) => {
     const t = performance.now() / 1000; L.time.value = t; L.tm.value = renderer.toneMappingExposure;
-    hold.getWorldQuaternion(q); L.world.copy(L.sun).applyQuaternion(q);
+    // Align Gnosis head lighting with the real Sun direction from planet.js (fallback to sculpted sun)
+    if (P.u?.uSun?.value && P.u.uSun.value.lengthSq() > 0.1) L.world.copy(P.u.uSun.value).normalize();
+    else { hold.getWorldQuaternion(q); L.world.copy(L.sun).applyQuaternion(q); }
     hold.getWorldPosition(c); const unit = hold.getWorldScale(up).x, d = camera.position.distanceTo(c) / (unit || 1);          // how far out the eye is, in the viewer's units
-    L.atmo.uniforms.uOpacity.value = 1.46 * (.12 + .88 * smooth(d, 1.9, 3.2));
-    L.neb.uniforms.uOpacity.value = 1 - smooth(d, 6, 9);
-    dust.rotation.set(Math.sin(t * .08) * .08, t * .05, 0); dust.visible = d > 1.9; fall.position.y = 20 - (t * 1.4) % 40;
-    eye.copy(camera.position); P.group.worldToLocal(eye); box.position.copy(eye); box.quaternion.setFromUnitVectors(Y, up.copy(eye).normalize()); box.visible = d < 1.9;
+    L.atmo.uniforms.uOpacity.value = 1.46 * (.12 + .88 * smooth(d, 1.9, 3.2)) * smooth(d, 1.45, 1.75);
+    L.neb.uniforms.uOpacity.value = (1 - smooth(d, 6, 9)) * smooth(d, 1.5, 1.9);
+    const showOuter = d > 1.9;
+    dust.rotation.set(Math.sin(t * .08) * .08, t * .05, 0); dust.visible = showOuter;
+    fall.position.y = 20 - (t * 1.4) % 40;
+    eye.copy(camera.position); P.group.worldToLocal(eye); box.position.copy(eye); box.quaternion.setFromUnitVectors(Y, up.copy(eye).normalize()); box.visible = d < 1.9 && d > 0.85;
   };
 }
 function dress(P) {          // give a Planet its shape and its two looks: the head seen from space, the ground underfoot through height()

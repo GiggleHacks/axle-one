@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import * as M from './main.js'; import { S, cam, canvas, groundAt, small, solid, touch } from './main.js'; import { mp, tx } from './mp.js'; import * as RU from './ruin.js'; import { LIE, buried, prize, holds, spots, hash as named } from './spawns.js'; import * as snd from './audio.js'; import { label } from './cmd.js';
 const V = THREE.Vector3, QU = THREE.Quaternion;
-let t1 = new V(), t2 = new V(), t3 = new V(), qa = new QU(), VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', KEY = "axle.arsenal.v1", FOUND = "axle.found.v1", AR = { list: [], ready: false, inv: [], found: new Set(), near: null, drops: [], mpDrops: new Map(), open: false }, sprites = new Map(), grp, hud, world, prompt, drawer, beamG, moteG, onBody = "", asked = new Set();
+let t1 = new V(), t2 = new V(), t3 = new V(), qa = new QU(), VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', KEY = "axle.arsenal.v1", FOUND = "axle.found.v1", AR = { list: [], byIdx: new Map(), ready: false, inv: [], found: new Set(), near: null, drops: [], mpDrops: new Map(), open: false }, sprites = new Map(), grp, hud, world, prompt, drawer, beamG, moteG, onBody = "", asked = new Set();
+const getWeapon = idx => AR.byIdx.get(idx) || null;
 function hash(n) {
   let t = 2166136261;
   for (let e = 0; e < n.length; e++) t ^= n.charCodeAt(e), t = Math.imul(t, 16777619) >>> 0;
@@ -20,7 +21,7 @@ function rng(n) {
 function load() {
   try {
     let n = JSON.parse(localStorage.getItem(KEY) || "[]");
-    Array.isArray(n) && (AR.inv = n.filter((t) => t && Number.isInteger(t.idx) && t.idx >= 0 && t.idx < 250 && t.ammo >= 0));
+    Array.isArray(n) && (AR.inv = n.filter((t) => t && Number.isInteger(t.idx) && t.idx >= 0 && t.idx < 250 && t.idx !== 2 && t.ammo >= 0));
   } catch {
     AR.inv = [];
   }
@@ -44,7 +45,7 @@ function saveInv() {
 function getSprite(n) {
   let t = sprites.get(n);
   if (t) return t;
-  let e = AR.list[n];
+  let e = getWeapon(n);
   if (!e) return null;
   let i = { img: null, lifted: null, tex: null, ready: false };
   sprites.set(n, i);
@@ -72,7 +73,7 @@ async function init(n, t) {
   hud = n, world = t, load(), grp = new THREE.Group(), world.scene.add(grp), world.hide.push(grp), beamG = new THREE.CylinderGeometry(0.015, 0.085, 8.5, 12, 1, true), beamG.translate(0, 4.25, 0), moteG = new THREE.OctahedronGeometry(0.055, 0), page();
   try {
     let e = await fetch("arsenal/weapons.json?v=" + VER);
-    e.ok && (AR.list = await e.json(), AR.ready = true);
+    e.ok && (AR.list = (await e.json()).filter(w => w && w.id !== "bloom-flamethrower" && !/uac\s*flamethrower/i.test(w.name || "")), AR.byIdx = new Map(AR.list.map(w => [w.idx, w])), AR.inv = AR.inv.filter(s => AR.byIdx.has(s.idx)), AR.ready = true);
   } catch (e) {
     console.error("arsenal load", e);
   }
@@ -132,11 +133,11 @@ function toggleDrawer(n) {
 }
 function renderDrawer() {
   let n = drawer.querySelector("#ar-g"), t = (drawer.querySelector("#ar-q").value || "").trim().toLowerCase(), e = M.gun?.sp ?? -1;
-  if (drawer.querySelector("#ar-t").textContent = `SPECIAL ARSENAL \u2014 ${AR.inv.length} COLLECTED (OF 250)`, drawer.querySelector("#ar-drop").disabled = e < 0, !AR.inv.length) {
+  if (drawer.querySelector("#ar-t").textContent = `SPECIAL ARSENAL \u2014 ${AR.inv.length} COLLECTED (OF ${AR.list.length})`, drawer.querySelector("#ar-drop").disabled = e < 0, !AR.inv.length) {
     n.innerHTML = '<div class="empty">No special weapons discovered yet.<br>Explore distant planets and look for subtle shimmering glints on the horizon.<br>Press <b>F</b> near a weapon to pick it up, and <b>G</b> to drop it for another player.</div>';
     return;
   }
-  let i = AR.inv.map((s, o) => ({ slot: s, i: o, w: AR.list[s.idx] })).filter((s) => s.w && (!t || (s.w.name + " " + s.w.traits + " " + s.w.mod).toLowerCase().includes(t)));
+  let i = AR.inv.map((s, o) => ({ slot: s, i: o, w: getWeapon(s.idx) })).filter((s) => s.w && (!t || (s.w.name + " " + s.w.traits + " " + s.w.mod).toLowerCase().includes(t)));
   if (!i.length) {
     n.innerHTML = `<div class="empty">No collected weapons match "${t}".</div>`;
     return;
@@ -214,8 +215,8 @@ function scatter() {
     if (m % 100 >= LIE.chance || (u.add(g), AR.drops.some((_) => _.spotKey === g))) continue;
     let y = rng(m), w = (d + 0.15 + y() * 0.7) * s, v = (p + 0.15 + y() * 0.7) * s, S = Math.cos(w), T = new V(S * Math.cos(v), Math.sin(w), -S * Math.sin(v)).multiplyScalar(e);
     T.setLength(groundAt(T));
-    let x = (hash(n.key) % 250 + Math.floor(y() * 250)) % AR.list.length, b = AR.list[x], E = marker(x, b.col);
-    AR.drops.push({ id: g, spotKey: g, wid: x, ammo: b.ammo, p: T, mesh: E, world: true, ph: y() * 6.28 });
+    let x = (hash(n.key) % AR.list.length + Math.floor(y() * AR.list.length)) % AR.list.length, b = AR.list[x], E = marker(b.idx, b.col);
+    AR.drops.push({ id: g, spotKey: g, wid: b.idx, ammo: b.ammo, p: T, mesh: E, world: true, ph: y() * 6.28 });
   }
   below(n, t, u), indoors(n, t, u);
   for (let A = AR.drops.length - 1; A >= 0; A--) {
@@ -266,14 +267,14 @@ function indoors(n, me, keep) {
   }
 }
 function addWeaponToInv(n, t, e = false) {
-  let i = AR.list[n];
+  let i = getWeapon(n);
   if (!i) return -1;
   let s = t ?? i.ammo, o = AR.inv.findIndex((a) => a.idx === n), r;
   return o >= 0 ? (AR.inv[o].ammo += s, AR.inv[o].max = Math.max(AR.inv[o].max, AR.inv[o].ammo), r = o) : (AR.inv.push({ idx: n, ammo: s, max: Math.max(i.ammo, s) }), r = AR.inv.length - 1), saveInv(), button(), snd.warmUrl(i.snd), getSprite(n), e || (snd.play("ev_pickup", 0.85), hud.toast(`DISCOVERED: ${i.name}`, `${i.traits} \xB7 ${s} rounds \xB7 Press [I] for Arsenal, [G] to drop`)), r;
 }
 function pickupNear() {
   let n = AR.near;
-  if (!n || !AR.list[n.wid]) return false;
+  if (!n || !getWeapon(n.wid)) return false;
   n.mpId && mp.on && (tx({ t: "wtake", id: n.mpId }), AR.mpDrops.delete(n.mpId)), n.spotKey && AR.found.add(n.spotKey), n.mesh?.root.removeFromParent();
   let e = AR.drops.indexOf(n);
   e >= 0 && AR.drops.splice(e, 1), AR.near = null, prompt.style.display = "none";
@@ -283,7 +284,7 @@ function pickupNear() {
 function dropInvIndex(n) {
   if (n < 0 || n >= AR.inv.length) return false;
   if (S.mode !== "WALK" || S.hop) return hud.toast("Drop weapon", "Step onto a planet surface to drop weapons."), false;
-  let t = AR.inv[n], e = AR.list[t.idx];
+  let t = AR.inv[n], e = getWeapon(t.idx);
   if (!e) return false;
   AR.inv.splice(n, 1), saveInv(), button(), M.gun && (M.gun.sp === n ? (M.gun.sp = -1, M.gun.pick(0)) : M.gun.sp > n && M.gun.sp--);
   let i = S.man, s = i.pos.clone().addScaledVector(i.h, 22e-4);
@@ -293,7 +294,7 @@ function dropCurrent() {
   return !M.gun || M.gun.sp < 0 ? (hud.toast("Default weapon", "Default loadout weapons cannot be dropped. Equip a discovered weapon first."), false) : dropInvIndex(M.gun.sp);
 }
 function spawnGroundDrop(n, t, e, i = "", s = false, o = null) {
-  let r = AR.list[n];
+  let r = getWeapon(n);
   if (!r) return null;
   if (s && mp.on && S.F.rot && S.F.b) return tx({ t: "wdrop", b: S.F.b.key, p: e.toArray().map((h) => +h.toFixed(6)), wid: n, ammo: t }), null;
   let a = marker(n, r.col), l = { id: o || "local-" + Math.random().toString(36).slice(2), mpId: o, wid: n, ammo: t ?? r.ammo, p: e.clone(), mesh: a, by: i, world: false, ph: Math.random() * 6.28 };
@@ -357,14 +358,17 @@ function update(n) {
     l.mesh.m1.position.set(Math.cos(m) * 0.52, 0.8 + Math.sin(m * 1.5) * 0.28, Math.sin(m) * 0.52), l.mesh.m2.position.set(Math.cos(m + 3.14) * 0.44, 1.15 + Math.cos(m * 1.3) * 0.22, Math.sin(m + 3.14) * 0.44), S.mode === "WALK" && !S.hop && !S.dead && h < a && (a = h, r = l);
   }
   if (AR.near = r, r && !AR.open && S.ui) {
-    let l = AR.list[r.wid];
+    let l = getWeapon(r.wid);
+    if (!l) return;
     (prompt.style.display !== "flex" || prompt._id !== r.id) && (prompt._id = r.id, prompt.querySelector(".wt").textContent = r.by ? `${r.by} dropped a special weapon! Pick it up.` : "You found a special weapon! Pick it up.", prompt.querySelector(".wn").textContent = l.name, prompt.querySelector(".wm").textContent = `${l.traits} \xB7 ${r.ammo} rounds`, prompt.querySelector("#wp-btn").textContent = touch ? "PICK UP WEAPON" : `[${label("use") || "F"}] PICK UP`, prompt.style.display = "flex");
   } else prompt.style.display !== "none" && (prompt.style.display = "none", prompt._id = null);
 }
 function debugSpawnWeapon(n = -1) {
   if (!AR.ready || !AR.list.length || S.mode !== "WALK") return null;
-  let t = n >= 0 && n < AR.list.length ? n : Math.floor(Math.random() * AR.list.length), e = AR.list[t], i = S.man.pos.clone().addScaledVector(S.man.h, 4e-3);
-  return i.setLength(groundAt(i)), spawnGroundDrop(t, e.ammo, i, "", false), e;
+  let e = n >= 0 ? getWeapon(n) : AR.list[Math.floor(Math.random() * AR.list.length)];
+  if (!e) return null;
+  let i = S.man.pos.clone().addScaledVector(S.man.h, 4e-3);
+  return i.setLength(groundAt(i)), spawnGroundDrop(e.idx, e.ammo, i, "", false), e;
 }
 
-export { AR, addWeaponToInv, debugSpawnWeapon, dropCurrent, dropInvIndex, fresh, getSprite, got, init, pickupNear, renderDrawer, saveInv, spawnGroundDrop, spawnRewardFountain, toggleDrawer, update, visModel };
+export { AR, addWeaponToInv, debugSpawnWeapon, dropCurrent, dropInvIndex, fresh, getSprite, getWeapon, got, init, pickupNear, renderDrawer, saveInv, spawnGroundDrop, spawnRewardFountain, toggleDrawer, update, visModel };

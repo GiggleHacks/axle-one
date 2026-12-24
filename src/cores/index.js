@@ -230,7 +230,7 @@ function creatures(c, l, dt) {
 }
 // ---------------------------------------------------------------- weapons left down here: in the niches on the way, and on the pedestals when the seal is open
 function drop(c, key, wid, p) {
-  if (AR.AR.found.has(key)) return null; let d = AR.AR.drops.find(q => q.spotKey === key); if (d) return d; const w = AR.AR.list[wid]; d = AR.spawnGroundDrop(w.idx, w.ammo, p, '', false); if (d) { d.spotKey = key; d.fix = true; d.p.copy(p); } return d;
+  if (AR.AR.found.has(key)) return null; let d = AR.AR.drops.find(q => q.spotKey === key); if (d) return d; const w = AR.getWeapon?.(wid) || AR.AR.list.find(q => q.idx === wid); if (!w) return null; d = AR.spawnGroundDrop(w.idx, w.ammo, p, '', false); if (d) { d.spotKey = key; d.fix = true; d.p.copy(p); } return d;
 }
 function treasure(c, dt) {
   if (!AR.AR.ready || !AR.AR.list.length || c.deep < 2) return; const def = c.def;

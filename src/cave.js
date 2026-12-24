@@ -237,11 +237,11 @@ function glows() {
 }
 export function build(scene) {
   if (built) return; built = true; scene.add(group);
-  const lit = { fog: FOG, haze: HAZE, moss: 1, bounce: new C3(.045, .034, .058) }; RM = rockMat({ ...lit, side: THREE.DoubleSide }); RG = rockMat(lit); RM2 = rockMat({ fog: FOG, haze: HAZE, moss: .35, bounce: new C3(.03, .022, .07) }); HALO = haloMat(); POOL = haloMat({ kind: 'POOL' });          // RM for things placed many times, RG for the single pieces: one material for both would be rebuilt every draw
+  const lit = { fog: FOG, haze: HAZE, moss: 1, bounce: new C3(.018, .013, .026) }; RM = rockMat({ ...lit, side: THREE.DoubleSide }); RG = rockMat(lit); RM2 = rockMat({ fog: FOG, haze: HAZE, moss: .35, bounce: new C3(.012, .009, .028) }); HALO = haloMat(); POOL = haloMat({ kind: 'POOL' });          // RM for things placed many times, RG for the single pieces: one material for both would be rebuilt every draw
   walls(); ground(); bridges(); flora(); crystals(); water(); mouths(); antechamber(); fauna(); magic(); glows();
-  group.add(new THREE.HemisphereLight(0x7e8ccc, 0x6a3c18, .95));          // a handful of real lights, the rest only glows
-  for (const [x, z, c, i, h] of [[0, 0, 0xcfe0ff, 900, 27], [...roomAt('spring'), 0x25a8ff, 360, 8], [...roomAt('grove'), 0xd03cff, 420, 10], [...roomAt('crystal'), 0x30ffc0, 360, 8], [...roomAt('armory'), 0xff9a38, 340, 8], [-90, 0, 0x4a6cff, 420, 11], [0, 90, 0xff4a98, 420, 11], [0, -88, 0x35d8ff, 380, 10], [56, 56, 0xffa040, 340, 9], [-56, -56, 0xb050ff, 340, 9], [44, -12, 0xff50b0, 260, 7], [-44, 14, 0x40e0c0, 260, 7]]) { const l = new THREE.PointLight(c, i, 75, 1.6); l.position.set(x, height(x, z) + h, z); group.add(l); }
-  follow = new THREE.PointLight(0xffc89a, 16, 24, 1.5); group.add(follow);          // a little warmth round you, to see the stone by
+  group.add(new THREE.HemisphereLight(0x3a4880, 0x24140a, .22));          // dim cavernous ambience so bioluminescence and flashlight pop
+  for (const [x, z, c, i, h] of [[0, 0, 0xcfe0ff, 520, 27], [...roomAt('spring'), 0x25a8ff, 260, 8], [...roomAt('grove'), 0xd03cff, 320, 10], [...roomAt('crystal'), 0x30ffc0, 260, 8], [...roomAt('armory'), 0xff9a38, 250, 8], [-90, 0, 0x4a6cff, 280, 11], [0, 90, 0xff4a98, 280, 11], [0, -88, 0x35d8ff, 260, 10], [56, 56, 0xffa040, 220, 9], [-56, -56, 0xb050ff, 220, 9], [44, -12, 0xff50b0, 180, 7], [-44, 14, 0x40e0c0, 180, 7]]) { const l = new THREE.PointLight(c, i, 70, 1.7); l.position.set(x, height(x, z) + h, z); group.add(l); }
+  follow = new THREE.PointLight(0xffc89a, 5.5, 16, 1.7); group.add(follow);          // faint warmth round you, torch lights up the deep dark
 }
 // me: where you are, in core metres. Fish keep their distance, animals dart off. Returns an animal that just took fright, if one did
 export function update(dt, t, me) {

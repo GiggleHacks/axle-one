@@ -72,15 +72,20 @@ function hear(name, p, loud = 1, reach = 30, pitch = 1) { const e = ear(), d = p
 const seen = c => { const to = t4.copy(c.p).sub(M.camF), l = to.length(); return l < .06 && to.normalize().dot(gaze(t3)) > .86; };       // in front of your eyes, close enough to make out
 
 export function spawn(kind, dist, angle, o = {}) {
-  if (!grp) return null; const K = KINDS[kind], g = new THREE.Group(), c = { critter: 1, local: 1, kind, K, tame: !!K.tame, ufo: !!K.ufo, g: grp, legs: [], hp: K.hp, r: K.r, dead: 0, t: 0, state: 'idle', st: 0, ph: R() * 6.28, sayT: 1 + R() * K.every[0], bite: 0, move: 0, size: K.tame ? .85 + R() * .35 : .9 + R() * .25, ...o };
-  MAKE[kind](g, c); c.m = g; c.size = c.ufo ? 1 : c.size; g.scale.setScalar(c.size); c.r = K.r * c.size; c.foot = o.foot || spot(dist, angle ?? rnd(3.14)); c.h = flat(new V(rnd(1), rnd(1), rnd(1)), c.foot.clone().normalize()); c.alt = o.alt ?? 0; c.p = new V(); put(c); grp.add(g); C.list.push(c); return c;
+  if (!grp) return null;
+  const K = KINDS[kind];
+  if (!K.ufo && S.under > 4 && !o.foot) return null; // Ground creatures never pop out of closed underground rock walls
+  const foot = o.foot || spot(dist, angle ?? rnd(3.14));
+  if (!K.ufo && S.under > 4 && mpx?.inside?.(foot)) return null;
+  const g = new THREE.Group(), c = { critter: 1, local: 1, kind, K, tame: !!K.tame, ufo: !!K.ufo, g: grp, legs: [], hp: K.hp, r: K.r, dead: 0, t: 0, state: 'idle', st: 0, ph: R() * 6.28, sayT: 1 + R() * K.every[0], bite: 0, move: 0, size: K.tame ? .85 + R() * .35 : .9 + R() * .25, ...o };
+  MAKE[kind](g, c); c.m = g; c.size = c.ufo ? 1 : c.size; g.scale.setScalar(c.size); c.r = K.r * c.size; c.foot = foot; c.h = flat(new V(rnd(1), rnd(1), rnd(1)), c.foot.clone().normalize()); c.alt = o.alt ?? 0; c.p = new V(); put(c); grp.add(g); C.list.push(c); return c;
 }
 function put(c) { const u = t1.copy(c.foot).normalize(); c.p.copy(c.foot).addScaledVector(u, (c.K.mid * c.size + c.alt) / 1000); }
 function remove(c) { c.dead = 1; c.m.removeFromParent(); const i = C.list.indexOf(c); if (i >= 0) C.list.splice(i, 1); }
 export function clear() { for (const c of [...C.list]) remove(c); GO.clear(); }
 const bits = (p, col, n, sp) => { const u = t1.copy(p).normalize().clone(); for (let i = 0; i < n; i++) M.emit(p, t2.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(sp).addScaledVector(u, sp * R()), .12 + R() * .35, .6 + R() * .9, col); };
 
-export const power = (w, n) => ({ 0: n, 2: 10 * n, 3: 4, 5: 4, 8: 7, 9: 1, 10: n, 12: 40 * n, 13: 5 * n, 14: 6, 15: 14 * n, 16: 2.5, 17: 5, 23: .7, 24: n / 10, 99: 100 })[w] ?? n;
+export const power = (w, n) => ({ 0: n, 2: 10 * n, 3: 4, 5: 4, 8: 7, 9: 1, 10: n, 12: 40 * n, 13: 5 * n, 14: 6, 15: 22 * n, 16: 2.5, 17: 5, 23: .7, 24: n / 10, 29: 28 * n, 99: 100 })[w] ?? n;
 export function damage(c, w, n = 1) {
   if (c.dead) return; const d = power(w, n); if (!(d > 0)) return; c.hp -= d; c.hurtT = .22; const col = c.K.blood || c.K.col, big = w === 2 || w === 12 || w === 13 || w === 8 || w === 15 || w === 99, dir = flat(t3.copy(c.p).sub(ear()), t4.copy(c.p).normalize().clone()).clone(); if (c.ufo) bits(c.p, col, big ? 12 : 6, .0045); else { bits(c.p, col, big ? 5 : 2, .0045); if (!S.sea) bleed(c.p, col, dir, big ? 1.5 : 1); }
   if (!c.ufo) (c.kv ||= new V()).addScaledVector(dir, Math.min(7, 1 + d * .7) / (.4 + c.r));      // a hit shoves it

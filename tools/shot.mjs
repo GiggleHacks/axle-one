@@ -1,6 +1,6 @@
 // shot.mjs v1.0 - drives the real game (or a test page) in headless Chrome on the GPU. node tools/shot.mjs url script.mjs
 import { chromium } from 'playwright-core'; import http from 'http'; import fs from 'fs'; import path from 'path'; import os from 'os';
-const mime = { html: 'text/html', js: 'text/javascript', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', css: 'text/css', mp3: 'audio/mpeg', woff2: 'font/woff2' };
+const mime = { html: 'text/html', js: 'text/javascript', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', css: 'text/css', mp3: 'audio/mpeg', woff2: 'font/woff2', avif: 'image/avif', bin: 'application/octet-stream', crate: 'application/octet-stream', gz: 'application/octet-stream' };
 const WIN = 'C:/Program Files/Google/Chrome/Application/chrome.exe', PW = path.join(os.homedir(), '.cache/ms-playwright');          // CHROME=path picks another one
 export const chrome = () => process.env.CHROME || [WIN, '/usr/bin/google-chrome', ...(fs.existsSync(PW) ? fs.readdirSync(PW).filter(d => /^chromium-/.test(d)).map(d => path.join(PW, d, 'chrome-linux64/chrome')) : [])].find(f => fs.existsSync(f));
 export async function open({ dir = 'dist', page = 'index.html', w = 1600, h = 900, mobile = false, query = '' } = {}) {
