@@ -97,7 +97,7 @@ export class Gun {
     }
   }
   trig() { return I.lmb || I.hold.fire || S.time - this.at.fire < .12; } alt() { return I.free || I.hold.alt; } fresh(k) { const r = S.time - this.at[k] < .25; if (r) this.at[k] = -9; return r; }
-  snd(n, v = .5, loop) { const s = snd.play('bd_' + n, v * .6); if (s && loop) { s.loop = true; s.loopStart = s.buffer.duration * loop; s.loopEnd = s.buffer.duration - .08; } return s; } quiet() { try { this.loop?.stop(); } catch { } this.loop = null; } tilt(d) { S.man.pitch = clamp(S.man.pitch + d * RAD, -1.35, 1.3); }
+  snd(n, v = .5, loop) { const s = snd.play('bd_' + n, v * .6); if (s && loop) { s.loop = true; s.loopStart = s.buffer.duration * loop; s.loopEnd = s.buffer.duration - .08; } return s; } quiet() { try { this.loop?.stop(); } catch { } this.loop = null; } tilt(d) { S.man.pitch = clamp(S.man.pitch + d * RAD, -1.57, 1.3); }
   pick(w) { if (w >= NAMES.length) return this.pickSpecial(w - NAMES.length); if (!NAMES[w]) return; if (this.sp >= 0) { this.sp = -1; this.spAnim = null; this.key = ''; this.zoomed = 0; this.z = 1; } if (w === this.want) return; this.want = w; try { localStorage.setItem('axle.gun', w); } catch { } }
   next(d) { const n = NAMES.length + AR.AR.inv.length, k = ((this.sp >= 0 ? NAMES.length + this.sp : this.want) + d + n) % n; this.pick(k); }
   tic() {
