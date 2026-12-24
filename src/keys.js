@@ -3,7 +3,7 @@ import { S, touch, near } from './main.js'; import { label as any, keysFor, show
 const label = (c, none = '') => { const k = c === '+attack' ? null : keysFor(c).find(k => !/^m(ouse|wheel)/.test(k)); return k ? show(k) : any(c, none); };          // the keyboard key first, if there is one
 const FOOT = [
   [() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'walk'], ['+jump', 'jump, keep holding: jetpack'], ['+attack', 'shoot'], [() => '1-0', 'your guns (I: the ones you found)'], [() => 'G', 'drop a found gun'], ['reload', 'reload'], [() => S.battle ? label('go') : '', 'air strike, when the bar is full'],
-  ['use', 'get in the ship, or into a car'], ['callship', 'call the ship to you'], ['build', 'build walls, lights, a beacon, a dome'], ['torch', 'flashlight'], ['nightvision', 'night vision, in the dark'], ['view', 'see yourself, or not'],
+  ['use', 'get in the ship, or into a car'], ['callship', 'call the ship to you'], ['build', 'build walls, lights, a beacon, a dome'], ['torch', 'flashlight'], ['nightvision', 'night vision, in the dark'], ['view', 'see yourself, or not'], [() => S.hook && S.F.b?.key !== 'earth' ? label('grapple') : '', 'grappling hook, jump lets go'],
 ], CITY = FOOT0 => [...FOOT0.slice(0, 6), ['grapple', 'grappling hook, jump lets go'], ...FOOT0.slice(6)], FLY = [
   ['+jump', 'up'], ['+movedown', 'down'], [() => ['+forward', '+back'].map(c => label(c)).join(' '), 'forward, back'], [() => ['+moveleft', '+moveright'].map(c => label(c)).join(' '), 'turn'], ['+speed', 'hold: faster'], ['+attack', 'shoot'], ['use', 'jump out, with a parachute'], ['view', 'inside or outside'],
 ], FALL = [
@@ -26,6 +26,6 @@ export function init() {
 export function toggle() { open = !open; was = ''; try { localStorage.setItem('axle.keys', open ? '1' : '0'); } catch { } }
 export const list = () => S.sea ? SWIM : S.mode === 'WALK' ? S.car ? S.car.fly ? FLY : CAR : S.hop ? null : near.sea ? FLOAT : S.F.b?.key === 'earth' && !S.sea ? S.bail ? FALL : TOWN : FOOT : S.mode === 'LANDED' && !S.stand ? DRIVE : null;
 export function update() {
-  if (!e || touch) return; const L = S.ui && !S.dead && !B.on && !S.racing ? list() : null, k = L ? `${open}${L === FOOT ? 'f' : L === TOWN ? 't' : L === FLY ? 'y' : L === FALL ? 'p' : L === CAR ? 'c' : L === SWIM ? 's' : L === FLOAT ? 'w' : 'd'}` : ''; if (k === was) return; was = k; e.style.display = L ? 'block' : 'none'; if (!L) return;
+  if (!e || touch) return; const L = S.ui && !S.dead && !B.on && !S.racing ? list() : null, k = L ? `${open}${L === FOOT ? S.hook ? 'h' : 'f' : L === TOWN ? 't' : L === FLY ? 'y' : L === FALL ? 'p' : L === CAR ? 'c' : L === SWIM ? 's' : L === FLOAT ? 'w' : 'd'}` : ''; if (k === was) return; was = k; e.style.display = L ? 'block' : 'none'; if (!L) return;
   const K = label('keys', '/'); e.innerHTML = open ? L.map(([c, t]) => [typeof c === 'function' ? c() : label(c), t]).filter(x => x[0]).map(([a, t]) => `<div><b>${a}</b>${t}</div>`).join('') + `<p>${K} hides this, ${label('help')} shows every key</p>` : `<p>${K} shows the keys</p>`;
 }
