@@ -5,9 +5,10 @@ const V = THREE.Vector3, U = 1 / 32, TIC = 1 / 35, t1 = new V(), t2 = new V(), t
 const seq = (s, f) => [...f].map(c => s + c), rnd = a => (R() - .5) * 2 * a;
 const F = { smk: seq('SMK3', 'BCDEFGHIJKKLLMM'), smo: seq('SMOK', 'ABCDEFGHIJKLMNOPQ'), exp: seq('EXPL', 'AABCDEFGHHH'), fir: seq('FIR5', 'ABCDEFGHIJKLMNOP'), spk: seq('SPKS', 'ABCDEFGHI'), shw: seq('SHWK', 'ACEGIKMOQ'), p7: seq('FX57', 'ABCDEFGHIJ'), p8: seq('FX58', 'ABCDEFGHIJ'), shell: seq('C4S2', 'ABCDEFGH'), brass: seq('C4S3', 'FGHABCDE'), bfg: seq('BFGB', 'ABCDEFG') };
 const dir = (o = t3) => o.set(R() - .5, R() - .5, R() - .5).normalize();
+export const FXH = {};                                         // boom.js hangs its explosions in here: this file has to load without the game around it
 export class Sprites {
   constructor(scene, low, tex = 'tex/gunfx.png?v=1.5.0', tab = null, size = null) {   // tab, size: another picture sheet; o.c tints it
-    this.low = low; this.tab = tab || FX; this.size = size || FXS; this.N = low ? 420 : 1000; this.L = []; this.now = []; const g = this.g = new THREE.InstancedBufferGeometry(), N = this.N; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    this.low = low; this.main = !tab; this.tab = tab || FX; this.size = size || FXS; this.N = low ? 420 : 1000; this.L = []; this.now = []; const g = this.g = new THREE.InstancedBufferGeometry(), N = this.N; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.a = {}; for (const k of ['iP', 'iS', 'iU', 'iC']) { const a = this.a[k] = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); } g.instanceCount = 0;
     const map = new THREE.TextureLoader().load(tex); map.colorSpace = THREE.SRGBColorSpace; map.magFilter = THREE.NearestFilter; map.minFilter = THREE.LinearFilter; map.generateMipmaps = false; map.flipY = false;
     this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { map: { value: map }, l: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: `#include <common>
@@ -34,13 +35,9 @@ vec4 t = texture2D(map,u); t.rgb *= cc; float a = t.a*k.x; if(a<.004) discard; g
   flame(p, s = .8) { this.add({ f: F.exp, t: 2, p, v: dir().multiplyScalar(1.2), s, m: 1, sx: R() < .5 ? -1 : 1 }); }
   wisp(p) { this.add({ f: F.smk, t: 1, p, v: dir().multiplyScalar(1.1), s: .3, a: .3, w: 2 }); }
   puff(p, up) { this.smoke(p, 1); this.add({ f: ['LENYA'], t: 2, p, s: .15, a: .4, m: 2 }); this.add({ f: R() < .5 ? F.p7 : F.p8, p, s: .6, m: 2 }); if (R() < .35) this.smoke(p, 1); }
-  boom(p, up, z = 1) {                                      // z: how many times bigger than a rocket blast
-    const e = t1.set(0, 1, 0).cross(up).normalize().clone(), n = up.clone().cross(e), lo = this.low, q = Math.sqrt(z), T = Math.round(q); for (const [a, b] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) this.add({ f: ['FLARB'], life: 6 * T, p: t2.copy(p).addScaledVector(e, a * 36 * z * U / 1000).addScaledVector(n, b * 36 * z * U / 1000), s: 2 * z, sy: .75, a: .4, k: .07 / T, m: 2 });
-    for (let i = 0; i < (lo ? 5 : 10) * T; i++) this.add({ f: F.spk, t: T, p, v: dir().multiplyScalar(1.1 * z), s: [.6, .7, .5, .8][i & 3] * z, r: R() * 6.28, m: 2 });
-    for (let i = 0; i < 4 * T; i++) { const v = dir().multiplyScalar(4.4 * z); if (v.dot(up) < 0) v.addScaledVector(up, -1.6 * v.dot(up)); this.add({ f: F.exp, t: T, p, v, s: 1.3 * z, m: 1, w: i > 3 ? R() * 5 : 0, sx: R() < .5 ? -1 : 1 }); for (let j = 0; j < (lo ? 1 : 2); j++) this.add({ f: F.smo, t: 3 * T, p: t2.copy(p).addScaledVector(v, .00006), v: dir().multiplyScalar(1.1 * z).addScaledVector(up, .8 * z), s: (3 + R() * .5) * q, a: .4, w: 2, sx: R() < .5 ? -1 : 1 }); }
-    this.add({ f: F.shw, t: T, p, s: 2 * z, a: .12, k: .01 / T, m: 2 }); this.add({ f: F.shw, t: T, p, s: 3 * z, a: .12, k: .01 / T, m: 2, w: 4 });
-  }
+  boom(p, up, z = 1) { FXH.boom?.(p, 6.5 * z ** .85, { up }); }          // z: how many times bigger than a rocket blast. The pictures and the rest: boom.js, which fills in FXH
   green(p, up) {                                             // the BFG ball lands
+    FXH.green?.(p, up);
     const e = t1.set(0, 1, 0).cross(up).normalize().clone(), n = up.clone().cross(e), lo = this.low; for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) this.add({ f: ['LEYSG'], life: 30, p: t2.copy(p).addScaledVector(e, a * 50 * U / 1000).addScaledVector(n, b * 50 * U / 1000), s: 1.6, a: .32, k: .011, m: 2 });
     this.add({ f: F.bfg, t: 2, p, s: 2.2, m: 1 }); this.add({ f: F.bfg, t: 2, p, s: 2.9, a: .75, m: 2, w: 8 }); for (const w of [0, 3, 6]) this.add({ f: F.shw, p, s: 3 + w * .5, a: .2, k: .012, m: 2, w }); for (let i = 0; i < (lo ? 30 : 90); i++) { const v = dir().multiplyScalar(i % 4 ? 11 : 22); if (v.dot(up) < 0) v.addScaledVector(up, -1.6 * v.dot(up)); this.add({ f: ['SPKGA'], life: 40, p, v, s: .1, a: 1, k: .024, m: 2, g: .15 }); }
     for (let i = 0; i < (lo ? 3 : 8); i++) this.add({ f: F.smo, t: 4, p, v: dir().multiplyScalar(2.2).addScaledVector(up, 1), s: 3 + R(), a: .3, w: 6 + i });
@@ -51,6 +48,7 @@ vec4 t = texture2D(map,u); t.rgb *= cc; float a = t.a*k.x; if(a<.004) discard; g
   spark(p, v, n, sp) { for (let i = 0; i < n; i++) this.add({ f: ['SPKOB'], life: 26, p, v: t3.copy(v).add(t2.set(rnd(sp), rnd(sp), rnd(sp))), s: .1, a: .9, k: .036, m: 2, g: .6, w: 1 }); }
   // toCam(p km) -> metres from the camera in world axes
   update(dt, cx) {
+    if (this.main) FXH.update?.(dt, cx);
     const P = this.a.iP.array, Z = this.a.iS.array, UV = this.a.iU.array, C = this.a.iC.array, T = this.tab, W = this.size, k = dt / TIC; let n = 0; if (this.F !== cx.F) { this.F = cx.F; this.L.length = 0; } this.m.material.uniforms.l.value = cx.light;
     const put = (f, x, y, z, s, a, m, r, sx, sy, c) => { const u = T[f]; if (!u || n >= this.N || a <= 0) return; const i = n++ * 4, w = u[2] * u[4] * s * U / 2, h = u[3] * u[4] * s * U / 2; P[i] = x; P[i + 1] = y; P[i + 2] = z; P[i + 3] = r; Z[i] = w * sx; Z[i + 1] = h * sy; Z[i + 2] = a; Z[i + 3] = m; UV[i] = u[0] / W[0]; UV[i + 1] = u[1] / W[1]; UV[i + 2] = u[2] / W[0]; UV[i + 3] = u[3] / W[1]; C[i] = c ? c[0] : 1; C[i + 1] = c ? c[1] : 1; C[i + 2] = c ? c[2] : 1; };
     this.L = this.L.filter(o => {

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { ATM, ATM_U } from './glsl.js'; import { LAMPS } from './torchu.js'; import { Q } from './planet.js'; import { R, cam, world } from './main.js'; import { baseRadius, dirOf } from './ephem.js'; import { PLACES, MU, hides, blocks } from './sites.js'; import { hull, solid, trace, slide, floorAt, FEET } from './hull.js'; import * as GA from './gash.js'; import * as RU from './ruin.js'; import * as SR from './streets.js';
 const V = THREE.Vector3, D = Math.PI / 180, KU = MU / 1000, SP = 1 / MU / 32, t1 = new V(), t2 = new V(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), UP = 39;      // KU: km in a map unit. SP: the player counts 32 units to the metre, the map 39.4. UP: one metre
+const DIGS = 24;          // the holes in the ground a place can show at once: the nearest ones
 const RING = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)]);
 const VERT = /* glsl */`
 #include <common>
@@ -35,7 +36,7 @@ const FRAG = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
 precision highp sampler2DArray;
-uniform sampler2DArray uTex; uniform sampler2D uLight; uniform float uInv, uTime; uniform vec4 uLamp, uTorchP[4]; uniform vec3 uTorchD[4]; uniform vec2 uNite;
+uniform vec4 uDig[${DIGS}]; uniform int uDigN; uniform sampler2DArray uTex; uniform sampler2D uLight; uniform float uInv, uTime; uniform vec4 uLamp, uTorchP[4]; uniform vec3 uTorchD[4]; uniform vec2 uNite;
 varying vec3 vRel, vN, vM; varying vec2 vUv; varying float vSky; flat varying vec3 vT;
 #ifdef PROP
 varying vec3 vC;
@@ -46,6 +47,7 @@ ${LAMPS}${GA.GLSL}${ATM_U}${ATM}
 void main(){
   #include <logdepthbuf_fragment>
   float scar = 0.;
+  for(int i = 0; i < uDigN; i++){ if(distance(vM, uDig[i].xyz) < uDig[i].w) discard; }
   #ifdef HOLES
   for(int i = 0; i < uHoleN; i++){ vec3 q = vM - uHoles[i].xyz; float l = length(q), k = l - bump(q/max(l,1e-3), uHoles[i])*uHoles[i].w; if(vM.z > uHoleZ[i]+.6){ if(k < 0.) discard; scar = max(scar, 1.-smoothstep(0.,5.+uHoles[i].w*.16,k)); } }
   #endif
@@ -67,7 +69,7 @@ void main(){
   o += alb*vec3(.40,.40,.46)*(.6+.4*max(dot(N,up),0.))*smoothstep(-.2,.0,s)*(1.-smoothstep(.12,.42,s))*uNite.y*mix(.3,1.,sky);          // the sky still lights the streets while the sun is low
   float dk = (1.-smoothstep(-.12,.06,s))*uNite.y; o += alb*(vec3(.15,.19,.27)*.34+vec3(.10,.066,.034))*(.5+.4*max(dot(N,up),0.))*dk*sky; o += alb*streetL(vRel/uInv, N, up)*.42*dk*mix(.25,1.,sky);                                  // moonlight
   vec3 X = vec3(0.); if(uLamp.w > 0.){ vec3 lv = uLamp.xyz - vRel/uInv; float ld = length(lv); X += vec3(1.,.95,.86)*uLamp.w*max(dot(N,lv/ld)*.8+.2,0.)*pow(max(0.,1.-ld/70.),2.)/(1.+ld*ld*.006); }
-  for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 lv = uTorchP[i].xyz - vRel/uInv; float ld = length(lv); if(ld > 110.) continue; vec3 l = lv/ld; X += vec3(1.,.94,.82)*uTorchP[i].w*smoothstep(.885,.975,dot(-l,uTorchD[i]))*max(dot(N,l)*.65+.35,0.)*(1.-smoothstep(55.,110.,ld))/(1.+ld*ld*.0017); }
+  for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 lv = uTorchP[i].xyz - vRel/uInv; float hi = step(6., uTorchP[i].w), ld = length(lv)/(1.+hi*2.); if(ld > 110.) continue; vec3 l = normalize(lv); X += vec3(1.,.94,.82)*(uTorchP[i].w-hi*6.)*smoothstep(.885-hi*.09,.975,dot(-l,uTorchD[i]))*max(dot(N,l)*.65+.35,0.)*(1.-smoothstep(55.,110.,ld))/(1.+ld*ld*.0017); }
   o += alb*X*.3; if(vT.y > .5){ vec3 g = texture(uTex, vec3(vUv, vT.y-1.)).rgb; o += g*mix(1.1,2.2,dk); }
   vec3 T, S = scatter(uCam, rd, dist, .5, T); { float n = uNite.y*(1.-smoothstep(-.12,.06,s)); T = mix(T, vec3(dot(T,vec3(.3333))), n*.85); S += vec3(.010,.016,.030)*(1.-T)*n; }
   gl_FragColor = vec4(o*T + S, vT.z);
@@ -75,22 +77,24 @@ void main(){
 const TO = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });          // the game draws into a picture like this one, and shaders are made for where they draw
 class Site {
   constructor(p, P) {
-    this.p = p; this.P = P; this.st = 0; const u = this.up = dirOf(p.lat, p.lon, new V()), a = p.lon * D; this.e = new V(-Math.sin(a), 0, -Math.cos(a)); this.n = new V().crossVectors(u, this.e); this.r = baseRadius(P.b, u) + p.up / 1000; this.c = u.clone().multiplyScalar(this.r); this.hw = p.half[0] / 1000; this.hh = p.half[1] / 1000;
+    this.p = p; this.P = P; this.st = 0; this.dug = { uDig: { value: Array.from({ length: DIGS }, () => new THREE.Vector4()) }, uDigN: { value: 0 } }; const u = this.up = dirOf(p.lat, p.lon, new V()), a = p.lon * D; this.e = new V(-Math.sin(a), 0, -Math.cos(a)); this.n = new V().crossVectors(u, this.e); this.r = baseRadius(P.b, u) + p.up / 1000; this.c = u.clone().multiplyScalar(this.r); this.hw = p.half[0] / 1000; this.hh = p.half[1] / 1000;
     this.g = new THREE.Group(); this.g.matrixAutoUpdate = false; this.g.matrix.makeBasis(this.e, this.n, u).scale(t1.set(KU, KU, KU)); const o = this.c.clone().addScaledVector(this.e, -p.at[0] * KU).addScaledVector(this.n, -p.at[1] * KU).addScaledVector(u, -p.z * KU); this.g.matrix.setPosition(o); this.o = o; this.g.visible = false;
   }
   loc(p, o = [0, 0, 0]) { const x = p.x - this.o.x, y = p.y - this.o.y, z = p.z - this.o.z, e = this.e, n = this.n, u = this.up; o[0] = (x * e.x + y * e.y + z * e.z) / KU; o[1] = (x * n.x + y * n.y + z * n.z) / KU; o[2] = (x * u.x + y * u.y + z * u.z) / KU; return o; }
   pos(q, o) { return o.copy(this.o).addScaledVector(this.e, q[0] * KU).addScaledVector(this.n, q[1] * KU).addScaledVector(this.up, q[2] * KU); }
   // over this place? Takes a position or only a direction
+  // the holes blown in the ground, in the map's own measure, for the shader. Only those that reach the level of the land
+  groundCuts(cam) { const F = this.P.dig, key = F?.list.length ? F.list.length + ':' + F.list[F.list.length - 1].x : ''; if (key === this.dugKey && cam.distanceToSquared(this.dugEye ||= new V()) < 4e-4) return; this.dugKey = key; (this.dugEye ||= new V()).copy(cam); const L = []; for (const c of key ? F.list : []) { if (!this.has(t2.set(c.x, c.y, c.z), c.r)) continue; const q = this.loc(c), r = c.r / KU; if (q[2] - r < 60 && q[2] + r > -40) L.push([(c.x - cam.x) ** 2 + (c.y - cam.y) ** 2 + (c.z - cam.z) ** 2, q[0], q[1], q[2], r]); } L.sort((a, b) => a[0] - b[0]); const n = Math.min(DIGS, L.length); for (let i = 0; i < n; i++) this.dug.uDig.value[i].set(L[i][1], L[i][2], L[i][3], L[i][4]); this.dug.uDigN.value = n; }
   // room for a car (w 1) or a lamp (w 2) on the street at p
   street(p, w) { if (!this.H) return false; const q = this.loc(p), b = this.bl, r = w === 1 ? 78 : 8, z0 = floorAt(this.H, q[0], q[1], 60, 60, this.bot); if (z0 === null || !(z0 < (w === 1 ? 3 : 12))) return false; for (const x of [-r, 0, r]) for (const y of [-r, 0, r]) { if (b.open(q[0] + x, q[1] + y)) return false; for (const z of w === 1 ? [14, 50] : [14, 60, 140, 280]) if (solid(this.H, [q[0] + x, q[1] + y, z])) return false; } return true; }
   has(p, m = 0) { const k = p.dot(this.up); if (k <= 0) return false; const f = this.r / k; return Math.abs(p.dot(this.e) * f) < this.hw + m && Math.abs(p.dot(this.n) * f) < this.hh + m; }
   real(q) { return Math.abs(q[0] - this.p.at[0]) * KU < this.hw && Math.abs(q[1] - this.p.at[1]) * KU < this.hh && q[2] < this.top; }      // beyond its sky the map counts as solid. Nothing there may stop anybody
   plane(p) { return p.length() * this.r / p.dot(this.up); }     // the level of the land, km from the centre
   floor(p, l, from = l) { const q = this.loc(p), z = Math.min(this.top, q[2] + Math.max(0, from - l) / KU), f = floorAt(this.H, q[0], q[1], z, UP, this.bot - 60); return f === null ? this.plane(p) : f !== f ? l : l + (f - q[2]) * KU; }          // inside a wall: his own level, never the roof. wall() gets him out
-  inside(p) { const q = this.loc(p); return q[2] < this.top && solid(this.H, q); }
+  inside(p) { const q = this.loc(p); return q[2] < this.top && solid(this.H, q) && !this.P.dugAt?.(p); }
   // the way out of a wall for something round, as City.wall
   wall(p, pad, lo, hi) {
-    const q = this.loc(p), r = pad / MU, z0 = q[2] - lo / KU + 1, z1 = q[2] + hi / KU; let out = null; if (z0 > this.top) return null;
+    const q = this.loc(p), r = pad / MU, z0 = q[2] - lo / KU + 1, z1 = q[2] + hi / KU; let out = null; if (z0 > this.top || this.P.dugAt?.(p)) return null;
     if (!this.real([q[0], q[1], z0])) return this.outer(p, q, r, [z0, (z0 + z1) / 2, z1]);
     for (let k = 0; k < 3; k++) {
       let bd = .02, best = null; for (const z of [z0, (z0 + z1) / 2, z1]) { const a = [q[0], q[1], z]; if (solid(this.H, a)) { best = this.free(a, r); bd = 0; break; } for (const [cx, cy] of RING) { const t = trace(this.H, a, [q[0] + cx * r, q[1] + cy * r, z]); if (t.f >= 1 || !this.real(t.p)) continue; const l = Math.hypot(t.n[0], t.n[1]); if (l < .3) continue; const nx = t.n[0] / l, ny = t.n[1] / l, d = Math.abs((t.p[0] - q[0]) * nx + (t.p[1] - q[1]) * ny); if (r - d > bd) { bd = r - d; best = [nx * bd, ny * bd]; } } }
@@ -106,6 +110,7 @@ class Site {
   move(m, dt, ev) {
     if (this.bl && RU.near(m.pos)) return false;          // next to a building of ours the common rules hold: they know its walls and stairs, and mine. The same beside a car
     if (this.bl && SR.by(m.pos)) return false;
+    if (this.P.dugAt?.(m.pos)) return false;                // in or over a hole blown in the ground: the common rules know its shape
     const v = m.v, vx = v.dot(this.e) * SP, vy = v.dot(this.n) * SP; t1.copy(m.pos).addScaledVector(this.e, vx * dt * KU).addScaledVector(this.n, vy * dt * KU); const was = this.has(m.pos), will = this.has(t1); if (!will && !was) return false; let q = this.loc(m.pos); if (q[2] > this.top - 80) return false; q[2] += FEET;
     if (!was) { const a = this.loc(t1); a[2] += FEET + 1; if (solid(this.M, a) && solid(this.M, [a[0], a[1], a[2] + 18])) { v.set(0, 0, 0); ev.hit = 1; return true; } return false; }              // walking in from outside, against the side of a building
     q = this.room(q); if (!q) return false; if (!will) { const b = this.loc(t1); b[2] = q[2]; const t = trace(this.M, q, b); if (t.f === 1 || !this.real(t.p)) return false; }        // out over the edge, onto the open land
@@ -115,7 +120,7 @@ class Site {
   hit(a, b, k) {
     const p = this.loc(a), q = this.loc(b), at = f => [0, 1, 2].map(i => p[i] + (q[i] - p[i]) * f), lo = [this.p.at[0] - this.hw / KU, this.p.at[1] - this.hh / KU, this.bot - 60], hi = [this.p.at[0] + this.hw / KU, this.p.at[1] + this.hh / KU, this.top]; let t0 = 0, t1 = k;
     for (let i = 0; i < 3; i++) { const d = q[i] - p[i]; if (Math.abs(d) < 1e-9) { if (p[i] < lo[i] || p[i] > hi[i]) return -1; continue; } const u = (lo[i] - p[i]) / d, w = (hi[i] - p[i]) / d; t0 = Math.max(t0, Math.min(u, w)); t1 = Math.min(t1, Math.max(u, w)); } if (t0 >= t1) return -1;      // only the stretch inside the map counts
-    const s = at(t0 + (t1 - t0) * 1e-6); if (solid(this.H, s)) return t0; const t = trace(this.H, s, at(t1 - (t1 - t0) * 1e-6)); return t.f < 1 ? t0 + t.f * (t1 - t0) : -1;
+    const s = at(t0 + (t1 - t0) * 1e-6), dug = f => this.P.dugAt?.(t2.copy(a).lerp(b, f)); if (solid(this.H, s)) return dug(t0) ? -1 : t0; const t = trace(this.H, s, at(t1 - (t1 - t0) * 1e-6)), f = t0 + t.f * (t1 - t0); return t.f < 1 && !dug(f) ? f : -1;          // where the ground is gone, nothing of the place stands in the way there
   }
   sight(a, b) { const f = this.hit(a, b, 1); return f < 0 ? 1 : Math.max(0, f - .0002 / Math.max(1e-9, a.distanceTo(b))); }
   // as far as a player gets from a towards b (both km), put on the floor there
@@ -129,7 +134,7 @@ class Site {
     const h = d.head, a = d.a, bl = this.bl; this.cars = h.cars || []; this.H = hull(d, 0); this.M = hull(d, 1); this.top = h.box[5] + 60; this.bot = h.box[2]; GA.hook(this); this.head = h; const P = this.P;
     const light = new THREE.Texture(d.light); light.flipY = false; light.generateMipmaps = false; light.minFilter = light.magFilter = THREE.LinearFilter; light.needsUpdate = true; this.free0 = [light];
     const T = d.tex.map(t => { if (!t.n) return null; const x = new THREE.DataArrayTexture(t.d, t.w, t.h, t.n); x.colorSpace = THREE.SRGBColorSpace; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.minFilter = THREE.LinearMipmapLinearFilter; x.magFilter = THREE.LinearFilter; x.generateMipmaps = true; x.anisotropy = 4; x.needsUpdate = true; x.onUpdate = () => { x.image.data = null; x.onUpdate = null; }; this.free0.push(x); return x; });
-    const mat = (tex, kind, prop, holes) => { const m = new THREE.ShaderMaterial({ defines: { STEPS: Math.min(8, P.def.STEPS), ATMO: 1, ...(kind === 1 ? { CUT: 1 } : {}), ...(prop ? { PROP: 1 } : {}), ...(holes ? { HOLES: GA.MAX } : {}), ...(this.falls.length ? { FALLS: this.falls.length, FALLZ: (bl.zg + 3).toFixed(1) } : {}) }, uniforms: { ...P.u, ...(this.falls.length ? { uSink: this.uSink } : {}), ...(holes ? { uHoles: { value: GA.zero() }, uHoleZ: { value: new Float32Array(GA.MAX) }, uHoleN: { value: 0 } } : {}), uTex: { value: T[tex] }, uLight: { value: light } }, vertexShader: VERT, fragmentShader: FRAG, side: kind || prop ? THREE.DoubleSide : THREE.FrontSide, transparent: kind === 2, depthWrite: kind !== 2 }); this.free0.push(m); return m; }, mats = {};
+    const mat = (tex, kind, prop, holes) => { const m = new THREE.ShaderMaterial({ defines: { STEPS: Math.min(8, P.def.STEPS), ATMO: 1, ...(kind === 1 ? { CUT: 1 } : {}), ...(prop ? { PROP: 1 } : {}), ...(holes ? { HOLES: GA.MAX } : {}), ...(this.falls.length ? { FALLS: this.falls.length, FALLZ: (bl.zg + 3).toFixed(1) } : {}) }, uniforms: { ...P.u, ...this.dug, ...(this.falls.length ? { uSink: this.uSink } : {}), ...(holes ? { uHoles: { value: GA.zero() }, uHoleZ: { value: new Float32Array(GA.MAX) }, uHoleN: { value: 0 } } : {}), uTex: { value: T[tex] }, uLight: { value: light } }, vertexShader: VERT, fragmentShader: FRAG, side: kind || prop ? THREE.DoubleSide : THREE.FrontSide, transparent: kind === 2, depthWrite: kind !== 2 }); this.free0.push(m); return m; }, mats = {};
     const mesh = (g, m, b, o) => { if (b) { g.boundingSphere = new THREE.Sphere(new V((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2), Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2); } else g.computeBoundingSphere(); const x = new THREE.Mesh(g, m); x.matrixAutoUpdate = false; x.renderOrder = o; this.free0.push(g); return x; }, gone = b => { b.onUpload(function () { this.array = null; }); return b; }, B = (x, n, norm) => gone(new THREE.BufferAttribute(x, n, norm));
     for (const c of h.chunks) { const g = new THREE.BufferGeometry(), [v, n] = c.v, [i, k] = c.i, s = (x, w) => x.slice(v * w, (v + n) * w); g.setAttribute('position', B(s(a.pos, 3), 3)); g.setAttribute('uv', B(s(a.uv, 2), 2)); g.setAttribute('aL', B(s(a.lm, 2), 2, true)); g.setAttribute('aT', B(s(a.tex, 2), 2)); g.setAttribute('aN', B(s(a.nor, 4), 4, true)); g.setIndex(B(bl ? rid(a, a.idx.slice(i, i + k), v, bl) : a.idx.slice(i, i + k), 1)); { const F = belongs(a, c, this.falls); if (F) g.setAttribute('aF', B(F, 1)); } const x = mesh(g, mats[c.kind * 100 + c.tex] ??= mat(c.tex, c.kind), c.box, c.kind === 2 ? 3 : 1); x.userData = { box: c.box, kind: c.kind, tex: c.tex }; this.g.add(x); }
     if (bl) { this.holed = (tex, kind) => mats['h' + (kind * 100 + tex)] ??= mat(tex, kind, 0, 1); for (const c of h.chunks) this.holed(c.tex, c.kind); this.g.add(mesh(patch(bl), this.con = mat(bl.con[0], 0, 1), null, 1)); { const f = this.falls; this.falls = []; this.heapMat = mat(bl.con[0], 0, 1); this.falls = f; } /* the rubble itself does not sink */ this.warmUp = [0, 1, 2].map(k => { const c = h.chunks.find(c => c.kind === k); if (!c) return null; const g = new THREE.BufferGeometry(), z = (n, w) => new THREE.BufferAttribute(new Float32Array(3 * w), w); for (const [n, w] of [['position', 3], ['uv', 2], ['aL', 2], ['aT', 2], ['aN', 4]]) g.setAttribute(n, z(n, w)); const x = mesh(g, this.holed(c.tex, k), null, 1); this.g.add(x); return x; }).filter(Boolean); { const g = new THREE.BufferGeometry(); for (const [n, w] of [['position', 3], ['uv', 2], ['aC', 4], ['aT', 2], ['aN', 4]]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * w), w)); const x = mesh(g, this.heapMat, null, 1); this.g.add(x); this.warmUp.push(x); } }
@@ -165,7 +170,7 @@ export class Sites {
   cuts(lat, lon) { return this.L.filter(s => s.p.cut && s.st === 2 && Math.abs(s.p.lat - lat) < .05 && Math.abs(s.p.lon - lon) < .05).map(s => s.p); }
   update(cam, now, low = Q.steps < 10) {
     this.last = now; this.watch ??= setInterval(() => { if (!document.hidden && performance.now() - this.last > 15000) { clearInterval(this.watch); this.watch = null; for (const s of this.L) if (s.st) s.drop(); } }, 5000);      // gone to another world: give the memory back
-    this.on = 0; let hole = null; for (const s of this.L) { s.step(); const d = t1.copy(cam).sub(s.c).length(); if (d < 30 && (!s.st || s.st === 3 && now > s.again)) s.load(low); else if (d > 80 && s.st === 2) s.drop(); if (s.st !== 2) continue; this.on++; s.g.visible = d < 14; if (s.props) s.props.visible = d < .7; if (s.p.hole && s.g.visible) hole = s; }
+    this.on = 0; let hole = null; for (const s of this.L) { s.step(); const d = t1.copy(cam).sub(s.c).length(); if (d < 30 && (!s.st || s.st === 3 && now > s.again)) s.load(low); else if (d > 80 && s.st === 2) s.drop(); if (s.st !== 2) continue; this.on++; s.groundCuts(cam); s.g.visible = d < 14; if (s.props) s.props.visible = d < .7; if (s.p.hole && s.g.visible) hole = s; }
     const u = this.P.u; if (hole) { m1.makeBasis(hole.e, hole.n, hole.up).transpose(); m2.makeRotationFromQuaternion(this.P.b.qInv); m1.multiply(m2); t1.copy(cam).sub(hole.c).multiplyScalar(1000); m1.setPosition(t1.dot(hole.e), t1.dot(hole.n), t1.dot(hole.up)); u.uSite.value.copy(m1); u.uSiteS.value.set(hole.hw * 1000, hole.hh * 1000); } else u.uSiteS.value.set(0, 0);
   }
 }

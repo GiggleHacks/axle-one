@@ -40,7 +40,7 @@ writeconfig, exec default.cfg
 
 `sv_` variables, `god`, `noclip`, `fly` and `give` only work alone: type `disconnect` first, `reconnect` to go back.
 
-On foot the game follows Quake 1: 320 units a second, friction 4, air control 30, 32 units to a metre. Hold jump to keep hopping (`cl_autohop 0` for one jump per press, as in Quake). Turning in the air while you hop builds speed. Each world's own gravity applies. An explosion pushes 8 units a second for every point of damage, and a quarter of your own blast hurts you, underground none of it. The push of your own rocket needs a jump first.
+On foot the game follows Quake 1: 320 units a second, friction 4, air control 30, 32 units to a metre. Jump and keep holding jump to fly on the jetpack; press jump again just before you land to chain hops (`cl_autohop 0` turns that off). Turning in the air while you hop builds speed. Each world's own gravity applies, except that on giant planets and stars you jump as on Earth. An explosion pushes 8 units a second for every point of damage, and a quarter of your own blast hurts you, underground none of it. The push of your own rocket needs a jump first.
 
 | Key | Gun | Damage |
 |---|---|---|
@@ -56,7 +56,7 @@ On foot the game follows Quake 1: 320 units a second, friction 4, air control 30
 | 0 | Lightning gun | a beam 24 metres long, about 115 a second |
 | . | Gauntlet | a saw for up close, 20 a bite, seven bites a second |
 
-`,` or a mouse side button is Duke's Mighty Boot (40 damage). The two ship guns fire lasers, also while driving. Trees can be blown up. `tools/add_guns.py`, `tools/add_mod_guns.py` (from the QCDE mod files), `tools/build_duke.py` and `tools/make_fx.py` rebuild the gun, boot and laser assets.
+The two ship guns fire lasers, also while driving. Trees can be blown up. `tools/add_guns.py`, `tools/add_mod_guns.py` (from the QCDE mod files) and `tools/make_fx.py` rebuild the gun and laser assets.
 
 ## Creatures, building and jumping out
 
@@ -109,7 +109,7 @@ node test/play/bakersfield.mjs            # PICS=1 also takes pictures
 
 ## The battle for Bakersfield
 
-SPAWN IN BAKERSFIELD on the start screen, `bakersfield` in the console or `?bakersfield` in the address drops you over the city by parachute. Two teams fight over five flags, points come from breaking things, and `G` calls an air strike when the bar is full.
+`bakersfield` in the console, or PLAY on the map, drops you over the city by parachute. Two teams fight over five flags, points come from breaking things, and `G` calls an air strike when the bar is full.
 
 - `src/front.js`: the rules, used by the server and by the game when you play alone: flags, spawn points, how long a flag takes, how a round is won. `src/frontline.js`: the drop, the flags, the points and the air strike on the screen.
 - `src/repair.js`: the city is cut into blocks of 160 m. A block is mended two hours after its first hit, once nobody has shot there for five minutes, and after three hours in any case. `MEND=1 node server/mp.mjs` makes it one minute, for tests.

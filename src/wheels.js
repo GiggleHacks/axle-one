@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 const V = THREE.Vector3, m4 = new THREE.Matrix4(), a = new V(), b = new V(), c = new V(), up = new V();
 export class Marks {                                        // a long ring of short dark strips laid on the ground
-  constructor(scene, low) { this.n = low ? 260 : 900; const g = new THREE.PlaneGeometry(1, 1); this.mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: .62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide }), this.n); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.count = 0; this.mesh.visible = false; scene.add(this.mesh); this.list = []; this.last = new Map(); this.A = new V(); this.b = null; }
+  constructor(scene, low) { this.n = low ? 320 : 1500; const g = new THREE.PlaneGeometry(1, 1); this.mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0x020202, transparent: true, opacity: .78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide }), this.n); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.count = 0; this.mesh.visible = false; scene.add(this.mesh); this.list = []; this.last = new Map(); this.A = new V(); this.b = null; }
   // id: which wheel, p: contact point (km, body axes), ground: fn(dir) -> radius km, w: strip width m
   add(id, body, p, ground, w = .5) {
     if (this.b !== body) { this.b = body; this.list.length = 0; this.last.clear(); } const l = this.last.get(id); if (!l) { this.last.set(id, p.clone()); return; } const d = l.distanceTo(p) * 1000; if (d < .45) return; this.last.set(id, p.clone()); if (d > 14) return;

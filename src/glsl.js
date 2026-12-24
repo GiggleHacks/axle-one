@@ -212,7 +212,7 @@ void main(){
   L += vec3(.75,.88,1.05)*day*.17*min(vW.w,1.); L = mix(L, L*.62+vec3(.05,.047,.042), inn); if(inn > .5 && (own > .01 || vW.w > 5.5)){ vec3 e = normalize(cross(uNorth, up)); L = vec3(1.,.90,.74)*(.50+.16*max(dot(N,up),0.)+.10*dot(N,e)+.07*dot(N,cross(up,e))) ; L = L*mix(.46,1.,day) + day*vec3(.10,.12,.15); }
   #endif
   if(uLamp.w > 0.){ vec3 lv = uLamp.xyz - vRel/uInv; float ld = length(lv); L += vec3(1.,.95,.86)*uLamp.w*max(dot(N,lv/ld)*.8+.2,0.)*pow(max(0.,1.-ld/70.),2.)/(1.+ld*ld*.006); }
-  for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 lv = uTorchP[i].xyz - vRel/uInv; float ld = length(lv); if(ld > 110.) continue; vec3 l = lv/ld; L += vec3(1.,.94,.82)*uTorchP[i].w*smoothstep(.885,.975,dot(-l,uTorchD[i]))*max(dot(N,l)*.65+.35,0.)*(1.-smoothstep(55.,110.,ld))/(1.+ld*ld*.0017); }   // flashlights
+  for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 lv = uTorchP[i].xyz - vRel/uInv; float hi = step(6., uTorchP[i].w), ld = length(lv)/(1.+hi*2.); if(ld > 110.) continue; vec3 l = normalize(lv); L += vec3(1.,.94,.82)*(uTorchP[i].w-hi*6.)*smoothstep(.885-hi*.09,.975,dot(-l,uTorchD[i]))*max(dot(N,l)*.65+.35,0.)*(1.-smoothstep(55.,110.,ld))/(1.+ld*ld*.0017); }   // flashlights
   #if defined(NIGHT) && !defined(BASE)
   if(uSL[0].w > 0.){ float k = 1.; 
   #ifdef CITY

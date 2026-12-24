@@ -52,7 +52,7 @@ function kit(a, b, suit) {
 // everyone in the same colours and suit shares one skin and one set of parts. The ones nobody wears are thrown away
 const ROBES = new Map(); function robe(l, space) { const { suit, a, b } = parts(l), s = space ? suit : -1, k = s + '/' + a + '/' + b; let r = ROBES.get(k); if (!r) ROBES.set(k, r = { k, n: 0, suit: s, m: skin(HUES[a], HUES[b], s), kit: s < 0 ? [] : kit(a, b, s) }); r.n++; return r; }
 function drop(r) { if (!r || --r.n > 0 || ROBES.size < 24) return; ROBES.delete(r.k); r.m.map.dispose(); r.m.emissiveMap?.dispose(); r.m.dispose(); for (const p of r.kit) p.g.dispose(); }
-// ---------------------------------------------------------------- one number for the other players: suit on 1, torch 1, look 10, gun 4, hits taken 3, kicks 3 bits
+// ---------------------------------------------------------------- one number for the other players: suit on 1, torch 1, look 10, gun 4, hits taken 3, swings 3 bits
 export const packLook = (space, torch, look, gun, pains, chops) => (space ? 1 : 0) + (torch ? 2 : 0) + look * 4 + (gun & 15) * 4096 + (pains & 7) * 65536 + (chops & 7) * 524288;
 export const readLook = n => ({ space: !!(n & 1), torch: !!(n & 2), look: n >> 2 & 1023, gun: n >> 12 & 15, pains: n >> 16 & 7, chops: n >> 19 & 7 });
 // ----------------------------------------------------------------

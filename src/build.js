@@ -131,8 +131,8 @@ export function blast(p, r, n) { for (const q of [...B.pieces]) { const mid = t3
 // ---------------------------------------------------------------- building
 function look() {                                             // where the thing would go: the first ground or deck your eye meets
   const d = t3.set(0, 0, -1).applyQuaternion(M.cam.quaternion); if (S.F.rot) d.applyQuaternion(S.F.b.qInv); d.normalize(); const eye = M.camF.clone(), p = new V(); let found = false;
-  for (let s = 1.2; s < 15; s += .25) { p.copy(eye).addScaledVector(d, s / 1000); if (p.length() <= floor(p, M.groundAt(p))) { found = true; break; } }
-  const up = p.clone().normalize(); if (!found) p.copy(S.man.pos).addScaledVector(S.man.h, .006); p.setLength(Math.max(M.groundAt(p), floorTop(p)));
+  for (let s = 1.2; s < 15; s += .25) { p.copy(eye).addScaledVector(d, s / 1000); if (p.length() <= (mpx.floor || floor)(p, M.groundAt(p))) { found = true; break; } }
+  const up = p.clone().normalize(); if (!found) p.copy(S.man.pos).addScaledVector(S.man.h, .006); p.setLength(Math.max(mpx.floor?.(p, M.groundAt(p)) ?? M.groundAt(p), floorTop(p)));
   let h = S.man.h.clone().applyAxisAngle(up, B.turn * Math.PI / 4); const it = ITEMS[B.item];
   if (it.lift) {                                             // a roof lies on the nearest wall, edge to edge with the roof beside it
     let q = null, d = 4.2; for (const w of B.pieces) if (w.it.k === 'roof' || w.it.k === 'wall') { const l = w.p.distanceTo(p) * 1000 - (w.it.k === 'roof' ? .8 : 0); if (l < d) { d = l; q = w; } }

@@ -2,14 +2,14 @@
 import { S, touch, near } from './main.js'; import { label as any, keysFor, show } from './cmd.js'; import { B } from './build.js';
 const label = (c, none = '') => { const k = c === '+attack' ? null : keysFor(c).find(k => !/^m(ouse|wheel)/.test(k)); return k ? show(k) : any(c, none); };          // the keyboard key first, if there is one
 const FOOT = [
-  [() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'walk'], ['+jump', 'jump, hold to keep hopping, again in the air: jetpack'], ['+jet', 'hold: fly with the jetpack'], ['+attack', 'shoot'], [() => '1-6', 'your guns (I: the ones you found)'], [() => 'G', 'drop a found gun'], ['reload', 'reload'], ['kick', 'kick'], [() => S.battle ? label('go') : '', 'air strike, when the bar is full'],
-  ['use', 'get in the ship, or into a car'], ['callship', 'call the ship to you'], ['build', 'build walls, lights, a beacon, a dome'], ['torch', 'flashlight'], ['view', 'see yourself, or not'],
-], CITY = FOOT0 => [...FOOT0.slice(0, 7), ['grapple', 'grappling hook, jump lets go'], ...FOOT0.slice(7)], FLY = [
+  [() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'walk'], ['+jump', 'jump, keep holding: jetpack'], ['+attack', 'shoot'], [() => '1-6', 'your guns (I: the ones you found)'], [() => 'G', 'drop a found gun'], ['reload', 'reload'], [() => S.battle ? label('go') : '', 'air strike, when the bar is full'],
+  ['use', 'get in the ship, or into a car'], ['callship', 'call the ship to you'], ['build', 'build walls, lights, a beacon, a dome'], ['torch', 'flashlight'], ['nightvision', 'night vision, in the dark'], ['view', 'see yourself, or not'],
+], CITY = FOOT0 => [...FOOT0.slice(0, 6), ['grapple', 'grappling hook, jump lets go'], ...FOOT0.slice(6)], FLY = [
   ['+jump', 'up'], ['+movedown', 'down'], [() => ['+forward', '+back'].map(c => label(c)).join(' '), 'forward, back'], [() => ['+moveleft', '+moveright'].map(c => label(c)).join(' '), 'turn'], ['+speed', 'hold: faster'], ['+attack', 'shoot'], ['use', 'jump out, with a parachute'], ['view', 'inside or outside'],
 ], FALL = [
   ['+jump', 'open the parachute, or cut it loose'], [() => ['+forward', '+back'].map(c => label(c)).join(' '), 'dive, or float'], [() => ['+moveleft', '+moveright'].map(c => label(c)).join(' '), 'steer'], ['+jet', 'hold: fly with the jetpack'], ['grapple', 'grappling hook'],
 ], DRIVE = [
-  [() => ['+forward', '+back'].map(c => label(c)).join(' '), 'drive, reverse'], [() => ['+moveleft', '+moveright'].map(c => label(c)).join(' '), 'steer'], ['+speed', 'hold: go faster'], ['+attack', 'fire the lasers'], ['+jump', 'take off'], ['use', 'get out and walk'], ['eva', 'jump out'], ['impulse 1', 'stand up and shoot'], ['view', 'inside or outside'], ['map', 'star map'],
+  [() => ['+forward', '+back'].map(c => label(c)).join(' '), 'drive, reverse'], [() => ['+moveleft', '+moveright'].map(c => label(c)).join(' '), 'steer'], ['+speed', 'hold: go faster'], ['+attack', 'fire the lasers'], ['+jump', 'take off'], ['+movedown', 'brake'], ['torch', 'high beams'], ['nightvision', 'night vision, in the dark'], ['use', 'get out and walk'], ['eva', 'jump out'], ['impulse 1', 'stand up and shoot'], ['view', 'inside or outside'], ['map', 'star map'],
 ], CAR = [
   [() => ['+forward', '+back'].map(c => label(c)).join(' '), 'drive, reverse'], [() => ['+moveleft', '+moveright'].map(c => label(c)).join(' '), 'steer'], ['+jump', 'handbrake'], ['+speed', 'hold: floor it'], ['help', 'horn'], ['radio', 'radio'], ['torch', 'headlights'], ['+attack', 'shoot out of the window'], ['use', 'get out, moving or not'], ['view', 'inside or outside'],
 ], SWIM = [

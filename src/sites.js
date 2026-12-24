@@ -9,8 +9,8 @@ export const PLACES = [
 export const mx = lat => 2 * Math.PI * R0 * 1000 * Math.cos(lat * D) / 360, my = 2 * Math.PI * R0 * 1000 / 360;       // metres in a degree of longitude, of latitude
 export const off = (s, lat, lon) => [(lon - s.lon) * mx(s.lat), (lat - s.lat) * my];
 export const hides = (s, lat, lon) => { const [x, y] = off(s, lat, lon); return Math.abs(x) < s.half[0] && Math.abs(y) < s.half[1]; };
-// nobody digs here: the place brings its own ground, whether it is loaded or not, so that everybody sees the same. p: a position on Earth, km
-export const kept = p => { const lat = Math.atan2(p.y, Math.hypot(p.x, p.z)) / D; if (Math.abs(lat - PLACES[0].lat) > .1) return false; const lon = Math.atan2(-p.z, p.x) / D; return PLACES.some(s => hides(s, lat, lon)); };
+// nobody digs here: the place brings its own ground, whether it is loaded or not, so that everybody sees the same. Downtown is open ground (hole): it can be blown up, and the place gives way. p: a position on Earth, km
+export const kept = p => { const lat = Math.atan2(p.y, Math.hypot(p.x, p.z)) / D; if (Math.abs(lat - PLACES[0].lat) > .1) return false; const lon = Math.atan2(-p.z, p.x) / D; return PLACES.some(s => !s.hole && hides(s, lat, lon)); };
 // levels the land in an elevation tile to meet the places in it. d: metres, 256 x 256. radius(lat, lon): km to sea level. Gives back d itself where there is nothing to do
 export function level(d, z, x, y, radius) {
   const n = 2 ** z, px = 40030174 / n / 256; let o = d; if (px > 90) return d; const lonAt = i => (x + (i + .5) / 256) / n * 360 - 180, latAt = j => Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + (j + .5) / 256) / n))) / D;

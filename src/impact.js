@@ -1,14 +1,14 @@
 // impact.js v1.2 - a ship that hits a world at speed: fireball, shock ring, rocks and soil thrown high and a dust cloud you can see from far off.
 // The rules and the crater's shape live in crater.js, the hole itself in dig.js. Here is what you see and hear, and what goes to the others.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, low } from './main.js'; import * as A from './arena.js'; import * as C from './crater.js'; import * as DG from './dig.js'; import * as DB from './debris.js'; import * as TR from './trail.js'; import * as snd from './audio.js'; import * as F from './fmt.js'; import { latOf, lonOf } from './ephem.js'; import { albedo } from './near.js'; import { tx, mp, body as bodyOf } from './mp.js';
+import * as M from './main.js'; import { S, low } from './main.js'; import * as A from './arena.js'; import * as C from './crater.js'; import * as DG from './dig.js'; import * as DB from './debris.js'; import * as TR from './trail.js'; import * as BM from './boom.js'; import * as snd from './audio.js'; import * as F from './fmt.js'; import { latOf, lonOf } from './ephem.js'; import { albedo } from './near.js'; import { tx, mp, body as bodyOf } from './mp.js';
 const V = THREE.Vector3, Q = THREE.Quaternion, R = Math.random, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, t1 = new V(), t2 = new V(), t4 = new V(), m4 = new THREE.Matrix4(), qa = new Q();
 const CAP = low ? 900 : 2600;
 let hud, world, group, puffs, attr, light, rockGeo, rockMat;
 const blasts = [], parts = [];
 
 export function init(h, w) {
-  DG.D.smash = rammed; hud = h; world = w; group = new THREE.Group(); w.scene.add(group); group.add(TR.init(w.scene));
+  DG.D.smash = rammed; hud = h; world = w; group = new THREE.Group(); w.scene.add(group); group.add(TR.init(w.scene)); BM.init(w.scene);
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); attr = {}; for (const k of ['iP', 'iC', 'iK']) { attr[k] = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); attr[k].setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, attr[k]); } g.instanceCount = 0;
   puffs = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
@@ -36,7 +36,7 @@ gl_FragColor = vec4(col*a, a*(1.-k.y)); }` })); puffs.frustumCulled = false; puf
 
 // one of each thing a crash and a trail draw, for warm.js: the card learns them on the title screen, not in the middle of the first crash
 export function spare() {
-  const g = new THREE.Group(), rocks = new THREE.InstancedMesh(rockGeo, rockMat, 1); rocks.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3); g.add(new THREE.Mesh(puffs.geometry, puffs.material), rocks, shockRing(), TR.spare()); return g;
+  const g = new THREE.Group(), rocks = new THREE.InstancedMesh(rockGeo, rockMat, 1); rocks.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3); g.add(new THREE.Mesh(puffs.geometry, puffs.material), rocks, shockRing(), TR.spare(), BM.spare()); return g;
 }
 
 // the colour of the soil here, linear
@@ -52,6 +52,8 @@ export function diving(up) {
   if (on) { const vn = -S.vel.dot(up); if (vn > .25 && S.navAlt / vn < 4 && S.time > (S.warnedDive || 0)) { S.warnedDive = S.time + 45; hud.toast('Pull up!', 'Let go of the boost or lift the nose, or you will hit the ground.', 'bad'); snd.play('bd_bepbep', .35, 1); } }
   return on;
 }
+// the ship hit the ground, or slid onto it: sparks, fire and tyre smoke at both wheels
+export const touch = (vn, vt) => BM.touch(vn, vt);
 // the ship ran into a building at p going vn m/s, wall leaning towards n: part of the building goes
 export function smash(p, n, vn) { const q = p.clone().addScaledVector(n, -.0045); DG.blast(q, n.clone().negate(), vn > 30 ? 9 : 2); }
 // the ship met the ground at vn m/s, or a building (wall). True when that was a crash, and there is nothing left to land
@@ -64,7 +66,7 @@ export function crash(up, vn, wall) {
   A.die('', [wall ? 'You flew into a building' : 'You hit the ground', `At ${F.num(Math.round(vn * 3.6))} km/h. ${roof ? 'That damage' : 'That hole'} is yours, and it stays for everyone to see. A new ship is on its way.`], true);
   S.dead = WATCH; S.crash = { town: (M.city()?.town(p) || 0) > 6, F: b, p: ground, up: up.clone(), side: back, R: C.sizeOf(vn), t: S.time }; return true;
 }
-const WATCH = 11;                                             // seconds you watch your own crater before the new ship
+const WATCH = 10;                                             // seconds you watch your own crater before the new ship
 // the camera for those seconds, drawing back from the blast. Sets q and at (km, frame axes)
 export function view(q, at) {
   const X = S.crash; if (!X) return false; if (!(S.dead > 0) || X.F !== S.F.b) { S.crash = null; return false; }
@@ -98,6 +100,7 @@ function noise(b, p, size) {
 function blast(b, p, size, ground, ram) {
   const P = world.planets.get(b), up = p.clone().normalize(), at = up.clone().multiplyScalar(P ? Math.min(P.terrain(p), p.length()) : p.length()), high = ram ? (p.length() - at.length()) * 1000 : 0, B = { b, at, ...basis(up), R: size, age: 0, soil: ram ? CONCRETE : soil(b, p), g: clamp(b.g || 1, 2, 14), C: new V(), E: new V(), U: new V(), N: new V(), rocks: [], sink: ground ? -size * .26 : 0 };
   blasts.push(B); if (blasts.length > (ram ? 8 : 4)) end(blasts.shift());
+  if (b === S.F.b && S.F.rot) { if (ram) BM.boom(p, size * 1.3, { up, quiet: 1, noGlow: 1 }); else { BM.boom(at, size * 2.3, { up, quiet: 1 }); for (let i = 0; i < 3; i++) BM.boom(at.clone().addScaledVector(B.e, (R() - .5) * size * 1.8 / 1000).addScaledVector(B.n, (R() - .5) * size * 1.8 / 1000), size * (.8 + R() * .7), { up, wait: .12 + i * .17 + R() * .1, quiet: 1 }); } }
   const k = (low ? .4 : 1) * (ram ? .4 : 1), s = size, dust = B.soil.map(x => Math.min(.62, x * 1.7 + .03)), dark = B.soil.map(x => x * .65);
   const put = (n, fn) => { for (let i = 0; i < n * k || i < 1; i++) { if (parts.length >= CAP) parts.shift(); parts.push({ B, age: 0, seed: R(), drag: 1, buoy: 0, grav: 0, minA: 0, push: 0, x: 0, y: B.sink * .5, z: 0, vx: 0, vy: 0, vz: 0, floor: B.sink, ...fn(i) }); parts[parts.length - 1].y += high; } };
   const ring = (min, max) => { const a = R() * 6.2832, r = min + R() * (max - min); return [Math.cos(a) * r, Math.sin(a) * r]; };

@@ -1,8 +1,9 @@
 // sentry.js v1.0 - Team Fortress's sentry gun: the original models and sounds, dropped on any world. Up to 10 a world, each one slower to earn than the last.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, toW, mpx } from './main.js'; import * as snd from './audio.js'; import { label } from './cmd.js';
+import * as M from './main.js'; import { S, toW, mpx } from './main.js'; import * as snd from './audio.js'; import { label } from './cmd.js'; import { cast } from './sight.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), qa = new QU(), R = Math.random, Y = new V(0, 1, 0);
 export const MAX = 10, WAIT = [2, 20, 35, 50, 70, 95, 125, 160, 200, 0];      // seconds before the next one, by how many are standing after this build
+const footing = p => { const g = M.groundAt(p); return mpx.floor ? mpx.floor(p, g) : g; };          // the ground, or whatever stands on it (a ledge in a core, a built floor)
 const HP = 180, RANGE = 42, TURN = 3.4, BUILD = 2;
 export const L = [];                                                          // every sentry, on whatever world it was left
 let grp, hooks, base, gunGeo, gunMat, baseMat, readyAt = 0, shotT = 0, told = 0, tipped = 0, walked = 0; const tracers = []; let ti = 0;
@@ -25,7 +26,7 @@ export async function init(scene, h) {
 }
 
 function lean(s) {                                          // stand square on the hill it is on, not level with the planet
-  const r = s.p.clone().normalize(), e1 = new V().crossVectors(s.face, r).normalize(), e2 = new V().crossVectors(r, e1), at = (e, k) => { const o = s.p.clone().addScaledVector(e, k / 1000); return o.setLength(M.groundAt(o)); };
+  const r = s.p.clone().normalize(), e1 = new V().crossVectors(s.face, r).normalize(), e2 = new V().crossVectors(r, e1), at = (e, k) => { const o = s.p.clone().addScaledVector(e, k / 1000); return o.setLength(footing(o)); };
   const n = at(e1, .6).sub(at(e1, -.6)).cross(at(e2, .6).sub(at(e2, -.6))).normalize(); if (n.dot(r) < 0) n.negate();
   s.up.copy(n); s.fwd.copy(s.face).addScaledVector(n, -s.face.dot(n)).normalize(); s.right.crossVectors(s.fwd, n);
 }
@@ -36,7 +37,7 @@ export function build() {
   if (mine.length >= MAX) return hooks.toast(`All ${MAX} sentry guns are up`);
   if (wait() > 0) { snd.play('bd_dryfire', .4, .8); return hooks.toast(`Next sentry in ${Math.ceil(wait())} s`); }
   const side = new V().crossVectors(m.h, m.pos).normalize(); let p;               // straight ahead, or beside the ones already there
-  for (const k of [0, 1.8, -1.8, 3.6, -3.6, 5.4, -5.4]) { const q = m.pos.clone().addScaledVector(m.h, .0032).addScaledVector(side, k / 1000); q.setLength(M.groundAt(q)); if (!mine.some(s => s.p.distanceTo(q) < .0015)) { p = q; break; } }
+  for (const k of [0, 1.8, -1.8, 3.6, -3.6, 5.4, -5.4]) { const q = m.pos.clone().addScaledVector(m.h, .0032).addScaledVector(side, k / 1000); q.setLength(footing(q)); if (!mine.some(s => s.p.distanceTo(q) < .0015)) { p = q; break; } }
   if (!p) return hooks.toast('Not enough room to build here');
   const up = p.clone().normalize(), fwd = m.h.clone().addScaledVector(up, -m.h.dot(up)).normalize(), root = new THREE.Group(), tri = new THREE.Mesh(base, baseMat), head = new THREE.Mesh(gunGeo[3], gunMat);
   tri.scale.setScalar(1.15); head.scale.setScalar(1.15); root.add(tri, head); grp.add(root);
@@ -60,13 +61,13 @@ export function update(dt, targets, fq) {
   if (!tipped && !told && S.mode === 'WALK' && !S.sea && !S.hop && (walked += dt) > 6) { tipped = 1; hooks.toast(`Press ${label('build')} to build`, 'Walls, lights and a sentry gun. It works on every planet.'); }
   for (const s of L) {
     s.root.visible = s.body === S.F.b && !!S.F.rot; if (!s.root.visible) continue;
-    s.age += dt; const rise = clamp(s.age / BUILD, 0, 1); s.p.setLength(M.groundAt(s.p)); if ((s.lt -= dt) <= 0) { s.lt = .5; lean(s); }
+    s.age += dt; const rise = clamp(s.age / BUILD, 0, 1); s.p.setLength(footing(s.p)); if ((s.lt -= dt) <= 0) { s.lt = .5; lean(s); }
     M.gun.toCam(s.p, s.root.position); s.root.position.addScaledVector(toW(s.up, t1), -(1 - rise) * .9);
     M.lookQ(s.fwd, s.up, s.root.quaternion); s.root.quaternion.premultiply(fq);
     if (rise < 1) continue;
     if ((s.think -= dt) <= 0) {                                               // nearest thing it can reach
       s.think = .2; let best = null, d = RANGE / 1000;
-      for (const t of targets) { if (t.dead) continue; const k = t.p.distanceTo(s.p); if (k < d) { d = k; best = t; } }
+      for (const t of targets) { if (t.dead) continue; const k = t.p.distanceTo(s.p); if (k < d && !(mpx.inside && cast(t1.copy(s.p).addScaledVector(s.up, .0012), t2.copy(t.p).addScaledVector(s.up, .0008), mpx.inside) >= 0)) { d = k; best = t; } }          // not at what stands behind a building
       if (best && !s.aim && vol(s.p)) snd.play('t_spot', .5 * vol(s.p));
       s.aim = best;
     }

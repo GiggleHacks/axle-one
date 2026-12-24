@@ -10,7 +10,7 @@ export class Pilot {
   wear(w) { this.outfit = w; this.q.dress(this.look, w === 'space'); }
   setLook(l) { if (l === this.look) return; this.look = l; this.wear(this.outfit); }
   shot(w) { if (w !== 8) this.q.fired(); }                  // 8 is the ship's laser
-  chop() { this.chops = (this.chops + 1) % 8; this.q.swing(); }          // a kick. With his gun away he swings the axe
+  chop() { this.chops = (this.chops + 1) % 8; this.q.swing(); }          // with his gun away he swings the axe
   hurt() { this.pains = (this.pains + 1) % 8; this.q.hurt(); }
   dispose() { this.q.dispose(); this.root.removeFromParent(); }
   // state: idle | walk | run | jump | swim | float | sit | grab. speed scales the cycle. aim: his gun is out, and points that far up

@@ -5,6 +5,17 @@ export const DEF = { sv_gravity: 800, sv_friction: 4, sv_stopspeed: 100, sv_maxs
 export const CV = { ...DEF }, KM = 1 / 32000, STEP = 18, ORG = 24, MID = 28;                              // ORG and MID: the player's origin and the middle of his box above his feet
 const up = new V(), old = new V(), t = new V(), nh = new V(), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const gravity = g => CV.sv_gravity * Math.min(25, Math.max(.0005, g)) / 9.81, apex = (g, m) => Math.sqrt(2 * gravity(g) * m * 32);      // apex: the push that carries you m metres high
+export const BIG = 12000, FLOOR = .6;          // km of radius from which a world is a giant; the least a world pulls on your boots
+// the gravity your legs feel, m/s2: the world's own. On giants and stars you jump as on Earth, and the tiniest moons still pull a little, or one hop would leave you floating for minutes
+export const footG = (g, R) => R >= BIG ? 9.81 : Math.max(FLOOR, g || 0);
+// the jetpack: jump and keep holding, or press again high up. It stays lit for as long as you hold. st: { t, on, no } kept between frames. taken: the parachute or the hook had this press
+export const JET_HOLD = .3;
+export function jetHold(st, up, air, dt, { high = false, taken = false } = {}) {
+  if (!up) { st.t = st.a = 0; st.on = st.no = false; return false; } if (!st.t) { st.no = taken; st.late = air; st.on = air && high; } st.t = (st.t || 0) + dt; st.a = air ? (st.a || 0) + dt : 0;          // late: pressed already in the air, which may only be the next hop asked for early
+  if (st.a > (st.late ? .45 : JET_HOLD)) st.on = true; return !!st.on && !st.no;
+}
+// the ship's wheels coming to rest, m/s: coasting she brakes by herself, hard is the brake held down. Never past standing still
+export const slow = (v, dt, hard) => Math.sign(v) * Math.max(0, Math.abs(v) * Math.exp(-dt * (hard ? 3.2 : 1)) - dt * (hard ? 18 : 4));
 export function accelerate(v, dir, wish, cap, acc, dt) { const add = Math.min(wish, cap) - v.dot(dir); if (add <= 0) return; v.addScaledVector(dir, Math.min(acc * dt * wish, add)); }   // the cap limits what you still gain, not how fast you may already be going: this is what makes strafe jumping work
 export function friction(v, dt) { const s = v.length(); if (s < 1) return v.set(0, 0, 0); return v.multiplyScalar(Math.max(0, s - dt * Math.max(s, CV.sv_stopspeed) * CV.sv_friction) / s); }
 // m: { pos, v (along the ground), vz (up), air, jh (jump still held) }   c: { wish (unit vector), speed, jump, hop (holding jump jumps again on every landing), jet, down, g }   e: { ground(pos), normal(pos), block(m, up) -> outward direction or null }
@@ -13,7 +24,7 @@ function step(m, c, e, dt, ev) {
   const v = m.v, G = gravity(c.g); up.copy(m.pos).normalize(); v.addScaledVector(up, -v.dot(up)); const wish = c.speed;
   if (!c.jump) m.jh = false; else if (!m.air && (c.hop || !m.jh)) { m.vz = Math.min(CV.sv_jumpspeed, apex(c.g, 60)); m.air = m.jh = true; ev.jump = 1; }          // jump comes before friction, so a hop timed on the landing keeps all its speed
   if (!m.air) { friction(v, dt); accelerate(v, c.wish, wish, 1e9, CV.sv_accelerate, dt); m.vz = 0; }
-  else { if (c.jet) { accelerate(v, c.wish, wish, 1e9, 2, dt); m.vz = Math.min(Math.max(448, m.vz), m.vz + Math.max(320, CV.sv_gravity * 15 / 9.81 - G) * (m.vz < 0 ? 2.2 : 1) * dt);          /* on heavy worlds it still lifts you, or a hole on Jupiter would be a grave */ } else accelerate(v, c.wish, wish, CV.sv_maxairspeed, CV.sv_airaccelerate, dt); m.vz -= G * dt * (c.jet ? 0 : 1); if (c.down) m.vz -= 288 * dt; }
+  else { if (c.jet) { accelerate(v, c.wish, wish, 1e9, 2, dt); m.vz = Math.min(Math.max(448, m.vz), m.vz + Math.max(320, CV.sv_gravity * 15 / 9.81 - G) * (m.vz < 0 ? 2.2 : 1) * dt);          /* on heavy worlds it still lifts you, or a hole on Jupiter would be a grave */ } else if (c.g < 1) { accelerate(v, c.wish, wish, 1e9, 3, dt); if (!wish) v.multiplyScalar(Math.exp(-dt * 1.2)); /* hardly any weight: the suit's jets steer and stop you */ } else accelerate(v, c.wish, wish, CV.sv_maxairspeed, CV.sv_airaccelerate, dt); m.vz -= G * dt * (c.jet ? 0 : 1); if (c.down) m.vz -= 288 * dt; }
   const s = v.length(); if (s > CV.sv_maxvelocity) v.multiplyScalar(CV.sv_maxvelocity / s); m.vz = clamp(m.vz, -CV.sv_maxvelocity, CV.sv_maxvelocity); if (e.hull?.(m, up, dt, ev)) return;                        // inside a hand made map its own walls and floors decide
   old.copy(m.pos); const r = old.length(), go = v.length() * dt; m.pos.addScaledVector(v, dt * KM).setLength(r + (m.air ? m.vz * dt * KM : 0)); const n0 = e.block(m, up); if (n0) { nh.copy(n0).addScaledVector(up, -n0.dot(up)); if (nh.lengthSq() > 1e-9) clip(v, nh.normalize()); ev.hit = 1; }
   let gr = e.ground(m.pos), h = (m.pos.length() - gr) / KM; const wall = n => { m.pos.copy(old); nh.copy(n).addScaledVector(up, -n.dot(up)); if (nh.lengthSq() > 1e-9) clip(v, nh.normalize()); else v.set(0, 0, 0); };

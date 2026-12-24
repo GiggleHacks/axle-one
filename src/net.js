@@ -39,3 +39,5 @@ export class Track {
     for (const [j, o] of V3) for (let c = j; c < j + 3; c++) { const d = (b[c] - a[c]) / h, m0 = z ? pch((a[c] - z[c]) / h0, h0, d, h) : d, m1 = y ? pch(d, h, (y[c] - b[c]) / h1, h1) : d; this[o][c - j] = a[c] * A + b[c] * D + h * (m0 * C + m1 * E); } for (const [j, o] of Q4) slerp(this[o], a, j, b, j, k); this.h = a[27] + (b[27] - a[27]) * k;
   }
 }
+// two people looking at each other: a and b where they stand, af and bf the way each faces (unit vectors), k how squarely (cosine)
+export function faceToFace(a, af, b, bf, k = .65) { const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, l = Math.hypot(x, y, z); if (!(l > 0)) return false; return (af.x * x + af.y * y + af.z * z) / l > k && -(bf.x * x + bf.y * y + bf.z * z) / l > k; }

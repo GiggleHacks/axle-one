@@ -1,7 +1,7 @@
 // monsters.js v1.0 - wild alien creatures: a few wander on every world, some are dug up from deep down, and very rarely a cry brings nine waves of them and then a chest.
 // Recovered from the live v1.12.4, whose source was never pushed: names and comments are new, the working is the same
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, cam, groundAt, small, solid, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as DG from './dig.js'; import { bleed, gibs } from './blood.js'; import { spawnRewardFountain } from './arsenal.js';
+import * as M from './main.js'; import { S, cam, groundAt, small, solid, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as DG from './dig.js'; import { bleed, gibs } from './blood.js'; import { spawnRewardFountain } from './arsenal.js'; import { cast } from './sight.js'; import { pace } from './spawns.js'; import { cellOf } from './repair.js';
 const V = THREE.Vector3, QU = THREE.Quaternion;
 let t1 = new V(), t2 = new V(), t3 = new V(), tu = new V(), qa = new QU(), R = Math.random, clamp = THREE.MathUtils.clamp, TIC = 1 / 35, VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', NONE = /[?&]noaliens/.test(location.search), WAVES = [2, 4, 6, 8, 16, 32, 64, 128, 250], PREP = [12, 18, 18, 20, 22, 24, 26, 28, 30], LONELY = new Set(["phobos", "deimos", "europa", "enceladus", "pluto", "triton", "mimas", "vesta", "ceres", "charon", "iapetus", "miranda", "oberon", "ariel", "umbriel", "rhea", "dione", "tethys"]), MON = { list: [], ready: false, live: [], bolts: [], wave: null, chest: null, kills: 0 }, texes = new Map(), grp, hud, world, plane, boltG, bar, hurtEl, onBody = "", nextAt = 0, stirredAt = -99;
 function hash(n) {
@@ -109,7 +109,7 @@ function clearAll() {
   MON.bolts.length = 0, MON.chest && (MON.chest.root.removeFromParent(), MON.chest = null), MON.wave && (MON.wave = null, bar.style.display = "none");
 }
 function stirred(n, t, e) {
-  if (NONE || !MON.ready || !S.F.rot || !S.F.b || MON.wave || e < 14 || S.time - stirredAt < 14 || MON.live.filter((l) => !l.dead && l.underground).length >= 3) return;
+  if (NONE || MON.calm?.() || !MON.ready || !S.F.rot || !S.F.b || MON.wave || e < 14 || S.time - stirredAt < 14 || MON.live.filter((l) => !l.dead && l.underground).length >= 3) return;
   let s = e > 180 ? 0.24 : e > 75 ? 0.17 : 0.11;
   if (R() > s) return;
   stirredAt = S.time;
@@ -117,12 +117,13 @@ function stirred(n, t, e) {
   if (!r) return;
   spawnMonster(r, n.clone(), { underground: true }) && (r.s?.see && snd.playUrl(r.s.see, 0.34, 0.85 + R() * 0.2), e > 75 && hud.toast("Something stirred in the deep...", `You uncovered a ${r.name} (${Math.round(e)} m deep)`));
 }
+const bako = () => S.F.b?.key === 'earth' && cellOf([S.man.pos.x, S.man.pos.y, S.man.pos.z]) !== null;          // Bakersfield, where they are thick on the ground
 function wander() {
   let n = S.F.b;
-  if (NONE || !MON.ready || !n || !S.F.rot || small(n) || !solid(n) || n.type === "star" || !afoot() || S.under > 8) return;
-  let t = LONELY.has(n.key) ? 1 : 2;
+  if (NONE || MON.calm?.() || !MON.ready || !n || !S.F.rot || small(n) || !solid(n) || n.type === "star" || !afoot() || S.under > 8) return;
+  const home = bako(), t = pace(n.key, home, LONELY.has(n.key)).cap;
   if (MON.live.filter((f) => !f.dead && !f.wave && !f.underground).length >= t) return;
-  let i = 52 + R() * 75, s = R() * Math.PI * 2, o = S.man, r = upOf(o.pos).clone(), a = new V().crossVectors(o.h, r).normalize(), l = o.pos.clone().addScaledVector(o.h, Math.cos(s) * i / 1e3).addScaledVector(a, Math.sin(s) * i / 1e3);
+  let i = home ? 32 + R() * 50 : 52 + R() * 75, s = R() * Math.PI * 2, o = S.man, r = upOf(o.pos).clone(), a = new V().crossVectors(o.h, r).normalize(), l = o.pos.clone().addScaledVector(o.h, Math.cos(s) * i / 1e3).addScaledVector(a, Math.sin(s) * i / 1e3);
   l.setLength(groundAt(l));
   let h = R() < 0.08 ? "ultra_rare" : "surface", u = choose(n.key, h);
   if (!u) return;
@@ -260,9 +261,9 @@ function shoot(n, t) {
 function bolts(n) {
   let t = S.man.pos.clone().addScaledVector(upOf(S.man.pos), 1e-3);
   for (let e = MON.bolts.length - 1; e >= 0; e--) {
-    let i = MON.bolts[e];
+    let i = MON.bolts[e]; const was = i.p.clone();
     i.t += n, i.p.addScaledVector(i.d, n / 1e3), M.gun.toCam(i.p, i.m.position), i.m.rotation.y += n * 8;
-    let s = afoot() && i.p.distanceTo(t) * 1e3 < 0.9, o = i.p.length() < groundAt(i.p);
+    let s = afoot() && i.p.distanceTo(t) * 1e3 < 0.9, o = i.p.length() < groundAt(i.p) || !!mpx.inside && cast(was, i.p, mpx.inside) >= 0;   // walls stop their shots as well as ours
     (s || o || i.t > 5) && (s && !S.god && hurtMe(i.dmg, i.p), o && M.gun.S.add({ f: ["LENBA"], life: 8, p: i.p, s: 0.4, a: 0.7, k: 0.08, m: 2, c: i.col.map((r) => r * 2) }), i.m.removeFromParent(), i.m.material.dispose(), MON.bolts.splice(e, 1));
   }
 }
@@ -292,7 +293,7 @@ function live(n, t, e, i) {
     }
     l && (u = n.beh === "charger" ? n.spd * 1.25 : n.spd, n.seenPlayer || (n.seenPlayer = 1, n.def.s?.see && a < 70 && snd.playUrl(n.def.s.see, 0.34 * nearness(n.p, 40), 0.9 + R() * 0.2)));
   }
-  let A = t1;
+  let A = t1; const was = MON.move && n.p.clone();          // gnosis.js steers its own round walls
   if (l) {
     let d = n.p.distanceTo(l) * 1e3;
     A.copy(l).sub(n.p), !n.fly && !n.underground && A.addScaledVector(o, -A.dot(o)), A.lengthSq() > 1e-10 && A.normalize();
@@ -305,7 +306,7 @@ function live(n, t, e, i) {
     let g = n.beh === "passive" && a < 24 ? 0.15 : u * 0.5;
     n.p.addScaledVector(A, g * t / 1e3);
   }
-  if (n.p.addScaledVector(n.kv, t / 1e3), n.kv.multiplyScalar(Math.exp(-t * 6)), !n.underground) {
+  if (n.p.addScaledVector(n.kv, t / 1e3), MON.move?.(n, was, t), n.kv.multiplyScalar(Math.exp(-t * 6)), !n.underground) {
     let d = groundAt(n.p);
     n.fly ? n.p.setLength(d + (n.alt + Math.sin(S.time * 2.2 + n.yaw) * 0.45) / 1e3) : n.p.setLength(d);
   }
@@ -325,7 +326,7 @@ function update(n) {
     (MON.live.length || MON.wave) && clearAll();
     return;
   }
-  onBody !== t.key && (clearAll(), onBody = t.key, nextAt = S.time + (t.key === 'earth' ? 18 + R() * 25 : 110 + R() * 160)), !MON.wave && afoot() && S.time > nextAt && (wander(), nextAt = S.time + (t.key === 'earth' ? 48 + R() * 65 : LONELY.has(t.key) ? 420 : 200 + R() * 260)), waves(n);
+  onBody !== t.key && (clearAll(), onBody = t.key, nextAt = S.time + pace(t.key, bako(), LONELY.has(t.key), R()).first), !MON.wave && afoot() && S.time > nextAt && (wander(), nextAt = S.time + pace(t.key, bako(), LONELY.has(t.key), R()).next), waves(n);
   let i = t.q, s = clamp(0.28 + 0.85 * world.lit * (0.25 + 0.75 * (world.day ?? 1)) + (S.torchOn ? 0.35 : 0), 0.32, 1.15);
   for (let o = MON.live.length - 1; o >= 0; o--) {
     let r = MON.live[o];
