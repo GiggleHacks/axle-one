@@ -29,7 +29,8 @@ export const SPECIAL = {
   },
   // ---- the Thumper: one blow at the ground under the cross, three holes deep, and everything with legs flies
   thump(p, d, w, own) {
-    const q = p.clone().addScaledVector(d, .02), [h, k] = this.near(p, q, own), g = this.ground(p, q, k, .5), f = g >= 0 ? g : h ? k : 1, at = p.clone().lerp(q, Math.min(1, f)), up = at.clone().normalize(), v = this.vol(at); snd.play('rel_thumper', v); S.shake = Math.max(S.shake, 2.6 * v); this.S.boom(at, up, 1.6);
+    let q = p.clone().addScaledVector(d, .02), [h, k] = this.near(p, q, own), g = this.ground(p, q, k, .5); if (own && !h && g < 0) { d = up0(p).negate(); q = p.clone().addScaledVector(d, .02); g = this.ground(p, q, 1, .5); }          // nothing under the cross: then the floor you stand on
+    const f = g >= 0 ? g : h ? k : 1, at = p.clone().lerp(q, Math.min(1, f)), up = at.clone().normalize(), v = this.vol(at); snd.play('rel_thumper', v); S.shake = Math.max(S.shake, 2.6 * v); this.S.boom(at, up, 1.6);
     for (let i = 0; i < (this.low ? 16 : 44); i++) { const a = i * 2.399, x = up.clone().cross(t3.set(.3, 1, .2)).normalize(), y = up.clone().cross(x), o = x.multiplyScalar(Math.cos(a)).addScaledVector(y, Math.sin(a)); emit(at.clone().addScaledVector(o, .001), o.clone().multiplyScalar(.024).addScaledVector(up, .003), .9, 1.6, [.7, .35, 1], .7); }
     if (!own) return; if (g >= 0) BW.burst(at, d, 3, 1.5); this.shock(at, 14, w.dmg);
   },
