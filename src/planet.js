@@ -152,6 +152,14 @@ export class Planet {
       dirOf(lat, lon, dir); let h;
       if (cap) h = cap < 0 ? 2.8 : 0; else if (dt) h = dem(fx, fy);
       else h = this.height(dir, lat, lon, cell, n);
+      // Keep Earth's coarse & fine terrain tiles flush at sea level under native NYC so Hudson/East River & Manhattan relief never clip
+      if (earth && !cap && lat > 40.25 && lat < 41.30 && lon > -74.55 && lon < -73.45) {
+        const pad = n.z < 10 ? 0.35 : 0.025;
+        const dy = lat < 40.665 ? (40.665 - lat) / pad : lat > 40.895 ? (lat - 40.895) / pad : 0;
+        const dx = lon < -74.060 ? (-74.060 - lon) / (pad * 1.2) : lon > -73.880 ? (lon - -73.880) / (pad * 1.2) : 0;
+        const t = Math.min(1, Math.hypot(dx, dy));
+        if (t < 1) h *= t * t * (3 - 2 * t);
+      }
       aH[q] = h; const r = baseRadius(b, dir) + h; P[q * 3] = dir.x * r - c.x; P[q * 3 + 1] = dir.y * r - c.y; P[q * 3 + 2] = dir.z * r - c.z;
       if (i > 0 && j > 0 && i < W - 1 && j < W - 1) { H[(j - 1) * (N + 1) + i - 1] = r; lo = Math.min(lo, h); hi = Math.max(hi, h); }
       const ci = Math.max(1, Math.min(W - 2, i)), cj = Math.max(1, Math.min(W - 2, j)); uv[q * 2] = (ci - 1) / N; uv[q * 2 + 1] = (cj - 1) / N; aG[q * 2] = (lon + 180) / 360; aG[q * 2 + 1] = (90 - lat) / 180; aD[q * 2] = (lon * D * R - ax) * 1000; aD[q * 2 + 1] = (lat * D * R - ay) * 1000;

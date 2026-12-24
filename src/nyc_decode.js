@@ -796,8 +796,8 @@ export class NYCCollider {
         if (p.z0 < z0) z0 = p.z0;
         if (p.z1 > z1) z1 = p.z1;
       }
-      const lowHit = y < minBase + Math.max(22, (maxTop - minBase) * 0.45);
-      const shouldCollapse = (isRam && r >= 5) || (b.hp <= 0 && lowHit) || r >= 18;
+      const lowHit = y < minBase + Math.max(30, (maxTop - minBase) * 0.55);
+      const shouldCollapse = (isRam && r >= 5) || (b.hp <= 0 && lowHit) || r >= 12;
       if (shouldCollapse) {
         const h = Math.max(4, maxTop - minBase);
         const rubbleY = minBase + Math.min(8, Math.max(2.2, h * 0.08));
