@@ -6,5 +6,5 @@ const [k1, k0] = await Promise.all([at(a, 12.0022, 8.592), at(b, 12.0022, 8.592)
 ok('without Overture Kano still has its own buildings', k0.n > 5000 && !k0.busy && !k0.jobs, k0); ok('with it there are far more', k1.n > k0.n * 1.8, k1); ok('each tile is drawn once', k1.meshes === k1.drawn, k1);
 const roof = await a.evaluate(() => { const c = AX.world.planets.get(AX.bodies.earth).city, t = [...c.t.values()].filter(t => t.top)[0]; return { rings: t.start.length - 1, tops: t.top.length, n: t.n }; }); ok('walls and roofs match what is drawn', roof.rings === roof.n && roof.tops === roof.n, roof);
 const [r1, r0] = await Promise.all([at(a, 25.9, 85.6), at(b, 25.9, 85.6)]); await a.snap('bihar-new'); await b.snap('bihar-old'); ok('rural Bihar is no longer empty', r1.n > 2000 && r1.n > r0.n * 3, [r1, r0]);
-const m1 = await at(a, 40.7549, -73.984); await a.snap('manhattan-new'); ok('Manhattan keeps its detail', m1.n > 9000, m1);
+const m1 = await at(a, 41.8819, -87.6290); await a.snap('manhattan-new'); ok('downtown keeps its detail', m1.n > 9000, m1);
 await g.end();

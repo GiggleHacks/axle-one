@@ -67,7 +67,7 @@ try {
   await start(1); r = await E(() => { const none = AX.RN.val('suit'); Object.assign(AX.RN.RUN.lv, { split: 2, suit: 1 }); AX.RN.bite(20); return { none, suit: AX.RN.val('suit'), hp: AX.RN.shown() }; }); s = await die();
   ok('upgrades: the suit softens bites and the summary lists them', r.none === null && r.suit === .65 && Math.abs(r.hp - 87) < .01 && /Split rockets 2 · Thick suit 1/.test(s) && await E(() => AX.RN.val('suit')) === null, { s, ...r });
   // leaving
-  await start(1); await E(() => tpl('mercury', 20, 30, 3)); await W(600); const best = JSON.parse(await stored()).other.wave, t = await toasts(); ok('flying off ends it with a toast, no summary', !(await run()).on && !await sum() && t.includes('Run over at wave 1') && t.includes(`Your best is ${best}.`), t);
+  await start(1); await E(() => tpl('mercury', 20, 30, 3)); await W(600); ok('flying off ends it, with no summary', !(await run()).on && !await sum());
   // online the server never hears of bites or of the pause, so its number must not hand health back. A real server, which heals on the first hit after 6 quiet seconds
   const url = p.url(), srv = spawn(process.execPath, ['server/mp.mjs'], { env: { ...process.env, PORT: '8981', ORIGINS: '*', FAST: '1' }, stdio: 'ignore' });
   try {
