@@ -1,7 +1,7 @@
 // gnosis.test.mjs - Planet Gnosis: the head turned into a world, the maze inside it, and the waves
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bake, radiusAt, height, dirAt } from '../src/gnosis-shape.js';
+import { grid, headRadius, spotOf, height, dirAt } from '../src/gnosis-shape.js';
 import { maze, core, flow, floor, push, solid, base, water, deck, segments, cellOf, centre, CELL, THICK, HALF, ANTE, TOWER, LEVEL, DOOR } from '../src/cave-maze.js';
 import { size, order, wave, director, step, wiped, ALARM, REST, STRATA, SEAL_AT, stratumAt, tierPool } from '../src/gnosis-waves.js';
 
@@ -9,20 +9,17 @@ import { size, order, wave, director, step, wiped, ALARM, REST, STRATA, SEAL_AT,
 const pos = [1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -2], uv = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1];
 const idx = [0, 2, 4, 4, 2, 1, 1, 2, 5, 5, 2, 0, 0, 4, 3, 4, 1, 3, 1, 5, 3, 5, 0, 3];
 
-test('the mesh becomes a radius for every direction, its front at lat 0 lon 0', () => {
-  const G = bake(pos, uv, idx, { w: 128, h: 64 });
-  assert.ok(G.r.every(r => r > 0), 'no direction left empty');
-  const at = (lat, lon) => radiusAt(G, ...dirAt(lat, lon));
-  assert.ok(at(0, 0) > 1.75 && at(0, 0) <= 2, `front ${at(0, 0)}`);          // a pointed nose, sampled beside its tip
-  assert.ok(Math.abs(at(0, 180) - 1) < .08, `back ${at(0, 180)}`);
-  assert.ok(Math.abs(at(89, 0) - 1) < .08, `top ${at(89, 0)}`);
-  const k = 32 * 128 + 64; assert.ok(G.uv[k * 2] > .9, 'the picture at the front is the nose tip');
+const flat = (w, h, px) => ({ width: w, height: h, data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => px[i % 4]) });
+const maps = (hi = 128) => ({ meta: { rMin: .57, rMax: 1.03 }, h: flat(16, 8, [hi, 0, 0, 255]), z: flat(16, 8, [255, 0, 0, 255]), f: flat(16, 8, [0, 0, 0, 255]) });
+test('the head: its face looks down -z, its crown is north, and higher in the height map is further out', () => {
+  const [, , , u, v] = spotOf(0, 0, -1); assert.ok(Math.abs(u - .5) < 1e-6 && Math.abs(v - .5) < 1e-6);
+  assert.ok(spotOf(0, 1, 0)[4] < .01);
+  assert.ok(headRadius(maps(200), 0, 0, -1) > headRadius(maps(100), 0, 0, -1));
 });
-test('height: follows the mesh, works without one, and is finite everywhere', () => {
-  const G = bake(pos, uv, idx, { w: 128, h: 64 });
-  assert.ok(height(G, 1, 0, 0, 30, 100) > height(G, -1, 0, 0, 30, 100) + 10);
-  for (let lat = -90; lat <= 90; lat += 30) for (let lon = -180; lon < 180; lon += 45) for (const g of [G, null]) assert.ok(Number.isFinite(height(g, ...dirAt(lat, lon), 30)));
+test('height: finite everywhere, with the maps and without', () => {
+  for (const g of [grid(maps(), 64, 32), null]) for (let lat = -90; lat <= 90; lat += 15) for (let lon = -180; lon <= 180; lon += 30) { const d = dirAt(lat, lon), h = height(g, d[0], d[1], d[2], 30, .002); assert.ok(Number.isFinite(h) && Math.abs(h) < 15, lat + ' ' + lon + ' ' + h); }
 });
+
 test('the maze: every cell, vault and mouth has a way to the middle', () => {
   for (let seed = 1; seed < 20; seed++) {
     const m = maze(seed), to = 7 * m.n + 7, next = flow(m, to);

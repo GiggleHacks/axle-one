@@ -162,7 +162,7 @@ function makeRig(scene) {
 }
 function top(dt) {          // on foot under the sky, or in your own hole
   const m = S.man, up = t1.copy(m.pos).normalize(), depth = (terrain(m.pos) - m.pos.length()) * 1000;
-  if (depth < 1 && !m.air && (!rig.p || rig.p.distanceTo(m.pos) > .35)) { rig.p = m.pos.clone().addScaledVector(m.h, .022); rig.p.setLength(groundAt(rig.p)); rig.h.copy(m.h); if (!seededTop && AR.ready) { seededTop = true; for (let i = 0; i < 6; i++) seed(near(m.pos, .008 + R() * .014), i < 4 ? 1 : 2); hud.toast('Planet Gnosis', 'Quiet, for now. The beacon ahead marks a drill. Or dig your own way down.'); } }
+  if (depth < 1 && !m.air && (!rig.p || rig.p.distanceTo(m.pos) > .35)) { rig.p = m.pos.clone().addScaledVector(m.h, .022); rig.p.setLength(groundAt(rig.p)); rig.h.copy(m.h); if (!seededTop && AR.ready) { seededTop = true; for (let i = 0; i < 18; i++) seed(near(m.pos, .004 + i * .0022), i < 8 ? 1 : i < 16 ? 2 : 3); hud.toast('Planet Gnosis', 'Quiet, for now. The beacon ahead marks a drill. Or dig your own way down.'); } }
   const k = stratumAt(depth), dug = depth > 3 && DG.near(m.pos, .008);          // your own digging, not a valley
   if (dug && k > deepest && !m.air) { deepest = k; layer(k); }
   if (dug && depth >= SEAL_AT) return breach();
@@ -190,6 +190,8 @@ function deeper(dt) {          // inside the sealed room and the core
   const w = water(CV.C, L.x, L.z), spring = CV.roomAt('spring'); if (w && L.y < w.surf && Math.hypot(L.x - spring[0], L.z - spring[1]) < 20) heal(dt * 6);
   if ((fishT -= dt) <= 0) { fishT = 7 + R() * 12; sfx('gn_fish', .3, .9 + R() * .4); }
 }
+// down there the lights bleed into the dark, as far as the bloom lets them
+function shine(on) { const b = M.env?.comp?.passes.find(q => q.strength !== undefined); if (b) [b.strength, b.radius, b.threshold] = on ? [.42, .55, .85] : [.13, .45, 1.5]; }
 // the long echo of a great hollow: what you fire and break comes back off the far wall
 function reverb(on) {
   if (on && !rev) { const o = snd.out('sfx'), g = snd.graph(); if (!o || !g.master) return; const ac = o.ac, n = ac.sampleRate * 3.4 | 0, b = ac.createBuffer(2, n, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = Math.floor(ac.sampleRate * .03); i < n; i++) d[i] = (R() * 2 - 1) * (1 - i / n) ** 3.2 * .6 + (R() < .0004 ? (R() - .5) * (1 - i / n) * 3 : 0); }          // glints off the crystals
@@ -229,8 +231,9 @@ export function update(dt) {
   if (core !== inside) {
     inside = core; if (core) { CV.build(world.scene); view = S.view; S.view = 1; body.d.step = 'core'; } else { S.view = view; delete body.d.step; }
     for (const u of tracked) if (!u.dead) u.p.copy(put(u.def));          // whatever is after you follows you in, and out
-    reverb(core);
+    reverb(core); shine(core);
   }
+  if (core) M.R && (M.R.toneMappingExposure = 1.05);
   CV.group.visible = core; LD.group.visible = !core && S.navAlt < 1.5; rig.g.visible = !core && !!rig.p && rig.p.distanceTo(M.camF) < 3;
   let L = null;
   if (core) {
