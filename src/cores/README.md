@@ -143,7 +143,10 @@ For one world only. Called when the chamber is drawn; return `{update(), shot(so
 - Read: `ctx.t`, `ctx.dt`, `ctx.R`, `ctx.floor` (y of the floor), `ctx.me {x, y, z, speed, inside, onFloor, air, tag}`, `ctx.firing`, `ctx.battle()`, `ctx.rng()`, `ctx.THREE`, `ctx.def`, `ctx.U` (light uniforms, for `art.mat(U, color, ...)`)
 - Add to the scene: `ctx.add(object3d)` or `ctx.content`. Freed for you.
 - Act on the player: `push(x,y,z)` (m this frame), `launch(m/s)`, `kick(m/s)`, `slow(k)`, `slip(k)`, `hurt(hp)`, `drain(hp/s)`, `shake(a)`, `roll(rad)`, `muffle(bool)`, `flip()`, `toast(title, text)`
+- Also: `gravity(k)` (this frame's share of the chamber's gravity), `heal(hp)`, `ambience(name)` (which of the world's looping sounds is the bed), `flipped`, `fixed` (scene group for the way down, in `me.local` coordinates). An `orbit` mover may add `rise` (fraction of R): its circle is tilted, a track to ride
 - Act on the place: `light(factor)` and `flare(extra)` (this frame), `wake(n, at)` (creatures), `sound(name, at, {v, ref, rate})`, `target({pos, r, onShot(dmg)})` (something shootable; `pos` is a Vector3 you may move)
+
+- Own solids and looks: `solid({t:'box'|'cyl'|'ring'|'ball', ...})` (chamber metres; returns its place, move it to move it; `s.off = true` removes it), `mat(color, {glow, alpha, grain, vein, veinC})` (lit by the core's own light), `stagesLeft()` (seal stages still standing)
 
 `step()` returns a sound name for the footstep, `''` for silence, or nothing for the usual.
 

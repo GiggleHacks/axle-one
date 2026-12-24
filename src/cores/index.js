@@ -30,7 +30,7 @@ export function init(h, w) {
   const struck = mpx.struck; mpx.struck = (w2, p, d, dmg) => w2?.core ? shot(w2.core, p, Math.min(80, dmg * 13)) : struck?.(w2, p, d, dmg);
   const drones = mpx.drones, dhit = mpx.dhit; mpx.drones = () => { const d = drones ? drones() : [], c = CO.cur; return c?.targets.length ? [...d, ...c.targets.filter(t => !t.off)] : d; }; mpx.dhit = (o, w2, n) => o.coreT ? o.coreT(w2 === 24 ? n : w2 === 2 || w2 === 12 ? 0 : ({ 0: 13 * n, 3: 38, 5: 45, 8: 28, 9: 18, 10: 16, 13: 24 * n, 14: 45, 15: 95 * n, 17: 26 }[w2] ?? 20 * n)) : dhit?.(o, w2, n);          // rockets and BFG balls count once, by their blast
   const blast = mpx.blast; mpx.blast = (p, r, dmg) => { boomAt(p, r, Math.min(400, dmg * 4)); blast?.(p, r, dmg); };
-  mpx.gee = (p, g) => { const c = CO.cur; if (!c) return g; G.toLocal(c.F, p, L); return Math.hypot(L.x, L.y - c.yc, L.z) < c.R ? c.def.chamber.gravity : g; };
+  mpx.gee = (p, g) => { const c = CO.cur; if (!c) return g; G.toLocal(c.F, p, L); return Math.hypot(L.x, L.y - c.yc, L.z) < c.R ? c.def.chamber.gravity * (c.gk ?? 1) : g; };
   mpx.normal = p => { const c = CO.cur; if (!c) return null; G.toLocal(c.F, p, L); const f = G.floorUnder(c.solids, L.x, L.z, L.y, .8); return f.on && L.y - f.top < .8 ? p.clone().normalize() : null; };
   mpx.step = () => { const c = CO.cur; if (!c || !(c.inside || c.deep > 3)) return undefined; for (const t of c.twists) { const s = t.step?.(); if (s !== undefined) return s; } return `step_${c.def.footstep}${1 + (Math.random() * 3 | 0)}`; };
   mpx.wind = (p, d, dt) => { const c = CO.cur; if (!c?.inside || !c.windNow.lengthSq()) return; G.toLocal(c.F, p, L); if (Math.hypot(L.x, L.y - c.yc, L.z) < c.R) d.addScaledVector(bodyOf(c, c.windNow, t2), dt * 4); };
@@ -122,7 +122,7 @@ function lay(c, p, i) {
 function place(c) {
   const t = S.ms / 1000 % 1e5; for (const q of c.cham) {
     const m = q.p?.move, h = q.home, at = q.at ||= { x: 0, y: 0, z: 0 }, sign = q.up ? -1 : 1; at.x = h.x; at.y = h.y; at.z = h.z; q.ang = 0;
-    if (m?.type === 'spin') q.ang = sign * m.speed * t % TAU; else if (m?.type === 'bob') at.y += sign * m.amp * Math.sin(t / m.period * TAU); else if (m?.type === 'orbit') { const a = m.speed * t + Math.atan2(h.z, h.x), r = m.radius ? m.radius * c.R : Math.hypot(h.x, h.z); at.x = Math.cos(a) * r; at.z = Math.sin(a) * r * sign; }
+    if (m?.type === 'spin') q.ang = sign * m.speed * t % TAU; else if (m?.type === 'bob') at.y += sign * m.amp * Math.sin(t / m.period * TAU); else if (m?.type === 'orbit') { const a = m.speed * t + Math.atan2(h.z, h.x), r = m.radius ? m.radius * c.R : Math.hypot(h.x, h.z); at.x = Math.cos(a) * r; at.z = Math.sin(a) * r * sign; if (m.rise) at.y += m.rise * c.R * at.z / r; }          // rise: the circle they go round is tilted
     q.s.x = at.x; q.s.y = c.yc + (c.flip ? -at.y : at.y); q.s.z = c.flip ? -at.z : at.z; if (q.mesh) { q.mesh.position.set(at.x, at.y, at.z); q.mesh.rotation.set(q.up ? Math.PI : 0, q.up ? -q.ang : q.ang, 0, 'YXZ'); }
   }
   c.solids.length = 0; for (const s of c.static) c.solids.push(s); for (const q of c.cham) c.solids.push(q.s); if (c.propSolids) for (const q of c.propSolids) { q.s.y = c.yc + (c.flip ? -q.y : q.y); q.s.z = c.flip ? -q.z : q.z; c.solids.push(q.s); }
@@ -154,7 +154,7 @@ function show(c) {
   twists(c); seat(c, true); apply(c);
   if (typeof snd.preload === 'function') snd.preload([...Object.keys(def.sounds).map(k => `core_${def.key}_${k}`), ...Object.keys(COMMON).map(k => 'core_' + k), ...[1, 2, 3].map(i => `step_${def.footstep}${i}`)]);
 }
-function hide(c) { if (!c.vis) return; const i = world.hide.indexOf(c.vis.root); if (i >= 0) world.hide.splice(i, 1); A.free(c.vis.root); c.vis = null; c.twists.length = 0; c.targets.length = 0; c.propSolids = null; c.vault.length = 0; c.was = null; for (const q of c.cham) q.mesh = null; for (const q of c.plugs) q.mesh = null; c.static = c.static.filter(s => s.tag !== 'pylon'); if (c.U) c.U = null; }
+function hide(c) { if (!c.vis) return; const i = world.hide.indexOf(c.vis.root); if (i >= 0) world.hide.splice(i, 1); A.free(c.vis.root); c.vis = null; c.twists.length = 0; c.targets.length = 0; c.propSolids = null; c.vault.length = 0; c.was = null; c.cham = c.cham.filter(q => !q.own); for (const q of c.cham) q.mesh = null; for (const q of c.plugs) q.mesh = null; c.static = c.static.filter(s => s.tag !== 'pylon'); if (c.U) c.U = null; }
 function vaultPlaces(c) {
   const v = c.def.vault, n = v.count, out = [];
   for (let i = 0; i < n; i++) {
@@ -198,6 +198,9 @@ function twists(c) {
     along: (strata, every) => { const out = [], g = c.groundY, top = g(c.seal.x, 0) - c.yc; for (let d = 12; d < top; d += every) if (strata.includes(R.stratumAt(def, d * R.sealDepth(def) / top))) out.push(G.atDepth(c.path, g, d)); return out; },
     each: k => { for (const t of c.twists) t[k]?.(); }, flip: () => { if (!c.inside || !walkingNow()) return; const h = c.yc - G.toLocal(c.F, S.man.pos, L).y + 16; if (h > 0) { S.man.vz = Math.max(S.man.vz, Q1.apex(def.chamber.gravity, h)); S.man.air = true; } },          // flung past the middle: the turning over does the rest
     add: o => v.content.add(o),
+    gravity: k => c.gk = k, heal: n2 => { if (!S.dead) S.hp = Math.min(100, S.hp + n2); }, ambience: n2 => c.amb = n2, get flipped() { return c.flip; },          // gravity: this frame's share of the chamber's. ambience: which of its sounds is the bed
+    mat: (color, o) => A.mat(v.U, color, o), stagesLeft: () => R.stageCount(def) - R.stageOf(def, c.st),          // for a world's own pieces: lit by the core's light, and whether its door still stands
+    solid: s => { const q = { s, home: { x: s.x || 0, y: s.y || 0, z: s.z || 0 }, own: true }; c.cham.push(q); return q.home; },          // something of a world's own to stand on or walk into (chamber metres). Move the returned place to move it; s.off takes it away
   };
   for (const [i, spec] of def.twists.entries()) { x.rng = R.rng(def.key + ':twist' + i); c.twists.push(TWIST[spec.use](x, spec)); n++; }
   if (def.custom) { x.rng = R.rng(def.key + ':custom'); const h = def.custom(x); if (h) c.twists.push(h); }          // a world's own code
@@ -285,7 +288,7 @@ function draw(c, l, under, walking, dt) {
   toW(G.toWorld(c.F, 0, c.yc, 0, t1).sub(M.camF), U.uHeart.value).multiplyScalar(1000); toW(t1.set(...c.F.u), U.uUp.value); if (c.flip) U.uUp.value.negate();
   seat(c, false); contentOf(c, l, t1); const me = c.me, mv = t2.copy(t1).sub(c.was ||= t1.clone()); c.was.copy(t1);
   me.x = t1.x; me.y = t1.y; me.z = t1.z; me.local = l; me.speed = dt > 0 ? Math.min(60, mv.length() / dt) : 0; me.inside = c.inside && walking; me.air = m.air; me.onFloor = walking && !m.air; me.tag = me.onFloor ? G.floorUnder(c.solids, l.x, l.z, l.y + .1, .5).on?.tag || null : null;
-  c.pulse = 1; c.roll = 0; x.t = S.ms / 1000 % 1e5; x.dt = dt; x.firing = walking && !!(I.lmb || I.hold.fire) && !!M.gun.on; if (x.firing) c.shotT = S.time;
+  c.pulse = 1; c.roll = 0; c.gk = 1; x.t = S.ms / 1000 % 1e5; x.dt = dt; x.firing = walking && !!(I.lmb || I.hold.fire) && !!M.gun.on; if (x.firing) c.shotT = S.time;
   if (under || c.inside) for (const t of c.twists) t.update();
   if (c.roll) S.turn = c.roll; c.lastV = (c.lastV || new V()).copy(m.v);
   c.flare = Math.max(0, c.flare - dt * 1.5); U.uPulse.value = c.pulse + c.flare; U.uTime.value = S.time % 1000; U.uFill.value = S.torchOn ? .3 : .55;
@@ -299,7 +302,7 @@ function draw(c, l, under, walking, dt) {
 // heat, cold and pressure, the sound of the place
 function ambient(c, l, under, dt) {
   const def = c.def, depth = c.deep * R.sealDepth(def) / Math.max(1, c.groundY(c.seal.x, 0) - c.yc), k = under ? (c.inside ? 1 : .7) : clamp(1 - Math.hypot(l.x - c.mouth.x, l.z - c.mouth.z) / 90, 0, 1) * .3;
-  looped = `core_${def.key}_amb`; snd.loop(looped, k * .75, 1, 1.4, 'amb'); const wet = c.inside ? .5 : .22, room = under ? def.reverb + wet : ''; if (room !== roomK) { roomK = room; snd.room?.(under ? def.reverb : '', wet); }
+  const bed = `core_${def.key}_${c.amb || 'amb'}`; if (looped && looped !== bed) snd.loop(looped, 0); looped = bed; snd.loop(looped, k * .75, 1, 1.4, 'amb'); const wet = c.inside ? .5 : .22, room = under ? def.reverb + wet : ''; if (room !== roomK) { roomK = room; snd.room?.(under ? def.reverb : '', wet); }
   if (under && !c.inside) { const cl = R.climate(def, depth), i = R.stratumAt(def, depth), s = def.strata[i]; c.clim = cl; if (s.story && !said.has(def.key + i)) { said.add(def.key + i); hud.toast(s.name, s.story); } const d = R.drain(cl.hazard, def.difficulty); if (d) c.draining = Math.max(c.draining || 0, d); } else c.clim = null;
   if (under && c.inside && !said.has(def.key + 'in')) { said.add(def.key + 'in'); hud.toast(def.name, def.story?.enter || '', 'good'); }
   if (c.deep > 1 && !said.has(def.key + 'mouth') && Math.hypot(l.x - c.mouth.x, l.z - c.mouth.z) < 40) { said.add(def.key + 'mouth'); hud.toast(`Into ${def.name}`, def.story?.mouth || ''); }
