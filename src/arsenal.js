@@ -107,7 +107,7 @@ function page() {
 #arsenal .it .bt button.eqb{background:#34d6f4;border-color:#34d6f4;color:#041c26}
 #arsenal .it .bt button.drb:hover{border-color:#ff7a59;color:#ff7a59}
 #arsenal .empty{grid-column:1/-1;text-align:center;color:#7fa3ba;padding:36px 12px;line-height:1.7}
-#ars-btn{display:none;position:fixed;left:var(--pad,18px);bottom:78px;z-index:6;font:700 11px "JetBrains Mono",monospace;background:rgba(8,19,31,.82);color:#34d6f4;border:1px solid rgba(52,214,244,.45);border-radius:5px;padding:5px 10px;cursor:pointer}
+#ars-btn{display:none;position:fixed;left:calc(var(--pad,18px) + 142px);bottom:24px;z-index:6;font:700 11px "JetBrains Mono",monospace;background:rgba(8,19,31,.82);color:#34d6f4;border:1px solid rgba(52,214,244,.45);border-radius:5px;padding:5px 10px;cursor:pointer}
 .armed #ars-btn{display:block}
 #ars-btn:hover{border-color:#7fe7fa;color:#fff}
 body.touch #wprompt{bottom:205px}
