@@ -40,7 +40,7 @@ export function update() {
   let i = 1;
   if (S.beamsOn) {                                            // two big lamps in the nose, like a submarine's: far on the ground, and the light itself hangs in the dark
     const first = S.view === 1; fw.set(0, 0, -1).applyQuaternion(ship.root.quaternion); side.crossVectors(fw, up).normalize(); dir.copy(fw).addScaledVector(up, -.09).normalize();
-    for (let k = 0; k < 2; k++) { head.copy(ship.root.position).addScaledVector(fw, 5.6).addScaledVector(up, .9).addScaledVector(side, k ? 2.2 : -2.2); cone(k, head, dir, 9.6); show(lamps[k], head, dir, first ? 0 : .8, true); lamps[k].beam.material.uniforms.k.value = first ? .035 : .085; }          // above 6 the planet shader takes it for a high beam
+    for (let k = 0; k < 2; k++) { head.copy(ship.root.position).addScaledVector(fw, 5.6).addScaledVector(up, .9).addScaledVector(side, k ? 2.2 : -2.2); cone(k, head, dir, 9.6); show(lamps[k], head, dir, 0, false); }          // above 6 the planet shader takes it for a high beam
     spot.intensity = 800; spot.angle = .55; spot.distance = 260; spot.position.copy(ship.root.position).addScaledVector(fw, 5.8).addScaledVector(up, 1.4); spot.target.position.copy(spot.position).addScaledVector(dir, 10); spot.target.updateMatrixWorld(); i = 2;
   }
   const L = [...mp.others.values()].filter(o => o.s && !o.away && (o.s[24] & 2) && o.mode === 2 && o.body === S.F.b && o.mrel && o.mrel.length() < 40).sort((a, b) => a.mrel.lengthSq() - b.mrel.lengthSq());
