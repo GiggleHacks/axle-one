@@ -251,6 +251,7 @@ uniform float uSnowLine;
 uniform float uCrag;
 uniform float uStrata;
 uniform float uContrast;
+uniform float uLift;
 uniform float uEyeSheen;
 uniform float uLikeness;
 uniform float uFaceClarity;
@@ -433,6 +434,7 @@ void main() {
 
   // Subtle contrast curve
   albedo = clamp((albedo - 0.5) * uContrast + 0.5, 0.0, 1.0);
+  { float al = dot(albedo, vec3(0.3, 0.6, 0.1)); albedo = mix(albedo, vec3(0.44 + 0.44 * al) + (albedo - al) * 0.75, uLift); }          // coming down: hair and beard turn into land you can see
 
   // -------------------------------------------------------------------------
   // Space Lighting

@@ -1,8 +1,7 @@
 // gnosis-fx.js v1.0 - how things on and in Planet Gnosis look: layered rock, things that shine of their own (caps, jellies, crystals, plants, fish), halos, and the shapes they are made of
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { noise } from './gnosis-shape.js';
-import { rng } from './cave-maze.js';
+import { noise, rng } from './gnosis-shape.js';
 const V = THREE.Vector3, C = THREE.Color, TAU = Math.PI * 2;
 export const T = { value: 0 };
 const R = rng(5150), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -285,8 +284,8 @@ export function skullGeo() {
   return tone(mergeGeometries([g, ...horns, ...teeth, jaw]), (c, x, y, z) => { ivory(c, x, y, z); const d = Math.min(...eyes.map(([ex, ey, ez]) => Math.hypot(x - ex * .75, y - ey, z - ez * .7)), Math.hypot(x, (y - .3) * .7, z - .6) + .06); if (d < .19) c.multiplyScalar(.07 + Math.max(0, d - .12) * 6); });
 }
 // an old stone face, half sunk: heavy brow, long nose, pursed mouth, long ears. 2 high, looks along +z
-export function moaiGeo() {
-  const g = new THREE.BoxGeometry(1, 2, .8, 40, 72, 30), a = g.attributes.position, bump = (x, y, cx, cy, rx, ry) => Math.max(0, 1 - ((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2);
+export function moaiGeo(k = 1) {
+  const g = new THREE.BoxGeometry(1, 2, .8, 40 * k | 0, 72 * k | 0, 30 * k | 0), a = g.attributes.position, bump = (x, y, cx, cy, rx, ry) => Math.max(0, 1 - ((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2);
   for (let i = 0; i < a.count; i++) {
     let x = a.getX(i), y = a.getY(i) + 1, z = a.getZ(i); const front = z > .39, side = Math.abs(x) > .49;
     const round = 1 - .16 * (Math.abs(z) / .4) ** 3; x *= (1.02 - .1 * Math.abs(y - 1.1) - (y > 1.75 ? (y - 1.75) * .5 : 0)) * round; z *= (1 - (y > 1.7 ? (y - 1.7) * .7 : 0)) * (1 - .14 * Math.abs(x * 2) ** 3);

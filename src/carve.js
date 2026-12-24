@@ -4,17 +4,25 @@ import { sn } from './noise.js';
 const MM = 1e-6, Q4 = 4 / Math.PI;
 export const ROUND = 5e5;                                  // seeds from here up make a rounder ball. For crash craters: so shallow a cut shows every bump many times over
 // ---------------------------------------------------------------- one ball: a cube blown up to a sphere, every corner pushed in or out by noise
+const grids = [], grid = N => { let G = grids[N]; if (!G) { G = grids[N] = new Float64Array(N + 1); for (let i = 0; i <= N; i++) G[i] = Math.tan((i / N * 2 - 1) / Q4); } return G; };
 export class Carve {
   constructor(x, y, z, r, seed = 1, n = 0) {
-    this.x = x; this.y = y; this.z = z; this.r = r; this.seed = seed; const N = this.N = n || Math.max(12, Math.min(26, Math.round(9 + Math.log2(Math.max(1, r * 1000)) * 2.4))), G = this.G = new Float64Array(N + 1); for (let i = 0; i <= N; i++) G[i] = Math.tan((i / N * 2 - 1) / Q4);
-    const W = N + 1, P = this.P = new Float64Array(6 * W * W * 3), d = [0, 0, 0]; let R = 0;
-    for (let f = 0; f < 6; f++) for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { this.dir(f, i, j, d); const k = this.bump(d[0], d[1], d[2]) * r, q = (f * W * W + j * W + i) * 3; P[q] = d[0] * k; P[q + 1] = d[1] * k; P[q + 2] = d[2] * k; if (k > R) R = k; } this.R = R;
+    this.x = x; this.y = y; this.z = z; this.r = r; this.seed = seed; this.R = r * (seed >= ROUND ? 1.074 : 1.246); this.p = this.m = null; this.N = n || Math.max(12, Math.min(26, Math.round(9 + Math.log2(Math.max(1, r * 1000)) * 2.4)));          // R: no bump reaches further. The wall itself is only worked out when somebody comes near: a way down to the middle of a world is two thousand holes
+  }
+  get P() { if (!this.p) this.shape(); return this.p; }
+  get M() { if (!this.m) this.shape(); this.hot = 1; return this.m; }
+  get G() { return grid(this.N); }
+  rest() { this.p = this.m = null; this.r0 = 0; }
+  shape() {
+    const N = this.N, G = this.G, r = this.r;
+    const W = N + 1, P = this.p = new Float64Array(6 * W * W * 3), d = [0, 0, 0];
+    for (let f = 0; f < 6; f++) for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { this.dir(f, i, j, d); const k = this.bump(d[0], d[1], d[2]) * r, q = (f * W * W + j * W + i) * 3; P[q] = d[0] * k; P[q + 1] = d[1] * k; P[q + 2] = d[2] * k; }
     // every flat triangle as a plane m with m.p = 1 on it, so "inside" is one dot product
-    const M = this.M = new Float64Array(6 * N * N * 2 * 3); let o = 0; for (let f = 0; f < 6; f++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = (f * W * W + j * W + i) * 3, b = a + 3, c = a + W * 3, e = c + 3; o = this.plane(a, b, c, o); o = this.plane(e, c, b, o); }
+    const M = this.m = new Float64Array(6 * N * N * 2 * 3); let o = 0; for (let f = 0; f < 6; f++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = (f * W * W + j * W + i) * 3, b = a + 3, c = a + W * 3, e = c + 3; o = this.plane(a, b, c, o); o = this.plane(e, c, b, o); }
   }
   dir(f, i, j, d) { const a = f >> 1, s = f & 1 ? -1 : 1, u = this.G[i], v = this.G[j], l = 1 / Math.sqrt(1 + u * u + v * v); d[a] = s * l; d[(a + 1) % 3] = u * l; d[(a + 2) % 3] = v * l; }
   bump(x, y, z) { const s = this.seed % 1000 * 3.7 + 11, k = this.seed >= ROUND ? .3 : 1; return 1 + k * (.13 * sn(x * 1.3 + s, y * 1.3 - s, z * 1.3) + .08 * sn(x * 3.1 - s, y * 3.1, z * 3.1 + s) + .035 * sn(x * 7.3, y * 7.3 + s, z * 7.3 - s)); }
-  plane(a, b, c, o) { const P = this.P, M = this.M, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, k = nx * P[a] + ny * P[a + 1] + nz * P[a + 2]; M[o] = nx / k; M[o + 1] = ny / k; M[o + 2] = nz / k; return o + 3; }
+  plane(a, b, c, o) { const P = this.p, M = this.m, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, k = nx * P[a] + ny * P[a + 1] + nz * P[a + 2]; M[o] = nx / k; M[o + 1] = ny / k; M[o + 2] = nz / k; return o + 3; }
   // which triangle a direction goes through: an index into M
   tri(x, y, z) {
     const X = Math.abs(x), Y = Math.abs(y), Z = Math.abs(z); let f, k, u, v; if (X >= Y && X >= Z) { f = x < 0 ? 1 : 0; k = X; u = y; v = z; } else if (Y >= Z) { f = y < 0 ? 3 : 2; k = Y; u = z; v = x; } else { f = z < 0 ? 5 : 4; k = Z; u = x; v = y; } if (k < 1e-300) return 0; u /= k; v /= k;
@@ -75,12 +83,13 @@ export class Field {
   cells(c, fn) { const l = Math.ceil(Math.log2(c.R * 1000)) + 1, s = 2 ** l / 1000, seen = new Set(); for (const x of [c.x - c.R, c.x + c.R]) for (const y of [c.y - c.R, c.y + c.R]) for (const z of [c.z - c.R, c.z + c.R]) { const k = this.key(l, Math.floor(x / s), Math.floor(y / s), Math.floor(z / s)); if (!seen.has(k)) { seen.add(k); fn(k); } } return l; }
   add(c) { this.list.push(c); const l = this.cells(c, k => { const a = this.map.get(k); a ? a.push(c) : this.map.set(k, [c]); }); const n = this.lv.get(l); n ? n.n++ : this.lv.set(l, { n: 1, s: 2 ** l / 1000 }); return c; }
   drop(c) { const i = this.list.indexOf(c); if (i < 0) return; this.list.splice(i, 1); const l = this.cells(c, k => { const a = this.map.get(k); if (!a) return; const j = a.indexOf(c); if (j >= 0) a.splice(j, 1); if (!a.length) this.map.delete(k); }); const n = this.lv.get(l); if (n && !--n.n) this.lv.delete(l); }
-  touching(c, pad = 0) { return this.list.filter(o => o !== c && (o.x - c.x) ** 2 + (o.y - c.y) ** 2 + (o.z - c.z) ** 2 < (o.R + c.R + pad) ** 2); }
+  touching(c, pad = 0) { return this.list.filter(o => o !== c && (o.layer ? o.meets(c, pad) : c.layer ? c.meets(o, pad) : (o.x - c.x) ** 2 + (o.y - c.y) ** 2 + (o.z - c.z) ** 2 < (o.R + c.R + pad) ** 2)); }
   // the hole a point is in, or null. min: only count holes at least this big
   at(x, y, z, min = 0) { for (const [l, v] of this.lv) { const a = this.map.get(this.key(l, Math.floor(x / v.s), Math.floor(y / v.s), Math.floor(z / v.s))); if (a) for (let i = 0; i < a.length; i++) { const c = a[i]; if (c.r >= min && c.has(x, y, z)) return c; } } return null; }
   room(x, y, z) { let b = -1; for (const [l, v] of this.lv) { const a = this.map.get(this.key(l, Math.floor(x / v.s), Math.floor(y / v.s), Math.floor(z / v.s))); if (a) for (let i = 0; i < a.length; i++) { const c = a[i], X = x - c.x, Y = y - c.y, Z = z - c.z; if (X * X + Y * Y + Z * Z < c.R * c.R) { const d = c.sd(X, Y, Z); if (d > b) b = d; } } } return b; }          // km to the wall, at least
   run(x, y, z, ex, ey, ez, min) {                             // from inside a hole along a unit vector, through every hole that connects, to solid rock
-    let t = 0; for (let n = this.list.length + 9; n > 0; n--) { let far = -1, w = null, o = 0; const X = x + ex * t, Y = y + ey * t, Z = z + ez * t; for (const [l, v] of this.lv) { const a = this.map.get(this.key(l, Math.floor(X / v.s), Math.floor(Y / v.s), Math.floor(Z / v.s))); if (a) for (let i = 0; i < a.length; i++) { const c = a[i]; if (c.r < min || !c.has(X, Y, Z)) continue; const d = c.exit(X, Y, Z, ex, ey, ez); if (d > far) { far = d; w = c; o = c.hit; } } } if (!w) break; t += far; this.c = w; this.hit = o; t += MM; } return Math.max(0, t - MM);
+    let t = 0; for (let n = this.list.length + 9; n > 0; n--) { let far = -1, w = null, o = 0; const X = x + ex * t, Y = y + ey * t, Z = z + ez * t; for (const [l, v] of this.lv) { const a = this.map.get(this.key(l, Math.floor(X / v.s), Math.floor(Y / v.s), Math.floor(Z / v.s))); if (a) for (let i = 0; i < a.length; i++) { const c = a[i]; if (c.r < min || !c.has(X, Y, Z)) continue; const d = c.exit(X, Y, Z, ex, ey, ez); if (d > far) { far = d; w = c; o = c.hit; } } } if (!w) break; t += far; this.c = w; this.hit = o; if (w.over) { w.over = false; break; } t += MM; }
+    return Math.max(0, t - MM);          // over: a cavern so wide that it stopped looking
   }
   down(x, y, z, min = 0) { const l = Math.sqrt(x * x + y * y + z * z) || 1e-9; return Math.max(0, l - this.run(x, y, z, -x / l, -y / l, -z / l, min)); }          // radius of the floor under a point in a hole. 0: open down to the core
   // radius of what you would stand on at p. T: the terrain there

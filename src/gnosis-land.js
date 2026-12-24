@@ -1,20 +1,18 @@
-// gnosis-land.js v3.0 - the desert wonderland on Planet Gnosis: hoodoos, buttes and stone arches, black basalt where the head has hair, crystal outcrops, cactus, oases with palms,
-// the bones of giants and the faces of older ones, dust devils; crates, bounce blooms, geysers; and what shows in the walls of your holes on the way down
+// gnosis-land.js v4.0 - the desert wonderland on Planet Gnosis: hoodoos, buttes and stone arches, black basalt where the head has hair, crystal outcrops, cactus, oases with palms,
+// the bones of giants and the faces of older ones, dust devils; crates, bounce blooms, geysers
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import * as M from './main.js'; import { S, low } from './main.js'; import * as DG from './dig.js';
+import * as M from './main.js'; import { S, low } from './main.js'; 
 import { dirOf, latOf, lonOf } from './ephem.js';
 import { darkAt } from './gnosis-head.js';
-import { noise, marsness } from './gnosis-shape.js';
-import { rng } from './cave-maze.js';
-import { stratumAt } from './gnosis-waves.js';
+import { noise, marsness, rng } from './gnosis-shape.js';
 import { T, rockMat, bioMat, haloMat, capGeo, stemGeo, STEMTOP, jellyGeo, crystalGeo, tuftGeo, fernGeo, leafGeo, boulderGeo, spireGeo, archGeo, quad,
   hoodooGeo, basaltGeo, boneGeo, ribsGeo, skullGeo, moaiGeo, cactusGeo, palmGeo, PALMTOP, frondGeo, poolMat, devilGeo, devilMat } from './gnosis-fx.js';
 const V = THREE.Vector3, C = THREE.Color, TAU = Math.PI * 2, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), qx = new THREE.Quaternion(), p = new V(), s = new V(), t1 = new V(), col = new C(), Y = new V(0, 1, 0), X = new V(1, 0, 0);
 export const group = new THREE.Group(); group.visible = false;
 export const items = [], used = new Set();          // what you can use, walk into or bounce on: { kind, p (km), r (m), key }
-const NEAR = 30, MID = 150, anchor = new V(), deepAnchor = new V(), deco = [], cells = new Map(), UP = new V(0, 1, 0);
-let kinds, veins, lamp, motes, midKey = '', nearKey = '', age = 0, deepAge = 0;
+const NEAR = 30, MID = 150, anchor = new V(), cells = new Map(), UP = new V(0, 1, 0);
+let kinds, motes, midKey = '', nearKey = '', age = 0;
 function paint(g, fn) { const a = g.attributes.position, c = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { fn(col, a.getX(i), a.getY(i), a.getZ(i)); c.set([col.r, col.g, col.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; }
 const flat = g => g.index ? g.toNonIndexed() : g;
 function inst(geo, mat, n, layer = 'mid') { const m = new THREE.InstancedMesh(geo, mat, Math.ceil(n)); m.count = 0; m.frustumCulled = false; for (let i = 0; i < m.instanceMatrix.count; i++) m.setColorAt(i, col.set(0xffffff)); m.userData.layer = layer; group.add(m); return m; }
@@ -40,46 +38,40 @@ export function init(scene) {
   const glyphs = mergeGeometries(Array.from({ length: 9 }, (_, i) => paint(new THREE.BoxGeometry(.04 + (i % 3) * .035, .016, .3).translate(0, .12 + i * .08, 0), c => c.setRGB(.2, 1.8, 1.5))));
   const L = [
     // underfoot
-    K('pebble', 'near', 26, [inst(stoneA, stone, nearMax(26), 'near')], { size: [.08, .6], tint: 'stone', sink: .3, tumble: true }),
-    K('cobble', 'near', 3, [inst(stoneB, stone, nearMax(3), 'near')], { size: [.4, 1.5], tint: 'stone', sink: .35, tumble: true }),
-    K('drytuft', 'near', 8, [inst(tuftGeo(11, 1.2, .03), plantM, nearMax(18), 'near')], { size: [.3, .9], tint: DRY, patch: 1 }),
-    K('bloom', 'near', 1.2, [inst(tuftGeo(7, .8, .05), plantM, nearMax(3), 'near')], { size: [.25, .7], tint: BLOOM, patch: 2 }),
-    K('shard', 'near', 1.5, [inst(gem2, gemM, nearMax(1.5), 'near')], { size: [.2, .9], tint: NEON }),
-    K('bit', 'near', .5, [inst(boneGeo(), old, nearMax(.5), 'near')], { size: [.18, .5] }),
+    K('pebble', 'near', 7, [inst(stoneA, stone, nearMax(26), 'near')], { size: [.08, .6], tint: 'stone', sink: .3, tumble: true }),
+    K('cobble', 'near', 0.7, [inst(stoneB, stone, nearMax(3), 'near')], { size: [.4, 1.5], tint: 'stone', sink: .35, tumble: true }),
+    K('drytuft', 'near', 3, [inst(tuftGeo(11, 1.2, .03), plantM, nearMax(18), 'near')], { size: [.3, .9], tint: DRY, patch: 1 }),
+    K('bloom', 'near', 0.4, [inst(tuftGeo(7, .8, .05), plantM, nearMax(3), 'near')], { size: [.25, .7], tint: BLOOM, patch: 2 }),
+    K('shard', 'near', 0.15, [inst(gem2, gemM, nearMax(1.5), 'near')], { size: [.2, .9], tint: NEON }),
+    K('bit', 'near', 0.12, [inst(boneGeo(), old, nearMax(.5), 'near')], { size: [.18, .5] }),
     // the big things, out to the skyline
-    K('basalt', 'mid', 46, [inst(basaltGeo(2), basalt, midMax(60))], { size: [3, 17], tint: BASALT, hair: true, solid: .5 }),
-    K('boulder', 'mid', 8, [inst(stoneB, stone, midMax(8))], { size: [.8, 7], tint: 'stone', sink: .35, solid: .85 }),
-    K('hoodoo', 'mid', 3, [inst(hoodooGeo(3), stone, midMax(6))], { size: [4, 20], tint: 'stone', wide: [.2, .34], solid: .5, patch: 5 }),
-    K('butte', 'mid', .5, [inst(spireGeo(5, .82, 26, 36), stone, midMax(1))], { size: [10, 36], tint: 'stone', wide: [.4, .85], solid: .95, patch: 8 }),
-    K('needle', 'mid', 1.4, [inst(spireGeo(8, .05, 9, 22), stone, midMax(3))], { size: [4, 26], tint: 'stone', wide: [.07, .16], solid: .09, patch: 5 }),
-    K('arch', 'mid', 1.1, [inst(archGeo(2), stone, midMax(1.5))], { size: [4, 22], tint: 'stone', arch: true, patch: 9 }),
-    K('outcrop', 'mid', 2.2, [inst(gem, gemM, midMax(5)), halo(midMax(5))], { size: [1, 7.5], tint: NEON, glowK: .1, solid: .5, patch: 7 }),
-    K('cactus', 'mid', 4, [inst(cactusGeo(2), lit(), midMax(9))], { size: [1.6, 6.5], solid: .1, patch: 1 }),
-    K('ribs', 'mid', .45, [inst(ribsGeo(), old, midMax(.7))], { size: [3, 13], sink: .08 }),
-    K('skull', 'mid', .4, [inst(skullGeo(), old, midMax(.6))], { size: [1.2, 7], sink: .15, solid: .6 }),
-    K('bone', 'mid', 1.6, [inst(boneGeo(), old, midMax(2))], { size: [1.5, 6] }),
-    K('statue', 'mid', .45, [inst(moaiGeo(), stone, midMax(.7)), inst(moaiEyes, glow(), midMax(.7))], { size: [2.5, 10], tint: 'stone', sink: .22, solid: .55, lean: .2 }),
-    K('obelisk', 'mid', .3, [inst(needle, old, midMax(.5)), inst(tip, glow(), midMax(.5)), inst(glyphs, glow(), midMax(.5))], { size: [5, 18], solid: .14, lean: .12 }),
-    K('oasis', 'mid', .24, [inst(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), poolM, midMax(.4))], { size: [5, 13], oasis: true }),
-    K('palm', 'mid', .5, [inst(palmGeo(), lit(), midMax(3.5)), inst(frondGeo(12), palmM, midMax(3.5))], { size: [4, 11], solid: .06, patch: 4, palm: true }),
-    K('floater', 'mid', .4, [inst(stoneB, stone, midMax(.6)), inst(gem2, gemM, midMax(.6)), halo(midMax(.6))], { size: [1.5, 6], tint: 'stone', float: [7, 34], glowK: .16 }),
-    K('devil', 'mid', .3, [inst(devilGeo(), devilM, midMax(.5))], { size: [7, 32], devil: true }),
+    K('basalt', 'mid', 7, [inst(basaltGeo(2), basalt, midMax(60))], { size: [3, 17], tint: BASALT, hair: true, solid: .5 }),
+    K('boulder', 'mid', 1.8, [inst(stoneB, stone, midMax(8))], { size: [.8, 7], tint: 'stone', sink: .35, solid: .85 }),
+    K('hoodoo', 'mid', 0.5, [inst(hoodooGeo(3), stone, midMax(6))], { size: [4, 20], tint: 'stone', wide: [.2, .34], solid: .5, patch: 5 }),
+    K('butte', 'mid', 0.12, [inst(spireGeo(5, .82, 26, 36), stone, midMax(1))], { size: [10, 36], tint: 'stone', wide: [.4, .85], solid: .95, patch: 8 }),
+    K('needle', 'mid', 0.2, [inst(spireGeo(8, .05, 9, 22), stone, midMax(3))], { size: [4, 26], tint: 'stone', wide: [.07, .16], solid: .09, patch: 5 }),
+    K('arch', 'mid', 0.22, [inst(archGeo(2), stone, midMax(1.5))], { size: [4, 22], tint: 'stone', arch: true, patch: 9 }),
+    K('outcrop', 'mid', 0.35, [inst(gem, gemM, midMax(5)), halo(midMax(5))], { size: [1, 7.5], tint: NEON, glowK: .1, solid: .5, patch: 7 }),
+    K('cactus', 'mid', 0.8, [inst(cactusGeo(2), lit(), midMax(9))], { size: [1.6, 6.5], solid: .1, patch: 1 }),
+    K('ribs', 'mid', 0.12, [inst(ribsGeo(), old, midMax(.7))], { size: [3, 13], sink: .08 }),
+    K('skull', 'mid', 0.1, [inst(skullGeo(), old, midMax(.6))], { size: [1.2, 7], sink: .15, solid: .6 }),
+    K('bone', 'mid', 0.25, [inst(boneGeo(), old, midMax(2))], { size: [1.5, 6] }),
+    K('statue', 'mid', 0.12, [inst(moaiGeo(), stone, midMax(.7)), inst(moaiEyes, glow(), midMax(.7))], { size: [2.5, 10], tint: 'stone', sink: .22, solid: .55, lean: .2 }),
+    K('obelisk', 'mid', 0.05, [inst(needle, old, midMax(.5)), inst(tip, glow(), midMax(.5)), inst(glyphs, glow(), midMax(.5))], { size: [5, 18], solid: .14, lean: .12 }),
+    K('oasis', 'mid', 0.08, [inst(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), poolM, midMax(.4))], { size: [5, 13], oasis: true }),
+    K('palm', 'mid', 0.12, [inst(palmGeo(), lit(), midMax(3.5)), inst(frondGeo(12), palmM, midMax(3.5))], { size: [4, 11], solid: .06, patch: 4, palm: true }),
+    K('floater', 'mid', 0.02, [inst(stoneB, stone, midMax(.6)), inst(gem2, gemM, midMax(.6)), halo(midMax(.6))], { size: [1.5, 6], tint: 'stone', float: [7, 34], glowK: .16 }),
+    K('devil', 'mid', 0.12, [inst(devilGeo(), devilM, midMax(.5))], { size: [7, 32], devil: true }),
     // things to do
-    K('bounce', 'mid', 2, [inst(stem, stemM, midMax(3)), inst(cap, capM, midMax(3)), halo(midMax(3))], { size: [1.4, 2.6], use: 'bounce', r: .9, tint: [[1.8, .2, .8], [.25, 1.7, .4], [1.8, .9, .1]], pad: true, glowK: .14 }),
-    K('geyser', 'mid', .8, [inst(vent, lit(), midMax(1)), inst(jet, glow({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), midMax(1)), halo(midMax(1))], { size: [1.2, 1.8], use: 'geyser', r: 1.1, tint: [[1, 1, 1]], glowK: .2 }),
-    K('crate', 'mid', 1.8, [inst(box, lit({ metalness: .5 }), midMax(2)), inst(band, glow(), midMax(2)), inst(beam, glow({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), midMax(2))], { size: [1, 1], use: 'crate', r: 1.1, keep: true }),
-    K('singer', 'mid', .9, [inst(crystalGeo(9, 7), gemM, midMax(1.2)), halo(midMax(1.2))], { size: [2, 3.6], use: 'singer', r: .8, tint: NEON, glowK: .14 }),
-    K('idol', 'mid', .7, [inst(halo3, glow(), midMax(1)), inst(plinth, lit(), midMax(1)), halo(midMax(1))], { size: [1.3, 2], use: 'idol', r: 1, tint: [[.6, 1.3, 2.4], [2.4, .9, 1.8]], glowK: .18 }),
+    K('bounce', 'mid', 0.3, [inst(stem, stemM, midMax(3)), inst(cap, capM, midMax(3)), halo(midMax(3))], { size: [1.4, 2.6], use: 'bounce', r: .9, tint: [[1.8, .2, .8], [.25, 1.7, .4], [1.8, .9, .1]], pad: true, glowK: .14 }),
+    K('geyser', 'mid', 0.15, [inst(vent, lit(), midMax(1)), inst(jet, glow({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), midMax(1)), halo(midMax(1))], { size: [1.2, 1.8], use: 'geyser', r: 1.1, tint: [[1, 1, 1]], glowK: .2 }),
+    K('crate', 'mid', 0.35, [inst(box, lit({ metalness: .5 }), midMax(2)), inst(band, glow(), midMax(2)), inst(beam, glow({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), midMax(2))], { size: [1, 1], use: 'crate', r: 1.1, keep: true }),
+    K('singer', 'mid', 0.12, [inst(crystalGeo(9, 7), gemM, midMax(1.2)), halo(midMax(1.2))], { size: [2, 3.6], use: 'singer', r: .8, tint: NEON, glowK: .14 }),
+    K('idol', 'mid', 0.12, [inst(halo3, glow(), midMax(1)), inst(plinth, lit(), midMax(1)), halo(midMax(1))], { size: [1.3, 2], use: 'idol', r: 1, tint: [[.6, 1.3, 2.4], [2.4, .9, 1.8]], glowK: .18 }),
   ];
   kinds = L;
-  // in the walls of the holes: old bone, ember seams, burrow mouths with something looking out
-  const bone = mergeGeometries([flat(paint(new THREE.SphereGeometry(.22, 10, 7).scale(1, .9, .8), c => c.setRGB(.62, .55, .42))), flat(paint(new THREE.SphereGeometry(.055, 6, 4).translate(-.08, .03, .16), c => c.setRGB(.02, .01, .01))), flat(paint(new THREE.SphereGeometry(.055, 6, 4).translate(.08, .03, .16), c => c.setRGB(.02, .01, .01))), flat(paint(new THREE.CylinderGeometry(.03, .03, .8, 5).rotateZ(1.2).translate(0, -.24, 0), c => c.setRGB(.55, .48, .36)))]);
-  const seam = mergeGeometries([0, 1, 2, 3, 4].map(i => paint(new THREE.OctahedronGeometry(.07 + (i % 2) * .05).scale(1, 2.4, 1).rotateZ(1.2 + i * .25).translate(i * .17 - .34, Math.sin(i * 2) * .1, .03), c => c.setRGB(3, 1.1 + i * .15, .15))));
-  const hole = mergeGeometries([flat(paint(new THREE.CircleGeometry(.5, 16).translate(0, 0, .03), c => c.setRGB(.004, 0, .006))), flat(paint(new THREE.TorusGeometry(.52, .09, 6, 18).translate(0, 0, .04), c => c.setRGB(.2, .07, .3))), flat(paint(new THREE.SphereGeometry(.045, 6, 4).translate(-.11, .02, .07), c => c.setRGB(3, .4, 2))), flat(paint(new THREE.SphereGeometry(.045, 6, 4).translate(.11, .02, .07), c => c.setRGB(3, .4, 2)))]);
-  veins = [inst(bone, glow(), 90, 'deep'), inst(seam, glow(), 90, 'deep'), inst(hole, glow(), 40, 'deep')];
-  const a = new Float32Array(1800 * 3), R = rng(8); for (let i = 0; i < 1800; i++) a.set([(R() * 2 - 1) * 90, (R() * 2 - 1) * 90, (R() * 2 - 1) * 90], i * 3);
+  const a = new Float32Array(500 * 3), R = rng(8); for (let i = 0; i < 500; i++) a.set([(R() * 2 - 1) * 90, (R() * 2 - 1) * 90, (R() * 2 - 1) * 90], i * 3);
   const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(a, 3)); motes = new THREE.Points(mg, new THREE.PointsMaterial({ color: new C(1.6, 1.15, .6), size: .11, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false })); motes.frustumCulled = false; group.add(motes);
-  lamp = new THREE.PointLight(0xffffff, 0, 16, 1.5); group.add(lamp);
 }
 const surface = (dir, b) => { const o = dir.clone().multiplyScalar(b.R); return o.setLength(M.groundAt(o)); };
 // the ground close by, asked once on a coarse net and read off between the knots: thousands of blades of grass do not each need to ask
@@ -158,31 +150,14 @@ function plantOases(at, b) {          // after everything else: the palms that r
     t1.set(PALMTOP[0], PALMTOP[1], PALMTOP[2]).multiplyScalar(o.h).applyQuaternion(q); p.add(t1); col.setRGB(.12, .65, .2); m4.compose(p, q, s); palm.meshes[1].setMatrixAt(k, m4); palm.meshes[1].setColorAt(k, col); k++; }
   at.set(palm, k); oasisAt.length = 0;
 }
-// look round the hole and put things on what the eye meets
-function delve(me, P) {
-  if (deepAnchor.distanceTo(me) > .05) { deco.length = 0; deepAnchor.copy(me); }
-  const eye = me.clone().addScaledVector(t1.copy(me).normalize(), .0012), R = Math.random;
-  for (let i = 0; i < (low ? 14 : 30); i++) {
-    const d = new V(R() * 2 - 1, R() * 2 - 1, R() * 2 - 1).normalize(), far = .011, k = DG.sight(eye, d, far); if (k >= far || k < .0006) continue;
-    const at = eye.clone().addScaledVector(d, k - .00004), under = (P.terrain(at) - at.length()) * 1000, st = stratumAt(under); if (!st || deco.some(o => o.p.distanceToSquared(at) < 1.6e-6)) continue;
-    deco.push({ p: at, n: d.negate(), st, size: .8 + R() * 1.4, roll: R() * TAU }); if (deco.length > 200) deco.shift();
-  }
-  const n = [0, 0, 0];
-  for (const o of deco) { const m = veins[o.st - 1], i = n[o.st - 1]; if (i >= m.instanceMatrix.count) continue; q.setFromUnitVectors(t1.set(0, 0, 1), o.n).multiply(qy.setFromAxisAngle(t1, o.roll)); p.copy(o.p).sub(deepAnchor).multiplyScalar(1000); s.setScalar(o.size); m.setMatrixAt(i, m4.compose(p, q, s)); n[o.st - 1]++; }
-  veins.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = true; });
-}
-const LAMP = [0xffffff, 0xd8e4ff, 0xff8a30, 0xb04cff];
 // me: where you are (km, the planet's own axes). fq: the planet's turn. under: metres of rock over your head
 export function update(dt, me, b, P, fq, under) {
   if (!kinds) return; T.value = S.time % 1000;
   const keyOf = C_ => { const step = C_ / (b.R * 1000) * 180 / Math.PI; return `${Math.floor(latOf(me) / step)}:${Math.floor(lonOf(me) / step * Math.cos(latOf(me) * Math.PI / 180))}`; };
   if ((age -= dt) < 0) { age = 40; midKey = nearKey = ''; cells.clear(); }          // now and then lay it all again: holes get dug
   if (under < 3) { const mk = keyOf(MID), nk = keyOf(NEAR); if (mk !== midKey) { midKey = mk; lay('mid', me, b); nearKey = ''; } if (nk !== nearKey) { nearKey = nk; lay('near', me, b); } }
-  const st = stratumAt(under); if (under > 3 && (deepAge -= dt) < 0) { deepAge = .7; delve(me, P); }
   M.gun.toCam(anchor, p); for (const t of kinds) for (const m of t.meshes) { m.position.copy(p); m.quaternion.copy(fq); }
-  M.gun.toCam(deepAnchor, p); for (const m of veins) { m.position.copy(p); m.quaternion.copy(fq); m.visible = under > 2; }
   M.gun.toCam(t1.copy(me).addScaledVector(p.copy(me).normalize(), .02 + Math.sin(S.time * .13) * .001), motes.position); motes.quaternion.copy(fq); motes.visible = under < 3;
-  lamp.intensity = st ? 9 : 0; if (st) { lamp.color.set(LAMP[st]); M.gun.toCam(t1.copy(me).addScaledVector(p.copy(me).normalize(), .0022), lamp.position); }
 }
-export const forget = () => { used.clear(); items.length = 0; deco.length = 0; cells.clear(); midKey = nearKey = ''; age = 0; };
+export const forget = () => { used.clear(); items.length = 0; cells.clear(); midKey = nearKey = ''; age = 0; };
 export const relay = () => { age = 0; };

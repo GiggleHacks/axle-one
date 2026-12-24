@@ -89,10 +89,10 @@ export const BODIES = {
     facts: ['The heart shaped region is Tombaugh Regio, and its left half is a vast plain of frozen nitrogen.', 'Pluto and Charon orbit a point in space between them.', 'Sunlight takes about 5 hours to get here.', 'Its far south was in darkness during the 2015 flyby, so it is left plain here.'] },
   charon: { name: 'Charon', kind: 'Moon of Pluto', parent: 'pluto', R: 606, gm: 105.9, g: 0.288, temp: '-220 °C', year: 6.387, tex: 'charon',
     ground: 'Grey water ice.', facts: ['Charon is half the width of Pluto.', 'It always hangs in the same spot in Pluto\'s sky.', 'Its red north pole is stained by gas that escaped from Pluto.'] },
-  // the one made-up world: see gnosis*.js. orbit: a circle round the Sun (AU, days), face aligned straight toward the Sun (-Z face -> Sun, +Y crown -> universe +Y)
-  gnosis: { name: 'Planet Gnosis', kind: 'Rogue planet, head shaped', parent: 'sun', R: 30, gm: 4.5, g: 5, temp: '18 °C and warmer inside', day: 11832, year: 493, moons: 0, look: [.26, .2, .17], orbit: { a: 1.22, P: 493, ph: 2.1, face: -Math.PI / 2 },
-    ground: 'A desert wonderland: dunes, stone arches, old giants and things that wake up. It is hollow in the middle: dig, or find the drill.',
-    facts: ['Planet Gnosis is on no official chart. Get far enough out and you will see who it looks like.', 'The first minutes after landing are quiet. They are only the first minutes.', 'The crust is thin: dig deep enough anywhere and you drop into the hollow centre.'] },
+  // the one made-up world: see gnosis*.js. orbit: a circle round the Sun (AU, days), one side always lit
+  gnosis: { name: 'Planet Gnosis', kind: 'Rogue planet, head shaped', parent: 'sun', R: 30, gm: 4.5, g: 5, temp: '18 °C and warmer inside', day: 2735040, year: 113960, moons: 0, look: [.26, .2, .17], orbit: { a: 46, P: 113960, ph: 3.75, face: .5 },
+    ground: 'A desert wonderland: dunes, stone arches, old giants and things that wake up. It is hollow all the way down: shoot the ground and keep shooting.',
+    facts: ['Planet Gnosis lies out past Pluto, in the farthest corner of the map. Come in from far enough away and you will see who it looks like.', 'The first minutes after landing are quiet. They are only the first minutes.', 'There are seven caverns under its skin, each going all the way round the world, and a hollow heart in the middle. A quarter of an hour of rockets gets you there.'] },
 };
 
 // Real stars. ra (hours), dec (deg), d (light years), R (solar radii), T (kelvin)

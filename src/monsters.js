@@ -1,9 +1,10 @@
-// monsters.js v1.0 - wild alien creatures: a few wander on every world, some are dug up from deep down, and very rarely a cry brings nine waves of them and then a chest.
+// monsters.js v2.0 - what you see is what you hit: every picture stands upright on its feet and is hit exactly where its frame has something in it. They die in their own pictures, or burst into pieces.
+// wild alien creatures: a few wander on every world, some are dug up from deep down, and very rarely a cry brings nine waves of them and then a chest.
 // Recovered from the live v1.12.4, whose source was never pushed: names and comments are new, the working is the same
 import * as THREE from 'three';
 import * as M from './main.js'; import { S, cam, groundAt, small, solid, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as DG from './dig.js'; import { bleed, gibs } from './blood.js'; import { spawnRewardFountain } from './arsenal.js'; import { cast } from './sight.js'; import { pace } from './spawns.js'; import { cellOf } from './repair.js';
 const V = THREE.Vector3, QU = THREE.Quaternion;
-let t1 = new V(), t2 = new V(), t3 = new V(), tu = new V(), qa = new QU(), R = Math.random, clamp = THREE.MathUtils.clamp, TIC = 1 / 35, VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', NONE = /[?&]noaliens/.test(location.search), WAVES = [2, 4, 6, 8, 16, 32, 64, 128, 250], PREP = [12, 18, 18, 20, 22, 24, 26, 28, 30], LONELY = new Set(["phobos", "deimos", "europa", "enceladus", "pluto", "triton", "mimas", "vesta", "ceres", "charon", "iapetus", "miranda", "oberon", "ariel", "umbriel", "rhea", "dione", "tethys"]), MON = { list: [], ready: false, live: [], bolts: [], wave: null, chest: null, kills: 0 }, texes = new Map(), grp, hud, world, plane, boltG, bar, hurtEl, onBody = "", nextAt = 0, stirredAt = -99;
+let t1 = new V(), t2 = new V(), t3 = new V(), tu = new V(), qa = new QU(), R = Math.random, clamp = THREE.MathUtils.clamp, TIC = 1 / 35, VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', NONE = /[?&]noaliens/.test(location.search), WAVES = [2, 4, 6, 8, 16, 32, 64, 128, 250], PREP = [12, 18, 18, 20, 22, 24, 26, 28, 30], LONELY = new Set(["phobos", "deimos", "europa", "enceladus", "pluto", "triton", "mimas", "vesta", "ceres", "charon", "iapetus", "miranda", "oberon", "ariel", "umbriel", "rhea", "dione", "tethys"]), MON = { list: [], ready: false, live: [], bolts: [], wave: null, chest: null, kills: 0 }, texes = new Map(), grp, hud, world, plane, shards, boltG, bar, hurtEl, onBody = "", nextAt = 0, stirredAt = -99;
 function hash(n) {
   let t = 2166136261;
   for (let e = 0; e < n.length; e++) t ^= n.charCodeAt(e), t = Math.imul(t, 16777619) >>> 0;
@@ -20,18 +21,23 @@ function texOf(n) {
   return e ? (t = new THREE.TextureLoader().load(e.spr + "?v=" + VER), t.colorSpace = THREE.SRGBColorSpace, t.magFilter = THREE.NearestFilter, t.minFilter = THREE.LinearFilter, t.generateMipmaps = false, t.flipY = false, texes.set(n, t), t) : null;
 }
 function matOf(n) {
-  let t = texOf(n.idx), [e, i, s] = n.box, o = Math.max(1, Math.ceil((Math.max(...n.w.map((a) => a[0]), ...n.a.map((a) => a[0]), ...n.d.map((a) => a[0]), n.idle) + 1) / s)), r = new THREE.ShaderMaterial({ uniforms: { map: { value: t }, uUV: { value: new THREE.Vector4(0, 0, 1 / s, 1 / o) }, uLit: { value: 1 }, uFlash: { value: 0 }, uAlpha: { value: 1 }, uTint: { value: new V(n.bl[0] * 0.25 + 0.1, n.bl[1] * 0.25 + 0.1, n.bl[2] * 0.25 + 0.1) } }, transparent: true, depthWrite: true, side: THREE.DoubleSide, vertexShader: `#include <common>
+  let t = texOf(n.idx), [e, i, s] = n.box, o = Math.max(1, Math.ceil((Math.max(...n.w.map((a) => a[0]), ...n.a.map((a) => a[0]), ...n.d.map((a) => a[0]), n.idle) + 1) / s)), r = new THREE.ShaderMaterial({ uniforms: { map: { value: t }, uUV: { value: new THREE.Vector4(0, 0, 1 / s, 1 / o) }, uLit: { value: 1 }, uFlash: { value: 0 }, uAlpha: { value: 1 }, uBreak: { value: 0 }, uSc: { value: new THREE.Vector2(1, 1) }, uTint: { value: new V(n.bl[0] * 0.25 + 0.1, n.bl[1] * 0.25 + 0.1, n.bl[2] * 0.25 + 0.1) } }, transparent: true, depthWrite: true, side: THREE.DoubleSide, vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
 varying vec2 vUv;
+uniform float uBreak; uniform vec2 uSc; attribute vec2 aC; attribute vec4 aR;
 void main() {
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vUv = uv; vec3 p = position;
+  if (uBreak > 0.) {
+    float t = uBreak, a = (aR.x - .5) * 14. * t; vec2 d = (p.xy - aC) * uSc * (1. - .3 * t); d.y *= cos(aR.y * 11. * t); d = mat2(cos(a), sin(a), -sin(a), cos(a)) * d;
+    vec2 o = vec2(aC.x * uSc.x, (aC.y - .35) * uSc.y), v = o * 3.2 + (aR.zw - .5) * 7.; v.y += 3.2; p.xy = aC * uSc + d + v * t; p.y = max(.04 + aR.x * .12, p.y - 6.5 * t * t); p.xy /= uSc; p.z += (aR.y - .4) * 7. * t;
+  }
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 #include <logdepthbuf_vertex>
 }`, fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
 uniform sampler2D map;
 uniform vec4 uUV;
-uniform float uLit, uFlash, uAlpha;
+uniform float uLit, uFlash, uAlpha, uBreak;
 uniform vec3 uTint;
 varying vec2 vUv;
 void main() {
@@ -41,6 +47,7 @@ void main() {
   if (t.a < 0.35) discard;
   vec3 c = t.rgb * max(0.32, uLit) + t.rgb * uTint * 0.24;
   c = mix(c, vec3(1.5, 1.4, 1.4), uFlash);
+  if (uBreak > 0.) c += (uTint * 3. + vec3(1.2, .5, .1)) * pow(max(0., 1. - uBreak * 1.6), 2.) * (.4 + t.r);
   gl_FragColor = vec4(c, t.a * uAlpha);
 }` });
   return r._grid = [s, o], r;
@@ -50,15 +57,15 @@ function frame(n, t) {
   n.uniforms.uUV.value.set(s / e, o / i, 1 / e, 1 / i);
 }
 async function init(n, t) {
-  hud = n, world = t, grp = new THREE.Group(), world.scene.add(grp), world.hide.push(grp), plane = new THREE.PlaneGeometry(1, 1), plane.translate(0, 0.5, 0), boltG = new THREE.IcosahedronGeometry(0.18, 1), page(), DG.D.onBlast = (s, o, r) => stirred(s, o, r);
+  hud = n, world = t, grp = new THREE.Group(), world.scene.add(grp), world.hide.push(grp), plane = new THREE.PlaneGeometry(1, 1), plane.translate(0, 0.5, 0), shards = shardGeo(9), boltG = new THREE.IcosahedronGeometry(0.18, 1), page(), DG.D.onBlast = (s, o, r) => stirred(s, o, r);
   let e = mpx.drones, i = mpx.dhit;
   mpx.drones = () => {
     let s = e(), o = MON.live.filter((r) => !r.dead);
     return o.length ? [...s, ...o] : s;
   }, mpx.dhit = (s, o, r) => {
     if (!s.alien) return i(s, o, r);
-    let a = o === 24 ? r : { 0: 13 * r, 2: 110 * r, 3: 38, 5: 45, 8: 28, 9: 18, 10: 16, 12: 340 * r, 13: 24 * r, 14: 45, 15: 140 * r, 17: 26, 29: 190 * r }[o] ?? 20 * r;
-    damageMonster(s, a, "you");
+    let a = o === 24 ? r : { 0: 13 * r, 2: 110 * r, 3: 38, 5: 45, 8: 28, 9: 18, 10: 16, 12: 340 * r, 26: 100 * r, 13: 24 * r, 14: 45, 15: 140 * r, 17: 26, 29: 190 * r }[o] ?? 20 * r;
+    damageMonster(s, a, "you", o);
   };
   try {
     let s = await fetch("arsenal/monsters.json?v=" + VER);
@@ -97,11 +104,34 @@ function choose(n, t, e = false) {
 }
 function spawnMonster(n, t, e = {}) {
   if (!n || !grp) return null;
-  let i = matOf(n), s = new THREE.Mesh(plane, i), [o, r] = n.box, a = clamp(o / Math.max(1, r), 0.45, 2.2), l = n.h * (0.9 + R() * 0.25);
-  s.scale.set(l * a, l, 1), s.frustumCulled = true, s.renderOrder = 8, grp.add(s);
-  let h = e.forceHostile ? n.rng ? "aggressive" : "charger" : n.beh, u = { alien: 1, def: n, p: t.clone(), r: n.r, h: l, hp: e.hpMul ? Math.round(n.hp * e.hpMul) : n.hp, maxHp: n.hp, spd: n.spd * (e.spdMul || 1), beh: h, hostile: h === "aggressive" || h === "charger" || !!e.forceHostile, tame: h === "indifferent" || h === "passive", fly: !!n.fly, alt: n.fly ? 1.8 + R() * 2.4 : 0, wave: !!e.wave, underground: !!e.underground, m: s, mat: i, anim: "w", fi: 0, ft: 0, dead: 0, deadT: 0, flinch: 0, atkCd: 1 + R() * 1.5, sndCd: 6 + R() * 14, yaw: R() * 6.28, turnT: 2 + R() * 4, kv: new V(), seenPlayer: 0 };
-  return frame(i, n.idle), e.underground || u.p.setLength(groundAt(u.p) + (u.fly ? u.alt / 1e3 : 0)), MON.live.push(u), u;
+  let i = matOf(n), s = new THREE.Mesh(plane, i), [o, r] = n.box, a = o / Math.max(1, r), k = n.hb, l = n.h * (0.9 + R() * 0.25); const tall = Math.min(l / (k[3] - k[2]), 6 / (a * (k[1] - k[0])));          // n.h is how tall the creature itself looks, not the empty picture round it
+  l = tall * (k[3] - k[2]), s.scale.set(tall * a, tall, 1), i.uniforms.uSc.value.set(tall * a, tall), s.frustumCulled = false, s.renderOrder = 8, grp.add(s);
+  let h = e.forceHostile ? n.rng ? "aggressive" : "charger" : n.beh, u = { alien: 1, def: n, p: t.clone(), mid: new V(), right: new V(1, 0, 0), up: new V(0, 1, 0), S: tall, A: a, sink: n.hb[2], f: n.idle, hit, dist, r: Math.max(.35, tall * a * (k[1] - k[0]) / 2), h: l, hp: e.hpMul ? Math.round(n.hp * e.hpMul) : n.hp, maxHp: n.hp, spd: n.spd * (e.spdMul || 1), beh: h, hostile: h === "aggressive" || h === "charger" || !!e.forceHostile, tame: h === "indifferent" || h === "passive", fly: !!n.fly, alt: n.fly ? 1.8 + R() * 2.4 : 0, wave: !!e.wave, underground: !!e.underground, m: s, mat: i, anim: "w", fi: 0, ft: 0, dead: 0, deadT: 0, flinch: 0, atkCd: 1 + R() * 1.5, sndCd: 6 + R() * 14, yaw: R() * 6.28, turnT: 2 + R() * 4, kv: new V(), seenPlayer: 0 };
+  return frame(i, n.idle), e.underground || u.p.setLength(groundAt(u.p) + (u.fly ? u.alt / 1e3 : 0)), seat(u), MON.live.push(u), u;
 }
+// ---------------------------------------------------------------- where the picture stands, and what of it can be hit
+function shardGeo(n) {          // the same picture in n x n loose pieces, each knowing its own middle
+  const P = [], U = [], C = [], K = [];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const x0 = i / n, y0 = j / n, x1 = x0 + 1 / n, y1 = y0 + 1 / n, r = [R(), R(), R(), R()]; for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]]) { P.push(x - .5, y, 0); U.push(x, y); C.push((x0 + x1) / 2 - .5, (y0 + y1) / 2); K.push(...r); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aC', new THREE.Float32BufferAttribute(C, 2)); g.setAttribute('aR', new THREE.Float32BufferAttribute(K, 4)); return g;
+}
+const b0 = new V(), b1 = new V(), b2 = new V(), b3 = new V(), mb = new THREE.Matrix4(), qi = new QU();
+// upright and turned to you, feet on the ground. Also sets the middle, which is what guns aim at, and the axis along its width
+function seat(n) {
+  const h = n.def.hb, b = n.def.fb[n.f] || h, u = n.up.copy(n.p).normalize(), q = S.F.rot && S.F.b ? S.F.b.q : qi.identity(); M.gun.toCam(n.p, n.m.position);
+  b1.copy(u).applyQuaternion(q); b2.copy(n.m.position).negate(); const far = b2.length() || 1; b2.addScaledVector(b1, -b2.dot(b1)); if (b2.length() < far * .12) b2.set(0, 1, 0).applyQuaternion(cam.quaternion).addScaledVector(b1, -b1.dot(b2)).negate(); b2.normalize(); b0.crossVectors(b1, b2).normalize();
+  n.m.quaternion.setFromRotationMatrix(mb.makeBasis(b0, b1, b2)); n.right.copy(b0).applyQuaternion(qa.copy(q).invert()); n.cx = ((h[0] + h[1]) / 2 - .5) * n.S * n.A;
+  n.m.position.addScaledVector(b1, -n.sink * n.S).addScaledVector(b0, -n.cx); n.mid.copy(n.p).addScaledVector(u, Math.max(.2, (b[2] + b[3]) / 2 - n.sink) * n.S / 1000);
+  n.x0 = (b[0] - .5) * n.S * n.A - n.cx; n.x1 = (b[1] - .5) * n.S * n.A - n.cx; n.y0 = (b[2] - n.sink) * n.S; n.y1 = (b[3] - n.sink) * n.S; n.z = Math.max(.35, Math.min(1.1, (n.x1 - n.x0) * .35));
+}
+const inBox = (n, p, o) => { b3.copy(p).sub(n.p).multiplyScalar(1000); const x = b3.dot(n.right), y = b3.dot(n.up); return o.set(x, y, b3.addScaledVector(n.right, -x).addScaledVector(n.up, -y).dot(b2.crossVectors(n.right, n.up))); };
+// how far along p to q (0..1) it is struck, or 2: the box round what is drawn in this very frame
+function hit(p, q, pad = .12) {
+  const a = inBox(this, p, b0), b = inBox(this, q, b1), n = this; let k0 = 0, k1 = 1;
+  for (const [s, e, lo, hi] of [[a.x, b.x, n.x0 - pad, n.x1 + pad], [a.y, b.y, Math.min(0, n.y0) - pad, n.y1 + pad], [a.z, b.z, -n.z - pad, n.z + pad]]) { const d = e - s; if (Math.abs(d) < 1e-9) { if (s < lo || s > hi) return 2; continue; } const u = (lo - s) / d, v = (hi - s) / d; k0 = Math.max(k0, Math.min(u, v)); k1 = Math.min(k1, Math.max(u, v)); if (k0 > k1) return 2; }
+  return k0;
+}
+function dist(p) { const a = inBox(this, p, b0); return Math.hypot(Math.max(0, this.x0 - a.x, a.x - this.x1), Math.max(0, this.y0 - a.y, a.y - this.y1), Math.max(0, Math.abs(a.z) - this.z)); }          // metres from its skin
 function clearAll() {
   for (let n of MON.live) n.m.removeFromParent(), n.mat.dispose();
   MON.live.length = 0;
@@ -140,16 +170,25 @@ function wander() {
   if (!u) return;
   spawnMonster(u, l) && u.s?.see && R() < 0.45 && snd.playUrl(u.s.see, 0.22 * nearness(l, 50), 0.9 + R() * 0.2);
 }
-function damageMonster(n, t, e) {
+function damageMonster(n, t, e, w) {
   if (!n || n.dead || !(t > 0)) return;
   n.hp -= t, n.flinch = 0.16, !n.hostile && n.beh !== "indifferent" ? (n.hostile = true, n.tame = false, n.def.s?.see && snd.playUrl(n.def.s.see, 0.42 * nearness(n.p, 40), 0.95)) : n.beh === "indifferent" && n.hp < n.maxHp * 0.5;
   let i = S.mode === "WALK" ? S.man.pos : S.pos, s = t1.copy(n.p).sub(i).normalize();
-  n.kv.addScaledVector(s, Math.min(8, t * 0.06)), bleed(n.p, n.def.bl, s.clone(), clamp(t / 35, 0.6, 2)), !MON.wave && e === "you" && n.def.sen && !n.wave && afoot() && R() < 0.035 && triggerWaveEvent(n), n.hp <= 0 && die(n, s);
+  n.kv.addScaledVector(s, Math.min(8, t * 0.06)), bleed(n.mid, n.def.bl, s.clone(), clamp(t / 35, 0.6, 2)), !MON.wave && e === "you" && n.def.sen && !n.wave && afoot() && R() < 0.035 && triggerWaveEvent(n), n.hp <= 0 && die(n, s, n.def.sh || BLAST.has(w) || t > 90 || n.hp < -60);
 }
-function die(n, t) {
+const BLAST = new Set([2, 12, 26]), BURNS = new Set(['m', 'f', 'g', 'p']);
+// blown: hit by something that leaves nothing whole, or it has no pictures of dying. Then it flies apart. Otherwise it falls the way it was drawn, and machines and fiery things go off at the end of it
+const spray = (n, c) => { for (let j = 0; j < c; j++) M.gun.S.add({ f: ['SPKBA'], life: 22, p: n.mid.clone(), v: new V(R() - .5, R() - .5, R() - .5).normalize().multiplyScalar(4 + R() * 8), s: .1, a: 1, k: .04, m: 2, g: .35, c: n.def.pc.map(q => .4 + q * 2) }); };
+function shatter(n) {
+  n.blown = 1; n.deadT = 0; n.m.geometry = shards; n.mat.uniforms.uBreak.value = .001; const k = clamp(n.def.h * .5, .6, 2), i = nearness(n.p, 60);
+  M.gun.S.boom(n.mid.clone(), n.up.clone(), k); gibs(n.mid, n.def.bl, b3.copy(n.up), clamp(n.def.h * .6, .9, 2.2));
+  for (let j = 0; j < (low ? 6 : 16); j++) M.gun.S.add({ f: ['SPKBA'], life: 30, p: n.mid.clone(), v: new V(R() - .5, R() - .5, R() - .5).normalize().multiplyScalar(5 + R() * 11), s: .12 * k, a: 1, k: .032, m: 2, g: .35, c: n.def.pc.map(c => .4 + c * 2.2) });
+  M.gun.S.add({ f: ['FLARB'], life: 14, p: n.mid.clone(), s: 2.4 * k, a: .8, k: .06, m: 2, c: n.def.pc.map(c => .3 + c * 1.6) }); i > .08 && snd.play(R() < .5 ? 'bd_explode1' : 'bd_explode2', .6 * i, 1.05 + R() * .25); S.shake = Math.max(S.shake, k * i);
+}
+function die(n, t, blown) {
   n.dead = 1, n.deadT = 0, n.anim = "d", n.fi = 0, n.ft = 0, MON.kills++;
   let e = upOf(n.p).clone(), i = nearness(n.p, 40);
-  n.def.s?.die && snd.playUrl(n.def.s.die, 0.52 * i + 0.04, 0.9 + R() * 0.2), gibs(n.p, n.def.bl, t, clamp(n.h * 0.55, 0.8, 2)), (n.maxHp >= 180 || R() < 0.55) && (M.gun.S.boom(n.p, e, clamp(n.h * 0.45, 0.6, 1.8)), i > 0.15 && snd.play(R() < 0.5 ? "bd_explode1" : "bd_explode2", 0.35 * i, 1.15)), S.shake = Math.max(S.shake, clamp(n.h * 0.35, 0.3, 1.4) * i), n.wave && MON.wave && (MON.wave.rem = Math.max(0, MON.wave.rem - 1), MON.wave.rem === 0 && MON.wave.queued === 0 && waveDone());
+  n.def.s?.die && snd.playUrl(n.def.s.die, 0.8 * i + 0.04, 0.9 + R() * 0.2), blown ? shatter(n) : (gibs(n.mid, n.def.bl, t, clamp(n.h * 0.45, 0.6, 1.6)), spray(n, 8)), S.shake = Math.max(S.shake, clamp(n.h * 0.35, 0.3, 1.4) * i), n.wave && MON.wave && (MON.wave.rem = Math.max(0, MON.wave.rem - 1), MON.wave.rem === 0 && MON.wave.queued === 0 && waveDone());
 }
 function triggerWaveEvent(n = null) {
   if (MON.wave || !MON.ready || S.mode !== "WALK") return false;
@@ -284,8 +323,13 @@ function hurtMe(n, t) {
 function live(n, t, e, i) {
   if (n.dead) {
     n.deadT += t;
-    let d = n.def.d;
-    return n.ft += t / TIC, n.fi < d.length - 1 && n.ft >= Math.max(1, d[n.fi][1]) && (n.ft = 0, n.fi++, frame(n.mat, d[n.fi][0])), n.deadT > 4.5 && (n.mat.uniforms.uAlpha.value = Math.max(0, 1 - (n.deadT - 4.5) * 0.5)), M.gun.toCam(n.p, n.m.position), n.m.quaternion.copy(cam.quaternion), n.deadT < 6.5;
+    n.mat.uniforms.uFlash.value = Math.max(0, .8 - n.deadT * 6);
+    if (n.blown) return n.mat.uniforms.uBreak.value = .001 + n.deadT, n.mat.uniforms.uAlpha.value = clamp((1.5 - n.deadT) * 2, 0, 1), seat(n), n.deadT < 1.5;
+    let d = n.def.d; n.sink = Math.max(0, n.sink - t * .5); if (!n.shown) n.shown = 1, frame(n.mat, d[0][0]);          // from the very first picture
+    { const g = groundAt(n.p), l = n.p.length(); if (l > g + 2e-5) n.fallV = (n.fallV || 0) + 12 * t, n.p.setLength(Math.max(g, l - n.fallV * t / 1e3)); }          // what was flying comes down
+    n.ft += t / TIC; for (let k = 0; k < 4 && n.fi < d.length - 1 && n.ft >= clamp(d[n.fi][1], 2, 9); k++) n.ft -= clamp(d[n.fi][1], 2, 9), n.fi++, frame(n.mat, d[n.fi][0]);
+    if (n.fi >= d.length - 1 && n.deadT > .9 && !n.done) { n.done = 1; if (BURNS.has(n.def.kind) || n.maxHp >= 500) return shatter(n), seat(n), true; }
+    return n.deadT > 9 && (n.mat.uniforms.uAlpha.value = Math.max(0, 1 - (n.deadT - 9) * 0.7)), seat(n), n.deadT < 10.5;
   }
   let s = S.man, o = upOf(n.p).clone(), r = s.pos.clone().addScaledVector(upOf(s.pos), 12e-4), a = n.p.distanceTo(r) * 1e3;
   if (!n.wave && a > 240) return false;
@@ -325,9 +369,9 @@ function live(n, t, e, i) {
   if (n.ft += t / TIC, f.length && n.ft >= Math.max(1, f[n.fi % f.length][1])) {
     n.ft = 0, n.fi++, n.fi >= f.length && (n.anim === "a" && (n.anim = "w"), n.fi = 0);
     let d = n.def[n.anim] || n.def.w;
-    frame(n.mat, d[n.fi % d.length][0]);
+    frame(n.mat, n.f = d[n.fi % d.length][0]);
   }
-  return M.gun.toCam(n.p, n.m.position), n.m.quaternion.copy(cam.quaternion), n.mat.uniforms.uLit.value = i, n.mat.uniforms.uFlash.value = n.flinch > 0 ? n.flinch * 5 : 0, true;
+  return seat(n), n.mat.uniforms.uLit.value = i, n.mat.uniforms.uFlash.value = n.flinch > 0 ? n.flinch * 5 : 0, true;
 }
 function update(n) {
   if (!grp || !MON.ready) return;
@@ -351,4 +395,4 @@ function debugSpawnMonster(n = -1, t = 12) {
   return i.setLength(groundAt(i)), spawnMonster(e, i);
 }
 
-export { MON, WAVES, damageMonster, debugSpawnMonster, init, spawnMonster, spawnTreasureChest, triggerWaveEvent, update };
+export { MON, WAVES, seat, damageMonster, debugSpawnMonster, init, spawnMonster, spawnTreasureChest, triggerWaveEvent, update };

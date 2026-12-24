@@ -5,8 +5,21 @@ import { ALIENS } from './horde.js';
 import { grid, height, spotOf, dirAt, LOOK } from './gnosis-shape.js';
 import * as MJ from './gnosis-mj.js';
 export const HEAD = { dir: 'gnosis/' };
+// The light. From out in space the head keeps the sun of its approved picture. Coming down, that light swings round until it stands well above
+// whatever ground you are over, so it is broad day wherever you land: there is no dark side to end up on.
+const SUN = new THREE.Vector3(Math.sin(-24 * Math.PI / 180) * Math.cos(25 * Math.PI / 180), Math.sin(25 * Math.PI / 180), Math.cos(-24 * Math.PI / 180) * Math.cos(25 * Math.PI / 180));          // in the head's own axes
+const HIGH = [42 * Math.PI / 180, 66 * Math.PI / 180], su = new THREE.Vector3(), st = new THREE.Vector3(), now = new THREE.Vector3(0, 1, 0);
+export const low = alt => 1 - THREE.MathUtils.smoothstep(alt, 7, 45);          // 1 on the ground, 0 out in space. alt: km
+export function light(eye, alt, q, out = new THREE.Vector3()) {          // eye: where you are, km in the planet's own axes. q: the planet's turn. Gives the way to the sun in space axes
+  out.set(-SUN.x, SUN.y, -SUN.z); const k = low(alt); if (look) look.mat.uniforms.uLift.value = k * .95;
+  if (k > 0) {
+    su.copy(eye).normalize(); const h = su.dot(out), el = Math.max(HIGH[0], Math.min(HIGH[1], Math.asin(Math.max(-1, Math.min(1, h))))); st.copy(out).addScaledVector(su, -h);
+    if (st.lengthSq() < 1e-4) st.set(su.y, -su.x, 0); st.normalize().multiplyScalar(Math.cos(el)).addScaledVector(su, Math.sin(el)); out.lerp(st, k); if (out.lengthSq() < 1e-3) out.copy(st); out.normalize();
+  }
+  return now.copy(out.applyQuaternion(q));
+}
 const CW = 1024, CH = 512;
-let G = null, M = null, ground = null, look = null, dry = null, asked = false; const worlds = new Set();          // nothing is fetched until somebody comes near enough to need it
+let worldsReady = 0, G = null, M = null, ground = null, look = null, dry = null, asked = false; const worlds = new Set();          // nothing is fetched until somebody comes near enough to need it
 
 const data = img => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0); return x.getImageData(0, 0, c.width, c.height); };
 export async function load() {
@@ -15,7 +28,7 @@ export async function load() {
     const at = n => HEAD.dir + n, img = n => new THREE.ImageLoader().loadAsync(at(n));
     const [meta, h, a, z, f] = await Promise.all([fetch(at('meta.json')).then(r => { if (!r.ok) throw new Error('no maps'); return r.json(); }), img('height16.png'), img('albedo.jpg'), img('zones.png'), img('features.png')]);
     M = { meta, h: data(h), a: data(a), z: data(z), f: data(f), img: { a, z, f } };
-    G = grid(M); ground = paint(); look = build(); worlds.forEach(dress);
+    G = grid(M); ground = paint(); look = build(); worldsReady = 1; worlds.forEach(dress);
   } catch (e) { console.warn('Gnosis goes without its face:', e.message); }
 }
 
@@ -24,7 +37,8 @@ function paint() {
   const c = document.createElement('canvas'); c.width = CW; c.height = CH; const x = c.getContext('2d'), out = x.createImageData(CW, CH), o = out.data, A = M.a;
   for (let j = 0; j < CH; j++) for (let i = 0; i < CW; i++) {
     const d = dirAt(90 - (j + .5) / CH * 180, -180 + (i + .5) / CW * 360), [, , , u, v] = spotOf(d[0], d[1], d[2]), q = (Math.min(A.height - 1, v * A.height | 0) * A.width + Math.min(A.width - 1, u * A.width | 0)) * 4, p = (j * CW + i) * 4;
-    for (let k = 0; k < 3; k++) o[p + k] = Math.max(0, Math.min(255, (A.data[q + k] * 1.12 - 128) * 1.12 + 128));
+    const l = A.data[q] * .3 + A.data[q + 1] * .6 + A.data[q + 2] * .1, t = 122 + l * .42;          // as bright as the Moon everywhere: the hair and beard were nearly black to stand on
+    for (let k = 0; k < 3; k++) o[p + k] = Math.max(0, Math.min(255, t + (A.data[q + k] - l) * .8));
     o[p + 3] = 255;
   }
   x.putImageData(out, 0, 0);
@@ -67,12 +81,12 @@ const flakes = (n, place, size, opacity) => {          // white points, a few pi
 
 function build() {
   const tex = img => { const t = new THREE.Texture(img); t.needsUpdate = true; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
-  const sun = new THREE.Vector3(Math.sin(-24 * Math.PI / 180) * Math.cos(25 * Math.PI / 180), Math.sin(25 * Math.PI / 180), Math.cos(-24 * Math.PI / 180) * Math.cos(25 * Math.PI / 180));          // the sun of the approved picture, fixed to the head
+  const sun = SUN.clone();
   const world = sun.clone(), air = new THREE.Color('#7eb7f5'), tm = { value: 1 }, time = { value: 0 };
   const num = o => Object.fromEntries(Object.entries(o).map(([k, value]) => [k, { value }]));
   const mat = new THREE.ShaderMaterial({ vertexShader: vert(MJ.PLANET_VERT), fragmentShader: frag(MJ.PLANET_FRAG), uniforms: {
     uAlbedo: { value: tex(M.img.a) }, uZones: { value: tex(M.img.z) }, uFeatures: { value: tex(M.img.f) }, uSunDir: { value: world }, uSunColor: { value: new THREE.Color('#fff2dc').multiplyScalar(1.16) }, uAtmoColor: { value: air }, uTM: tm, uTime: time,
-    ...num({ uSnowLine: .71, uCrag: 1.04, uStrata: .91, uContrast: 1.12, uEyeSheen: 1, uRoundness: 0, uFaceProtect: .75, uReliefScale: 1, uNoseBoost: 1, uLikeness: 1, uFaceClarity: .5, uPreset: 3, uAmbient: .52, uExposure: 1.05, uTopoOpacity: 0, uCityLights: 0 }) } });
+    ...num({ uSnowLine: .71, uCrag: 1.04, uStrata: .91, uContrast: 1.12, uEyeSheen: 1, uRoundness: 0, uFaceProtect: .75, uReliefScale: 1, uNoseBoost: 1, uLikeness: 1, uFaceClarity: .5, uPreset: 3, uAmbient: .52, uLift: 0, uExposure: 1.05, uTopoOpacity: 0, uCityLights: 0 }) } });
   const geo = MJ.buildPlanetGeometry(M.h, M.z, M.f, 320, 160, true, M.meta), shell = MJ.buildPlanetGeometry(M.h, M.z, M.f, 88, 44, false, M.meta);
   const clear = { transparent: true, depthWrite: false };
   const atmoGeo = new THREE.SphereGeometry(2.55, 64, 48); atmoGeo.scale(.95, 1.12, 1.04);
@@ -93,14 +107,12 @@ function surround(P, k) {
   const air = mesh(L.atmoGeo, L.atmo, 3); air.scale.set(LOOK.headWidth, LOOK.headHeight, 1);
   mesh(L.ringGeo, L.ring, 2);
   const dust = flakes(900, (p, i, rnd) => { const r = 2 + rnd() * 2.2, th = rnd() * Math.PI * 2, ph = Math.acos(2 * rnd() - 1); p[i] = r * Math.sin(ph) * Math.cos(th); p[i + 1] = r * Math.cos(ph); p[i + 2] = r * Math.sin(ph) * Math.sin(th); }, 2.2, .65); hold.add(dust);
-  const snow = flakes(1400, (p, i, rnd) => { p[i] = rnd() * 40 - 20; p[i + 1] = rnd() * 40 - 20; p[i + 2] = rnd() * 40 - 20; }, 2.4, .8), fall = new THREE.Group(), box = new THREE.Group();          // snow in 40 m blocks, in metres, three stacked so that it never runs out
+  const snow = flakes(320, (p, i, rnd) => { p[i] = rnd() * 40 - 20; p[i + 1] = rnd() * 40 - 20; p[i + 2] = rnd() * 40 - 20; }, 2.4, .8), fall = new THREE.Group(), box = new THREE.Group();          // snow in 40 m blocks, in metres, three stacked so that it never runs out
   for (const y of [-40, 0, 40]) { const q = snow.clone(); q.position.y = y; fall.add(q); } box.scale.setScalar(.001); box.add(fall); P.group.add(box);
   const q = new THREE.Quaternion(), c = new THREE.Vector3(), eye = new THREE.Vector3(), up = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), smooth = THREE.MathUtils.smoothstep;
   air.onBeforeRender = (renderer, scene, camera) => {
     const t = performance.now() / 1000; L.time.value = t; L.tm.value = renderer.toneMappingExposure;
-    // Align Gnosis head lighting with the real Sun direction from planet.js (fallback to sculpted sun)
-    if (P.u?.uSun?.value && P.u.uSun.value.lengthSq() > 0.1) L.world.copy(P.u.uSun.value).normalize();
-    else { hold.getWorldQuaternion(q); L.world.copy(L.sun).applyQuaternion(q); }
+    L.world.copy(now); hold.getWorldQuaternion(q); L.sun.copy(now).applyQuaternion(q.invert());
     hold.getWorldPosition(c); const unit = hold.getWorldScale(up).x, d = camera.position.distanceTo(c) / (unit || 1);          // how far out the eye is, in the viewer's units
     L.atmo.uniforms.uOpacity.value = 1.46 * (.12 + .88 * smooth(d, 1.9, 3.2)) * smooth(d, 1.45, 1.75);
     L.neb.uniforms.uOpacity.value = (1 - smooth(d, 6, 9)) * smooth(d, 1.5, 1.9);
@@ -111,7 +123,7 @@ function surround(P, k) {
   };
 }
 function dress(P) {          // give a Planet its shape and its two looks: the head seen from space, the ground underfoot through height()
-  P.u.uAmb.value = .05; P.exp = 1; P.u.uExp.value = .8; P.u.uTint.value.set(1, 1, 1);
+  P.u.uAmb.value = .42; P.exp = 1; P.u.uExp.value = 1; P.u.uTint.value.set(1, 1, 1);
   if (ground) P.u.uMap.value = ground;
   if (look) {
     const k = P.b.R / G.mean;          // one unit of the viewer's, in km
@@ -125,8 +137,17 @@ function dress(P) {          // give a Planet its shape and its two looks: the h
   }
   P.drop();
 }
+// the head for the star map: 1 across the middle, with his face on it. null while the maps are not there
+let model = null; function bust() {
+  if (!asked) { asked = true; load(); } if (!G || !M) return null; if (model) return model;
+  const g = new THREE.SphereGeometry(1, 96, 72), a = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i), k = 1 + height(G, x, y, z, 1, .05), [, , , u, v] = spotOf(x, y, z); a.setXYZ(i, x * k, y * k, z * k); uv.setXY(i, u, v); }
+  const id = g.index.array; { const w = 97, U = i => uv.getX(i); for (let i = 0; i < a.count; i++) { const c = i % w; if (c && Math.abs(U(i) - U(i - 1)) > .5) uv.setX(i, U(i) + Math.round(U(i - 1) - U(i))); } void id; }          // no seam down the back of the neck
+  g.computeVertexNormals(); const map = new THREE.Texture(M.img.a); map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping; map.anisotropy = 4; map.needsUpdate = true; return model = { geo: g, map };
+}
 export const shape = {          // what planet.js asks a world with a shape of its own
   near: 9,          // km: the ground's own squares take over from the head below this
+  light, low, bust,
+  get ver() { return worldsReady; },          // changes when the real maps have come in and everything has to be laid out again
   height: (x, y, z, R, cell) => height(G, x, y, z, R, cell),
   attach(P) { worlds.add(P); dress(P); if (!asked) { asked = true; load(); } },
 };
