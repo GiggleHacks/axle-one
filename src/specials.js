@@ -76,7 +76,7 @@ export const SPECIAL = {
     i.kind === "bfg" || i.kind === "vortex" ? this.S.green(t, o) : this.S.boom(t, o, A);
     for (let f = 0; f < (this.low ? 3 : 7); f++) this.S.add({ f: ["FLARB"], life: 16, p: t1.copy(t).addScaledVector(t2.set(R() - 0.5, R() - 0.5, R() - 0.5), 12e-4 * A), s: 2.2 * A, a: 0.75, k: 0.045, m: 2, c: h.map((d) => d * u) });
     for (let f = 0; f < (this.low ? 10 : 24); f++) this.S.add({ f: ["SPKBA"], life: 28, p: t, v: t2.set(R() - 0.5, R() - 0.5, R() - 0.5).normalize().multiplyScalar(8 + R() * 14 * A), s: 0.12 * A, a: 1, k: 0.034, m: 2, g: 0.3, c: h.map((d) => d * u) });
-    i.cr >= 3 ? (snd.play("bd_bfgexplo", 0.85 * r + 0.05), snd.play("boom_deep2", 0.75 * r + 0.04, 0.75)) : snd.play(R() < 0.5 ? "bd_explode1" : "bd_explode2", 0.65 * r + 0.03), S.shake = Math.max(S.shake, (i.cr >= 3 ? 3.2 : 1.5) / (1 + a / 10));
+    i.cr >= 3 ? (snd.play("bfg_boom", 1.15 * r + 0.08), snd.play("boom_deep2", 0.6 * r + 0.04, 0.6)) : snd.play(R() < 0.5 ? "bd_explode1" : "bd_explode2", 0.65 * r + 0.03), S.shake = Math.max(S.shake, (i.cr >= 3 ? 3.2 : 1.5) / (1 + a / 10));
     for (let f of [...near.hits]) f !== S.car && f.c.distanceTo(t) * 1e3 < l * 0.7 + f.r && this.rock(f, i.dmg, o, true, f.car || f.wreck ? t : null, e);
     EA.note('blast', t, 130, true); SR.jolt(t, l * 1.5, true);
     mpx.blast?.(t, l, i.dmg * 0.45);
@@ -104,6 +104,7 @@ export const SPECIAL = {
     let i = t.w;
     if (t.t += e, t.F !== S.F.b || t.t > t.life) return (i.kind === "vortex" || i.kind === "grenade" || i.kind === "bfg") && this.customBoom(t.p, t.d.clone().normalize(), i, null), false;
     let s = t4.copy(t.p).normalize().clone();
+    if (i.kind === "rocket" || i.kind === "homing" || i.kind === "grenade") mpx.wind?.(t.p, t.d, e);
     if (i.kind === "grenade" && t.d.addScaledVector(s, -Math.min(22, (S.F.b.g || 9.8) * 1.15) * e), i.kind === "homing" && t.t > 0.08) {
       let m = null, y = 0.07;
       for (let w of mpx.drones()) {

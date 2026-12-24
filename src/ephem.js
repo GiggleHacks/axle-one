@@ -110,6 +110,7 @@ export function update(ms) {
   for (const b of list) {
     if (b.exo) { const w = b.phase + (jd - 2451545) / b.exo.P * 2 * Math.PI, a = b.exo.a * AU; tmp.set(Math.cos(w) * a, Math.sin(w) * a * .02, -Math.sin(w) * a); b.loc.copy(tmp); lockTo(b, tmp.negate(), nrm.set(0, 1, 0)); }
     else if (b.eph) { hermite(b.eph, jd, b.loc).add(b.parent.loc); }
+    else if (b.d.orbit) { const o = b.d.orbit, w = o.ph + (jd - 2451545) / o.P * 2 * Math.PI, a = o.a * AU; tmp.set(Math.cos(w) * a, 0, -Math.sin(w) * a); b.loc.copy(tmp); lockTo(b, tmp.negate().applyAxisAngle(nrm.set(0, 1, 0), o.face || 0), nrm); }
   }
 }
 // Local solar + lat/lon helpers (body-fixed unit vector, game axes)

@@ -116,10 +116,11 @@ export class Planet {
     if (d.ring || d.ringThin) { const g = new THREE.RingGeometry(this.u.uRing.value.x, this.u.uRing.value.y, 180, 1); g.rotateX(-Math.PI / 2); this.ring = new THREE.Mesh(g, new THREE.ShaderMaterial({ defines: { BASE: 1 }, uniforms: this.u, vertexShader: G.SURF_V, fragmentShader: G.RING_F, transparent: true, side: THREE.DoubleSide, depthWrite: false })); this.ring.scale.setScalar(R); this.ring.renderOrder = 6.5; this.ring.frustumCulled = false; this.group.add(this.ring); }
     this.tiles = new THREE.Group(); this.group.add(this.tiles); this.roots = null; this.img = IMG[k]; this.count = 0; this.queue = []; this.active = false;
     const w = Math.PI * R; this.maxZ = Math.max(4, Math.min(18, Math.floor(Math.log2(w / .16)))); if (this.kind !== 'rock') this.maxZ = Math.min(18, this.maxZ); if (k !== 'earth' && this.kind !== 'sun' && Q.steps >= 10) this.maxZ++;          // sharper ground, so craters and holes have clean edges
+    d.shape?.attach(this);
   }
   // terrain height above the reference surface in km
   height(dir, lat, lon, cell, node) {
-    const k = this.b.key; if (this.kind === 'sun') return 0;
+    const k = this.b.key; if (this.kind === 'sun') return 0; if (this.b.d.shape) return this.b.d.shape.height(dir.x, dir.y, dir.z, this.b.R, cell);          // a world with a shape of its own (gnosis-head.js)
     if (k === 'earth') return 0; const r = this.b.R, up = hills(dir.x * r, dir.y * r, dir.z * r, r, cell); if (this.kind === 'gas') return up; let h = 0;     // the gas giants get solid ground: this is a game
     if (demData[k]) h = demAt(demData[k], lat, lon) / 1000; if (this.b.d.sea) { h = relief(k, dir.x * r, dir.y * r, dir.z * r, cell) * 2; return Math.max(0, h + up); }
     h += up + relief(k, dir.x * r, dir.y * r, dir.z * r, cell); return k === 'moon' ? this.level(dir, h) : h;
@@ -127,13 +128,20 @@ export class Planet {
   level(dir, h) {                                            // people landed where it was flat: no hills of ours there
     const s = nearest(dir, 1100); if (!s) return h; const [f, d] = s, r = this.b.R, c = spot(f), w = 1 - THREE.MathUtils.smoothstep(d, 140, 1100); let b = this.lev?.[f.n]; if (b === undefined) { b = (demData.moon ? demAt(demData.moon, f.la, f.lo) / 1000 : 0) + hills(c[0] * r, c[1] * r, c[2] * r, r, .3) + relief('moon', c[0] * r, c[1] * r, c[2] * r, .3); if (demData.moon) (this.lev ||= {})[f.n] = b; } return h + (b + (h - b) * .035 - h) * w;
   }
+  // the radius of the ground at full detail, the same however much of it has been drawn yet: a hollow core is laid out from this (cores/index.js). null until the heights are in
+  exact(dir) {
+    const b = this.b, k = b.key, u = new V().copy(dir).normalize(), lat = latOf(u), lon = lonOf(u), base = baseRadius(b, u);
+    if (k === 'earth') { const s = 2 ** 13, fx = (lon + 180) / 360 * s, fy = mercY(Math.max(-85.05, Math.min(85.05, lat))) * s, t = demTile(13, Math.floor(fx), Math.floor(fy)); if (!t.d) return null; const X = Math.max(0, Math.min(254.99, (fx % 1) * 256 - .5)), Y = Math.max(0, Math.min(254.99, (fy % 1) * 256 - .5)), i = X | 0, j = Y | 0, a = X - i, c = Y - j, Z = t.d; return base + Math.max(0, ((Z[j * 256 + i] * (1 - a) + Z[j * 256 + i + 1] * a) * (1 - c) + (Z[j * 256 + 256 + i] * (1 - a) + Z[j * 256 + 257 + i] * a) * c) / 1000); }
+    if (DEM[k] && !demData[k]) { this.wait ||= loadDem(k).catch(() => { }).finally(() => this.wait = null); return null; }
+    return base + (this.kind !== 'sun' ? this.height(u, lat, lon, (this.img?.merc ? 2 : 1) * Math.PI * b.R / 2 ** this.maxZ / N, null) : 0);
+  }
   // one piece of ground. Returns false while it is not finished: elevation still loading, or out of time (end: when to stop for this frame)
   build(n, end = 1e15) { n.job ??= this.making(n); let r; do r = n.job.next(); while (!r.done && performance.now() < end); if (r.done) n.job = null; return !!r.done && r.value; }
   *making(n) {
     const b = this.b, R = b.R, merc = this.img?.merc, earth = b.key === 'earth', cap = n.cap; let dt = null, dz = 0, ox = 0, oy = 0, ds = 1;
     if (earth && !cap) { dz = Math.max(0, Math.min(13, n.z - 3)); const s = 2 ** (n.z - dz); dt = demTile(dz, Math.floor(n.x / s), Math.floor(n.y / s)); if (!dt.d) return false; ds = 256 / s; ox = (n.x % s) * ds; oy = (n.y % s) * ds; }
     const g = new THREE.BufferGeometry(), nv = W * W, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), aG = new Float32Array(nv * 2), aD = new Float32Array(nv * 2), aH = new Float32Array(nv);
-    const s = 2 ** n.z, dir = new V(), P = new Float64Array(nv * 3), H = n.h = new Float32Array((N + 1) * (N + 1)); const cell = n.w / N, skirt = Math.max(n.w * .02, .002);
+    const s = 2 ** n.z, dir = new V(), P = new Float64Array(nv * 3), H = n.h = new Float64Array((N + 1) * (N + 1)); const cell = n.w / N, skirt = Math.max(n.w * .02, .002);
     const dem = (fx, fy) => { const X = Math.max(0, Math.min(254.99, ox + fx * ds - .5)), Y = Math.max(0, Math.min(254.99, oy + fy * ds - .5)), a = X | 0, e = Y | 0, u = X - a, v = Y - e, Z = dt.d; return Math.max(0, ((Z[e * 256 + a] * (1 - u) + Z[e * 256 + a + 1] * u) * (1 - v) + (Z[e * 256 + 256 + a] * (1 - u) + Z[e * 256 + 257 + a] * u) * v) / 1000); };
     const c = dirOf(n.lat, n.lon, new V()); n.hc = cap ? (cap < 0 ? 2.8 : 0) : dt ? dem(.5, .5) : this.height(c, n.lat, n.lon, cell, n); c.multiplyScalar(baseRadius(b, c) + n.hc); n.c = c; let lo = 1e9, hi = -1e9;
     const DM = 8.192, ax = Math.floor(n.lon * D * R / DM) * DM, ay = Math.floor(n.lat * D * R / DM) * DM;
@@ -200,7 +208,8 @@ export class Planet {
   drop() { if (!this.roots) return; const f = n => { if (n.kids) n.kids.forEach(f); this.kill(n); }; this.roots.forEach(f); this.roots = null; this.drawn = null; this.ready = false; }
   // radius (km) of the visible ground under a body-fixed direction
   // (a full position, not just a direction, also lands on roofs and on the floor of a hole. min: holes smaller than this do not count, km)
-  ground(dir, from, min = 0) { const l = dir.length(), s = l > this.b.R * .5 && this.city?.sites.at(dir); if (s) { if (this.dig) this.dig.c = null; return s.floor(dir, l, from); } let g = this.terrain(dir); if (Math.abs(l - 1) < 1e-9) return g; if (this.dig?.list.length) g = this.dig.ground(dir.x, dir.y, dir.z, g, min); if (this.city?.count) { const h = this.city.roof(dir, l, from, min); if (h > g) { if (this.dig) this.dig.c = null; return h; } } return g; }
+  dugAt(p) { const F = this.dig; if (!F?.list.length) return false; const l = p.length(), T = this.terrain(p) - 1e-6; return l < T + .0015 && !!F.at(p.x / l * T, p.y / l * T, p.z / l * T) || l < T - .0003 && !!(F.at(p.x, p.y, p.z) || F.at(p.x * (1 + 6e-4 / l), p.y * (1 + 6e-4 / l), p.z * (1 + 6e-4 / l))); }   /* feet on the floor of a hole are not in it: look half a metre up too */          // is the ground blown away here? Then a hand made place gives way
+  ground(dir, from, min = 0) { const l = dir.length(), s = l > this.b.R * .5 && this.city?.sites.at(dir); if (s && !this.dugAt(dir)) { if (this.dig) this.dig.c = null; const f = s.floor(dir, l, from); return this.city.count ? Math.max(f, this.city.roof(dir, l, from, min)) : f; } let g = this.terrain(dir); if (Math.abs(l - 1) < 1e-9) return g; if (this.dig?.list.length) g = this.dig.ground(dir.x, dir.y, dir.z, g, min); if (this.city?.count) { const h = this.city.roof(dir, l, from, min); if (h > g) { if (this.dig) this.dig.c = null; return h; } } return g; }
   // where a place lies in the grid of tiles at one zoom level
   tileAt(dir, z) { const lat = latOf(dir), fx = (lonOf(dir) + 180) / 360, s = 2 ** z; return this.img?.merc ? [fx * s, mercY(Math.max(-85.05, Math.min(85.05, lat))) * s] : [fx * s * 2, (90 - lat) / 180 * s]; }
   cityMat() { return new THREE.ShaderMaterial({ defines: { ...this.def, CITY: 1 }, uniforms: { ...this.u, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 4 }, uBrick: { value: .12 }, uCG: { value: new THREE.Vector4() }, uCD: { value: new THREE.Vector4() } }, vertexShader: G.SURF_V, fragmentShader: G.SURF_F }); }
@@ -224,7 +233,7 @@ export class Planet {
     if (b.key === 'earth') { const n = THREE.MathUtils.smoothstep(alt, 25, 420); u.uNite.value.set(n, 1 - n); }
     if (!this.exp && u.uMap.value.userData?.ready && b.key !== 'earth') { this.exp = 1; const m = u.uMap.value.lum ??= meanLum(u.uMap.value.image); u.uExp.value = Math.max(.34, Math.min(1.5, Math.pow(.17 / m, .72))) * (b.key === 'mercury' ? .6 : 1); }
     u.uMap.value.load?.(); u.uNight.value.load?.(); u.uRingT.value?.load?.(); if (this.cu) { this.cu.uMap.value.load(); this.cu.uFade.value = THREE.MathUtils.clamp((alt + 4) / 16, .25, 1); this.cu.uDetA.value = THREE.MathUtils.smoothstep(-alt, -9000, -900); this.clouds.rotation.y = time * 2e-6; }
-    const want = !b.d.bh && alt < Math.max(R * 1.2, 60) && !opt.noTiles; let ok = false;
+    const want = !b.d.bh && alt < (b.d.shape?.near ?? Math.max(R * 1.2, 60)) && !opt.noTiles; let ok = false;
     if (want) { if (!this.active) { this.active = true; if (DEM[b.key] && !demData[b.key]) { this.wait = loadDem(b.key).catch(() => { }).finally(() => this.wait = null); } } this.left = now; if (!this.wait) ok = this.updateTiles(camFixed, see, now); }
     else if (this.active && now - this.left > 8000) { this.active = false; this.drop(); }
     if (b.key === 'earth' && !opt.noTiles && Q.city !== 0) { this.city ??= new City(this, demTile); this.city.update(camFixed, alt, now); }

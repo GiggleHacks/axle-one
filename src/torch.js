@@ -1,9 +1,9 @@
-// torch.js v1.0 - your flashlight. A real cone on the ground (planet shader), a spot on rocks and objects (own light only), a faint beam, and a glow others can pick out from kilometres away.
+// torch.js v1.1 - your flashlight, and the ship's high beams in the dark. A real cone on the ground (planet shader), a spot on rocks and objects (own light only), a faint beam, and a glow others can pick out from kilometres away.
 import * as THREE from 'three';
-import { S, pilot, toW, touch } from './main.js'; import { mp } from './mp.js'; import { label } from './cmd.js'; import * as snd from './audio.js';
+import { S, pilot, ship, toW, touch } from './main.js'; import { darkness, torchDark } from './dark.js'; import * as NV from './night.js'; import { mp } from './mp.js'; import { label } from './cmd.js'; import * as snd from './audio.js';
 import { TORCH } from './torchu.js';
 const V = THREE.Vector3, Z = new V(0, 0, 1), head = new V(), dir = new V(), up = new V(), fw = new V(), side = new V(), Q = new THREE.Quaternion();
-let world, hud, grp, spot, mine, dotTex, coneGeo; const theirs = new Map();
+let world, hud, grp, spot, mine, lamps, dotTex, coneGeo; const theirs = new Map();
 function beamMat() { return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: 0 } }, vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
 varying float t, n; void main(){ t = position.z / 24.; vec4 m = modelViewMatrix*vec4(position,1.); n = abs(dot(normalize(normalMatrix*normal), normalize(m.xyz))); gl_Position = projectionMatrix*m;
@@ -23,20 +23,28 @@ function show(t, p, d, lens, beam) {                         // lens: how much o
 }
 const drop = t => { grp.remove(t.beam, t.glow); t.beam.material.dispose(); t.glow.material.dispose(); };
 function cone(i, p, d, k) { TORCH.uTorchP.value[i].set(p.x, p.y, p.z, k); TORCH.uTorchD.value[i].copy(d); }
-export function init(h, w) { hud = h; world = w; grp = new THREE.Group(); w.scene.add(grp); w.hide.push(grp); spot = new THREE.SpotLight(0xfff0d8, 0, 90, .42, .6, 1.3); w.scene.add(spot, spot.target); mine = make(); mine.beam.visible = mine.glow.visible = false; }
-let was = null; export function toggle() { if (S.mode !== 'WALK') return; S.torch = !S.torchOn; snd.play('click', 1); }
+export function init(h, w) { hud = h; world = w; grp = new THREE.Group(); w.scene.add(grp); w.hide.push(grp); spot = new THREE.SpotLight(0xfff0d8, 0, 90, .42, .6, 1.3); w.scene.add(spot, spot.target); mine = make(); mine.beam.visible = mine.glow.visible = false; lamps = [make(), make()]; for (const t of lamps) { t.beam.scale.set(2.4, 2.4, 4.5); t.beam.visible = t.glow.visible = false; } }
+let was = null, wasLow = null; export function toggle() { if (S.mode === 'WALK') S.torch = !S.torchOn; else if (S.mode === 'FLY' || S.mode === 'LANDED') S.beams = !S.beamsOn; else return; snd.play('click', 1); }
 export function update() {
-  if (!grp) return; const walk = S.mode === 'WALK' && !S.dead; let dark = false; if (walk) { up.copy(S.man.pos).normalize(); if (S.F.rot) toW(up, up); dark = up.dot(world.sunDir) < .12 || S.under > 3; }
+  if (!grp) return; const walk = S.mode === 'WALK' && !S.dead, low = !S.dead && (S.mode === 'LANDED' || S.mode === 'FLY' && S.navAlt < 3); let dark = false, black = 0; if (walk || low) { up.copy(walk ? S.man.pos : S.pos).normalize(); if (S.F.rot) toW(up, up); const at = { sun: up.dot(world.sunDir), lit: world.lit, under: walk ? S.under : 0, alt: walk ? 0 : S.navAlt }; dark = torchDark(at); black = darkness(at); } S.dark = (S.dark || 0) + (black - (S.dark || 0)) * Math.min(1, (S.dt || .016) * 4); NV.update(walk || low);
   if (!walk) { S.torch = null; was = null; } else { if (was != null && was !== dark) S.torch = null; was = dark; }          // the switch is yours until you leave your feet or the light changes, then it looks after itself again
-  S.torchOn = walk && !S.car && (S.torch ?? dark);          // in a car it stays in your pocket
+  S.torchOn = walk && !S.car && (S.torch ?? (dark && (!TORCH.lit || S.under > 3)));          // in a car it stays in your pocket, under street lamps nobody needs it
   if (S.torchOn && dark && S.torch == null) hud.hint('torch', 'Flashlight on', touch ? 'It is dark here. LIGHT turns it off.' : `It is dark here. ${label('torch')} turns it off.`);
+  if (!low || (wasLow != null && wasLow !== dark)) S.beams = null; wasLow = low ? dark : null;          // the same for the switch in the ship
+  S.beamsOn = low && (S.beams ?? (black > .5 && !TORCH.lit)); for (const t of lamps) t.beam.visible = t.glow.visible = false;
   if (S.torchOn) {
     const m = S.man, first = S.view === 1; fw.copy(m.h); if (S.F.rot) toW(fw, fw); fw.addScaledVector(up, -fw.dot(up)).normalize(); side.crossVectors(fw, up).normalize(); dir.copy(fw).multiplyScalar(Math.cos(m.pitch)).addScaledVector(up, Math.sin(m.pitch));
     if (first) head.set(0, 0, 0).addScaledVector(up, -.28); else pilot.root.getWorldPosition(head).addScaledVector(up, 1.22); head.addScaledVector(side, .22).addScaledVector(dir, .3);
-    spot.intensity = 70; spot.position.copy(head); spot.target.position.copy(head).addScaledVector(dir, 10); spot.target.updateMatrixWorld(); cone(0, head, dir, 3.1); show(mine, head, dir, first ? 0 : .55, !first);
+    spot.intensity = 70; spot.angle = .42; spot.distance = 90; spot.position.copy(head); spot.target.position.copy(head).addScaledVector(dir, 10); spot.target.updateMatrixWorld(); cone(0, head, dir, 3.1); show(mine, head, dir, first ? 0 : .55, !first);
   } else { spot.intensity = 0; TORCH.uTorchP.value[0].w = 0; mine.beam.visible = mine.glow.visible = false; }
+  let i = 1;
+  if (S.beamsOn) {                                            // two big lamps in the nose, like a submarine's: far on the ground, and the light itself hangs in the dark
+    const first = S.view === 1; fw.set(0, 0, -1).applyQuaternion(ship.root.quaternion); side.crossVectors(fw, up).normalize(); dir.copy(fw).addScaledVector(up, -.09).normalize();
+    for (let k = 0; k < 2; k++) { head.copy(ship.root.position).addScaledVector(fw, 5.6).addScaledVector(up, .9).addScaledVector(side, k ? 2.2 : -2.2); cone(k, head, dir, 9.6); show(lamps[k], head, dir, 0, false); }          // above 6 the planet shader takes it for a high beam
+    spot.intensity = 800; spot.angle = .55; spot.distance = 260; spot.position.copy(ship.root.position).addScaledVector(fw, 5.8).addScaledVector(up, 1.4); spot.target.position.copy(spot.position).addScaledVector(dir, 10); spot.target.updateMatrixWorld(); i = 2;
+  }
   const L = [...mp.others.values()].filter(o => o.s && !o.away && (o.s[24] & 2) && o.mode === 2 && o.body === S.F.b && o.mrel && o.mrel.length() < 40).sort((a, b) => a.mrel.lengthSq() - b.mrel.lengthSq());
-  let i = 1; const seen = new Set();
+  const seen = new Set();
   for (const o of L) { let t = theirs.get(o); if (!t) theirs.set(o, t = make()); seen.add(o); const u = o.manS.clone().normalize(), f = new V(0, 0, 1).applyQuaternion(o.mwq); f.addScaledVector(u, -f.dot(u)).normalize(); const p = o.s[26] || 0, d = f.multiplyScalar(Math.cos(p)).addScaledVector(u, Math.sin(p)), at = o.mrel.clone().multiplyScalar(1000).addScaledVector(u, 1.25).addScaledVector(d, .3); show(t, at, d, 1, true); if (i < 4 && at.length() < 250) cone(i++, at, d, 3.1); }
   for (; i < 4; i++) TORCH.uTorchP.value[i].w = 0; for (const [o, t] of theirs) if (!seen.has(o)) { drop(t); theirs.delete(o); }
 }

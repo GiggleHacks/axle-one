@@ -1,7 +1,7 @@
 // arsenal.js v1.0 - the special arsenal: 250 found weapons. They lie about on every world with a faint column of light over them, go into an inventory (I), can be dropped for other players (G), and burst out of the chest after a won invasion.
 // Recovered from the live v1.12.4, whose source was never pushed: names and comments are new, the working is the same
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, cam, canvas, groundAt, small, solid, touch } from './main.js'; import { mp, tx } from './mp.js'; import * as snd from './audio.js'; import { label } from './cmd.js';
+import * as M from './main.js'; import { S, cam, canvas, groundAt, small, solid, touch } from './main.js'; import { mp, tx } from './mp.js'; import * as RU from './ruin.js'; import { LIE, buried, prize, holds, spots, hash as named } from './spawns.js'; import * as snd from './audio.js'; import { label } from './cmd.js';
 const V = THREE.Vector3, QU = THREE.Quaternion;
 let t1 = new V(), t2 = new V(), t3 = new V(), qa = new QU(), VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', KEY = "axle.arsenal.v1", FOUND = "axle.found.v1", AR = { list: [], ready: false, inv: [], found: new Set(), near: null, drops: [], mpDrops: new Map(), open: false }, sprites = new Map(), grp, hud, world, prompt, drawer, beamG, moteG, onBody = "", asked = new Set();
 function hash(n) {
@@ -107,7 +107,7 @@ function page() {
 #arsenal .it .bt button.eqb{background:#34d6f4;border-color:#34d6f4;color:#041c26}
 #arsenal .it .bt button.drb:hover{border-color:#ff7a59;color:#ff7a59}
 #arsenal .empty{grid-column:1/-1;text-align:center;color:#7fa3ba;padding:36px 12px;line-height:1.7}
-#ars-btn{display:none;position:fixed;left:var(--pad,18px);bottom:78px;z-index:6;font:700 11px "JetBrains Mono",monospace;background:rgba(8,19,31,.82);color:#34d6f4;border:1px solid rgba(52,214,244,.45);border-radius:5px;padding:5px 10px;cursor:pointer}
+#ars-btn{display:none;position:fixed;left:calc(var(--pad,18px) + 142px);bottom:24px;z-index:6;font:700 11px "JetBrains Mono",monospace;background:rgba(8,19,31,.82);color:#34d6f4;border:1px solid rgba(52,214,244,.45);border-radius:5px;padding:5px 10px;cursor:pointer}
 .armed #ars-btn{display:block}
 #ars-btn:hover{border-color:#7fe7fa;color:#fff}
 body.touch #wprompt{bottom:205px}
@@ -206,20 +206,63 @@ function clearDrops() {
 function scatter() {
   let n = S.F.b;
   if (!AR.ready || !AR.list.length || !n || !S.F.rot || small(n) || !solid(n) || n.type === "star") return;
-  let t = S.mode === "WALK" ? S.man.pos : S.pos, e = n.R || 1737, i = Math.min(2.6, Math.max(0.85, e * 18e-4)), s = i / e, o = t1.copy(t).normalize(), r = Math.asin(Math.max(-1, Math.min(1, o.y))), a = Math.atan2(-o.z, o.x), l = Math.floor(r / s), h = Math.floor(a / s), u = new Set();
+  let t = S.mode === "WALK" ? S.man.pos : S.pos, e = n.R || 1737, i = LIE.km, s = i / e, o = t1.copy(t).normalize(), r = Math.asin(Math.max(-1, Math.min(1, o.y))), a = Math.atan2(-o.z, o.x), l = Math.floor(r / s), h = Math.floor(a / s), u = new Set();
   for (let A = -1; A <= 1; A++) for (let f = -1; f <= 1; f++) {
-    let d = l + A, p = h + f, g = `${n.key}:${d}:${p}`;
+    let d = l + A, p = h + f, g = `${n.key}:b:${d}:${p}`;
     if (AR.found.has(g)) continue;
     let m = hash("wpn:" + g);
-    if (m % 100 >= 17 || (u.add(g), AR.drops.some((_) => _.spotKey === g))) continue;
+    if (m % 100 >= LIE.chance || (u.add(g), AR.drops.some((_) => _.spotKey === g))) continue;
     let y = rng(m), w = (d + 0.15 + y() * 0.7) * s, v = (p + 0.15 + y() * 0.7) * s, S = Math.cos(w), T = new V(S * Math.cos(v), Math.sin(w), -S * Math.sin(v)).multiplyScalar(e);
     T.setLength(groundAt(T));
     let x = (hash(n.key) % 250 + Math.floor(y() * 250)) % AR.list.length, b = AR.list[x], E = marker(x, b.col);
     AR.drops.push({ id: g, spotKey: g, wid: x, ammo: b.ammo, p: T, mesh: E, world: true, ph: y() * 6.28 });
   }
+  below(n, t, u), indoors(n, t, u);
   for (let A = AR.drops.length - 1; A >= 0; A--) {
     let f = AR.drops[A];
-    f.world && !u.has(f.spotKey) && f.p.distanceTo(t) > i * 2.2 && (f.mesh?.root.removeFromParent(), AR.drops.splice(A, 1));
+    f.world && !u.has(f.spotKey) && (f.kind || f.p.distanceTo(t) > i * 2.2) && (f.mesh?.root.removeFromParent(), AR.drops.splice(A, 1));
+  }
+}
+// lays one down at p (km). key: its name, so that what has been picked up stays picked up. good: how likely it is a rare one
+function lay(n, key, p, kind, good = 0) {
+  if (AR.drops.some((d) => d.spotKey === key)) return;
+  const y = rng(named(key)), fine = y() < good ? AR.list.filter((w) => w.op || w.cr >= 2) : AR.list, b = (fine.length ? fine : AR.list)[Math.floor(y() * (fine.length || AR.list.length))];
+  AR.drops.push({ id: key, spotKey: key, kind, wid: b.idx, ammo: b.ammo, p: p.clone(), mesh: marker(b.idx, b.col), world: true, ph: y() * 6.28 });
+}
+// down the holes, on any world: every hole may have one on its floor, and the deeper it was dug the likelier, and the better
+function below(n, me, keep) {
+  const P = world.planets.get(n), F = P?.dig;
+  if (!F?.list.length) return;
+  const near = F.list.filter((c) => !c.core && (c.x - me.x) ** 2 + (c.y - me.y) ** 2 + (c.z - me.z) ** 2 < 0.09), taken = [];
+  for (const c of near) {
+    const mid = t3.set(c.x, c.y, c.z), deep = (P.terrain(mid) - mid.length()) * 1000, key = `${n.key}:ug:${c.x.toFixed(6)}:${c.y.toFixed(6)}:${c.z.toFixed(6)}`;
+    if (c.r < 15e-4 || !buried(deep) || !holds(key, deep) || taken.some((q) => (q.x - c.x) ** 2 + (q.y - c.y) ** 2 + (q.z - c.z) ** 2 < (LIE.apart / 1000) ** 2)) continue;
+    taken.push(c);
+    if (AR.found.has(key)) continue;
+    keep.add(key);
+    if (AR.drops.some((d) => d.spotKey === key)) continue;
+    const up = t1.copy(mid).normalize();
+    let k = 0;
+    while (k < 60 && !F.rock(c.x - up.x * k * 5e-4, c.y - up.y * k * 5e-4, c.z - up.z * k * 5e-4)) k++;          // straight down to its floor, half a metre at a time
+    k < 60 && lay(n, key, t2.copy(mid).addScaledVector(up, -Math.max(0, k - 1) * 5e-4), "ug", prize(deep));
+  }
+}
+// inside the buildings of a town: some of those opened round a walker have one on a floor
+function indoors(n, me, keep) {
+  if (n.key !== "earth") return;
+  for (const r of RU.list()) {
+    const b = r.b, name = `${r.t.key}:${r.i}`, key = `${n.key}:in:${name}`;
+    if (!b.fit || b.down || AR.found.has(key) || named(key) % 100 >= LIE.indoors) continue;
+    const old = AR.drops.find((d) => d.spotKey === key);
+    if (old) { keep.add(key); continue; }
+    const S0 = spots(name, b.box);
+    place: for (let up = S0.up; up >= 0; up--) for (const [x, y] of S0.at) {
+      if (b.edge(x, y) < 1.2) continue;
+      const z = b.floor(x, y, 2 + up * 3.4);          // 0 is the ground floor
+      if (z === null || b.solid(x, y, z + 0.5) || b.solid(x, y, z + 1.2) || z < -0.6 || up && z < up * 2) continue;
+      keep.add(key), lay(n, key, t3.copy(r.C).addScaledVector(r.e, x / 1000).addScaledVector(r.n, y / 1000).addScaledVector(r.u, (z + 0.05) / 1000), "in", 0.3);
+      break place;
+    }
   }
 }
 function addWeaponToInv(n, t, e = false) {
@@ -305,7 +348,7 @@ function update(n) {
     let h = l.p.distanceTo(s) * 1e3, u = h < 320;
     if (l.mesh.root.visible = u, !u) continue;
     let A = groundAt(l.p);
-    Math.abs(l.p.length() - A) > 5e-4 && l.p.setLength(A), M.gun.toCam(l.p, l.mesh.root.position);
+    !l.fix && Math.abs(l.p.length() - A) > 5e-4 && l.p.setLength(A), M.gun.toCam(l.p, l.mesh.root.position);
     let f = t1.copy(l.p).normalize();
     qa.setFromUnitVectors(t2.set(0, 1, 0), f).premultiply(i), l.mesh.root.quaternion.copy(qa);
     let d = 0.5 + 0.5 * Math.sin(S.time * 2.1 + l.ph), p = h > 220 ? Math.max(0, 1 - (h - 220) / 100) : 1, g = Math.min(1, 0.32 + h / 22);
