@@ -60,7 +60,7 @@ export function rupture() {
 // ---------------------------------------------------------------- things to do
 function sing(o) { const t = S.time; if (t - o.used < .8) return; o.used = t; sfx('gn_crystal', .8, o.note || .8 + R() * .5); }
 function chime(o) { const t = S.time; if (t - o.used < 1.5) return; o.used = t; sfx('gn_chime', .7, o.note); sfx('gn_magic', .35, o.note); heal(8); }
-const seed = (p, tier) => { const pool = tierPool(AR.list, tier), i = pool[R() * pool.length | 0], w = AR.list[i]; if (w) spawnGroundDrop(w.idx ?? i, w.ammo, p, '', false); };
+const seed = (p, tier) => { const pool = tierPool(AR.list, tier), i = pool[R() * pool.length | 0], w = AR.by[i]; if (w) spawnGroundDrop(w.idx ?? i, w.ammo, p, '', false); };
 const near = (p, d = .003) => { const up = p.clone().normalize(), a = new V(0, 1, 0).cross(up).normalize(), b = new V().crossVectors(up, a), t = R() * 6.283, q = p.clone().addScaledVector(a, Math.cos(t) * d).addScaledVector(b, Math.sin(t) * d); return q.setLength(groundAt(q)); };
 function idol(o) {
   done.add(o.key); sfx('gn_magic', .9, .7 + R() * .6); const k = R() * 3 | 0;

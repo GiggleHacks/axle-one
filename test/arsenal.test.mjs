@@ -1,4 +1,4 @@
-// arsenal.test.mjs - verifies default 6-weapon loadout, 250 curated animated non-pistol weapons with unique sounds, 500 strange non-human monsters, and 9-wave progression.
+// arsenal.test.mjs - verifies default 6-weapon loadout, 250 curated animated non-pistol weapons with unique sounds, 191 strange monsters, and 9-wave progression.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs';
@@ -13,8 +13,8 @@ test('default spawn loadout matches voted 8 weapons (Super Shotgun out; LMG, Gre
   assert.deepEqual(names, ['LMG', 'SNIPER RIFLE', 'ROCKET LAUNCHER', 'PLASMA GUN', 'BFG 9000', 'GAUNTLET', 'GRENADE LAUNCHER', 'FLAMETHROWER']);
 });
 
-test('250 curated weapons: all animated, zero pistols, unique sprites & sounds, generous finite ammo', () => {
-  assert.equal(weapons.length, 250);
+test('the curated weapons: all animated, zero pistols, unique sprites & sounds, generous finite ammo', () => {
+  assert.ok(weapons.length >= 180); assert.equal(new Set(weapons.map(w => w.idx)).size, weapons.length);
   const sprs = new Set(), snds = new Set(), kinds = new Set();
   const pistolRe = /\b(pistol|revolver|handgun|glock|deagle|beretta|luger|derringer|sidearm|autoloader)\b/i;
   for (const w of weapons) {
@@ -27,16 +27,19 @@ test('250 curated weapons: all animated, zero pistols, unique sprites & sounds, 
     snds.add(w.snd);
     kinds.add(w.kind);
   }
-  assert.equal(sprs.size, 250, '250 unique weapon sprite sheets');
-  assert.equal(snds.size, 250, '250 unique weapon sound files');
+  assert.equal(sprs.size, weapons.length, 'unique weapon sprite sheets');
+  assert.equal(snds.size, weapons.length, 'unique weapon sound files');
   assert.ok(kinds.size >= 10, `expected high weapon variety, got ${kinds.size} archetypes`);
   assert.ok(weapons.some(w => w.cr >= 3), 'some weapons blow massive holes in terrain');
   assert.ok(weapons.some(w => w.op === 1), 'some weapons are overpowered');
   assert.ok(weapons.some(w => w.ammo >= 400), 'rapid-fire weapons have high sustained ammo');
 });
 
-test('500 curated alien monsters: unique sprites, sounds, 4 behaviors, surface/underground/deep habitats', () => {
-  assert.equal(monsters.length, 500);
+test('the monsters: about 200 of the 500 are left, each with its own pictures, its own three sounds, a hitbox off its pictures, 4 behaviors, surface/underground/deep habitats', () => {
+  assert.ok(monsters.length >= 170 && monsters.length <= 210); monsters.forEach((m, i) => assert.equal(m.idx, i));
+  const voices = monsters.flatMap(m => [m.s.see, m.s.atk, m.s.die]); assert.equal(new Set(voices).size, voices.length, 'nobody shares a voice');
+  for (const m of monsters) assert.ok(!/\b(imp|cacodemon|revenant|mancubus|arachnotron|baron|hell knight|lost soul|pain elemental|archvile|spectre|cyberdemon|pinky|zombieman|shotgun)\b/i.test(m.name), m.name);
+  for (const m of monsters) { const [x0, x1, y0, y1] = m.hb; assert.ok(x1 - x0 > .1 && y1 - y0 > .1 && x0 >= 0 && y1 <= 1, m.name); assert.ok(m.fb[m.idle] || Object.keys(m.fb).length); assert.ok(m.sh || m.d.length >= 3, `${m.name} has no way to die`); }
   const sprs = new Set(), behs = new Set(), habs = new Set();
   for (const m of monsters) {
     assert.ok(fs.existsSync('public/' + m.spr), `missing monster sprite ${m.spr}`);
@@ -47,7 +50,7 @@ test('500 curated alien monsters: unique sprites, sounds, 4 behaviors, surface/u
     behs.add(m.beh);
     habs.add(m.hab);
   }
-  assert.equal(sprs.size, 500, '500 unique monster sprite sheets');
+  assert.equal(sprs.size, monsters.length, 'unique monster sprite sheets');
   assert.deepEqual([...behs].sort(), ['aggressive', 'charger', 'indifferent', 'passive']);
   assert.deepEqual([...habs].sort(), ['deep', 'surface', 'ultra_rare', 'underground']);
 });

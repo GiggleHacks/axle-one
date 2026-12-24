@@ -67,7 +67,7 @@ export function update(dt, targets, fq) {
     if (rise < 1) continue;
     if ((s.think -= dt) <= 0) {                                               // nearest thing it can reach
       s.think = .2; let best = null, d = RANGE / 1000;
-      for (const t of targets) { if (t.dead) continue; const k = t.p.distanceTo(s.p); if (k < d && !(mpx.inside && cast(t1.copy(s.p).addScaledVector(s.up, .0012), t2.copy(t.p).addScaledVector(s.up, .0008), mpx.inside) >= 0)) { d = k; best = t; } }          // not at what stands behind a building
+      for (const t of targets) { if (t.dead) continue; const k = t.p.distanceTo(s.p); if (k < d && !(mpx.inside && cast(t1.copy(s.p).addScaledVector(s.up, .0012), t.mid ? t2.copy(t.mid) : t2.copy(t.p).addScaledVector(s.up, .0008), mpx.inside) >= 0)) { d = k; best = t; } }          // not at what stands behind a building
       if (best && !s.aim && vol(s.p)) snd.play('t_spot', .5 * vol(s.p));
       s.aim = best;
     }
@@ -78,7 +78,7 @@ export function update(dt, targets, fq) {
     s.cool -= dt; s.flash -= dt;
     if (a && Math.abs(e) < .18 && s.cool <= 0) {
       s.cool = .1; s.frame = (s.frame + 1) % 3; s.head.geometry = gunGeo[3 + s.frame];
-      const from = muzzle(s, new V()), to = a.p.clone().add(t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.0006));
+      const from = muzzle(s, new V()), to = (a.mid || a.p).clone().add(t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.0006));
       const tr = tracers[ti = (ti + 1) % tracers.length]; tr.a.copy(from); tr.b.copy(to); tr.t = .06; tr.F = s.body;
       if (s.frame === 0) M.gun.S.flash(from, .7);
       if (shotT <= 0) { shotT = .09; if (vol(s.p)) snd.play('t_fire', .32 * vol(s.p), .95 + R() * .1); }

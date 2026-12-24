@@ -1,4 +1,4 @@
-// specials.js v1.0 - how the 250 found weapons shoot (arsenal.js keeps them): shells, rails, beams, blades, grenades, rockets that chase, vortexes. These methods belong to the Gun in gun.js.
+// specials.js v1.0 - how the found weapons shoot (arsenal.js keeps them): shells, rails, beams, blades, grenades, rockets that chase, vortexes. These methods belong to the Gun in gun.js.
 // Recovered from the live v1.12.4, whose source was never pushed: names and comments are new, the working is the same
 import * as THREE from 'three'; import * as M from './main.js'; import { S, near, mpx, hud, groundAt } from './main.js'; import * as snd from './audio.js'; import * as DG from './dig.js'; import * as SR from './streets.js'; import * as EA from './earth.js'; import { shove } from './quake.js'; import { saveInv } from './arsenal.js';
 const V = THREE.Vector3, t1 = new V(), t2 = new V(), t4 = new V(), TIC = 1 / 35, RAD = Math.PI / 180, R = Math.random, clamp = THREE.MathUtils.clamp;
@@ -81,7 +81,7 @@ export const SPECIAL = {
     EA.note('blast', t, 130, true); SR.jolt(t, l * 1.5, true);
     mpx.blast?.(t, l, i.dmg * 0.45);
     for (let f of mpx.drones()) {
-      let d = Math.max(0, f.p.distanceTo(t) * 1e3 - (f.r || 1)), p = s?.drone === f;
+      let d = f.dist?.call ? f.dist(t) : Math.max(0, f.p.distanceTo(t) * 1e3 - (f.r || 1)), p = s?.drone === f;
       if (p || d < l) {
         let g = p ? i.dmg : i.dmg * (1 - d / l);
         this.creditCustom({ drone: f }, g, t1.copy(f.p).sub(t).normalize());
@@ -109,8 +109,8 @@ export const SPECIAL = {
       let m = null, y = 0.07;
       for (let w of mpx.drones()) {
         if (w.dead || w.tame) continue;
-        let v = w.p.distanceTo(t.p);
-        v < y && (y = v, m = w.p);
+        let v = (w.mid || w.p).distanceTo(t.p);
+        v < y && (y = v, m = w.mid || w.p);
       }
       if (m) {
         let w = t.d.length();

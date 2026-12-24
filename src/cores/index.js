@@ -225,12 +225,12 @@ function creatures(c, l, dt) {
     let clear = true; for (let i = 1; i < 6 && clear; i++) clear = airAt(c, was.x + (l.x - was.x) * i / 6, was.y + 1.2 + (l.y - was.y) * i / 6, was.z + (l.z - was.z) * i / 6) > 0;
     if (!clear && far > 7) { const k = G.nearPath(c.path, was.x, was.y, was.z), deeper = pathI >= k.i, g = c.path[Math.max(0, Math.min(c.path.length - 1, deeper ? k.i : k.i - 1))]; let tx2 = g.x, ty = g.y, tz = g.z; if (Math.hypot(tx2 - was.x, ty - was.y, tz - was.z) < 4) { const h = c.path[Math.max(0, Math.min(c.path.length - 1, deeper ? k.i + 1 : k.i - 2))]; tx2 = h.x; ty = h.y; tz = h.z; } const d = Math.hypot(tx2 - was.x, ty - was.y, tz - was.z) || 1, s = Math.min(d, m.spd * (m.hostile ? 1 : .4) * dt); q.x = was.x + (tx2 - was.x) / d * s; q.y = was.y + (ty - was.y) / d * s; q.z = was.z + (tz - was.z) / d * s; }
     if (airAt(c, q.x, q.y + 1, q.z) < .2 || G.segHit(c.static, { x: was.x, y: was.y + 1.2, z: was.z }, { x: q.x, y: q.y + 1.2, z: q.z })) { q.x = was.x; q.y = was.y; q.z = was.z; }          // not through rock, nor through a closed barrier
-    G.toWorld(c.F, q.x, q.y, q.z, t1); let floor = M.groundAt(t1); const f = G.floorUnder(c.solids, q.x, q.z, q.y, 1.2); if (f.on) floor = Math.max(floor, G.radiusAt(c.F, t1, f.top)); const len = t1.length(); t1.setLength(m.fly ? Math.max(floor + .0012, len) : floor); m.p.copy(t1); G.toLocal(c.F, m.p, was); M.gun.toCam(m.p, m.m.position);
+    G.toWorld(c.F, q.x, q.y, q.z, t1); let floor = M.groundAt(t1); const f = G.floorUnder(c.solids, q.x, q.z, q.y, 1.2); if (f.on) floor = Math.max(floor, G.radiusAt(c.F, t1, f.top)); const len = t1.length(); t1.setLength(m.fly ? Math.max(floor + .0012, len) : floor); m.p.copy(t1); G.toLocal(c.F, m.p, was); MON.seat?.(m);
   }
 }
 // ---------------------------------------------------------------- weapons left down here: in the niches on the way, and on the pedestals when the seal is open
 function drop(c, key, wid, p) {
-  if (AR.AR.found.has(key)) return null; let d = AR.AR.drops.find(q => q.spotKey === key); if (d) return d; const w = AR.AR.list[wid]; d = AR.spawnGroundDrop(w.idx, w.ammo, p, '', false); if (d) { d.spotKey = key; d.fix = true; d.p.copy(p); } return d;
+  if (AR.AR.found.has(key)) return null; let d = AR.AR.drops.find(q => q.spotKey === key); if (d) return d; const w = AR.AR.by[wid]; d = AR.spawnGroundDrop(w.idx, w.ammo, p, '', false); if (d) { d.spotKey = key; d.fix = true; d.p.copy(p); } return d;
 }
 function treasure(c, dt) {
   if (!AR.AR.ready || !AR.AR.list.length || c.deep < 2) return; const def = c.def;

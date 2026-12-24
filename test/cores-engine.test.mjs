@@ -12,7 +12,7 @@ const STUBS = {
   dig: `import { Field } from '${path.join(root, 'src/carve.js').replaceAll('\\', '/')}'; export const D = {}; const W = new Map(); export const field = b => { if (!W.has(b)) W.set(b, { sv: 1, F: new Field(p => b.R) }); return W.get(b); };`,
   audio: `export const heard = new Set(); const n = k => heard.add(Array.isArray(k) ? k[0] : k); export const at = n, loop = n, play = n, preload = () => { }, room = () => { }, muffle = () => { };`,
   monsters: `import { Object3D } from 'three'; export const MON = { ready: true, live: [], list: ['underground', 'deep', 'ultra_rare'].map(hab => ({ hab, name: hab })) }; export function spawnMonster(def, p) { const m = { def, p: p.clone(), m: new Object3D(), spd: .006, hostile: true, fly: false, dead: false }; MON.live.push(m); return m; }`,
-  arsenal: `import fs from 'fs'; const list = JSON.parse(fs.readFileSync('${path.join(root, 'public/arsenal/weapons.json').replaceAll('\\', '/')}')); export const AR = { ready: true, list: Array.isArray(list) ? list : list.list || list.weapons, drops: [], found: new Set() }; export function spawnGroundDrop(wid, ammo, p) { const d = { wid, p: p.clone() }; AR.drops.push(d); return d; }`,
+  arsenal: `import fs from 'fs'; const list = JSON.parse(fs.readFileSync('${path.join(root, 'public/arsenal/weapons.json').replaceAll('\\', '/')}')); export const AR = { ready: true, list: Array.isArray(list) ? list : list.list || list.weapons, drops: [], found: new Set() }; AR.by = []; for (const w of AR.list) AR.by[w.idx] = w; export function spawnGroundDrop(wid, ammo, p) { const d = { wid, p: p.clone() }; AR.drops.push(d); return d; }`,
 };
 const out = path.join(root, 'node_modules/.cache/cores-engine.mjs');
 await esbuild.build({
