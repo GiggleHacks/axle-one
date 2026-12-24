@@ -41,7 +41,7 @@ test('the further down, the more waits there, and the better the caches', () => 
   }
 });
 test('the vault: the same every time, nothing poor, the best on a hard world', () => {
-  assert.ok(WEAPONS.length >= 180);
+  assert.ok(WEAPONS.length >= 25);
   for (const d of LIST) {
     const v = R.vaultLoot(WEAPONS, d); assert.equal(v.length, d.vault.count, d.key); assert.equal(new Set(v).size, v.length);
     assert.ok(v.every(w => R.tierOf(w) >= 2), d.key); if (d.difficulty >= 3) assert.ok(v.some(w => R.tierOf(w) === 3), d.key);

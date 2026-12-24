@@ -33,7 +33,7 @@ export function pockets(def) {
 }
 export const guardians = def => ({ n: 2 + def.difficulty, hab: 'deep', rare: def.difficulty >= 2, hpMul: +(1 + .15 * def.difficulty).toFixed(2), spdMul: 1.15 });
 // ---------------------------------------------------------------- weapons. Tier 0 common .. 3 legendary
-export const tierOf = w => w.op ? 3 : Math.max(0, Math.min(3, w.cr | 0));
+export const tierOf = w => w.tier ?? (w.op ? 3 : Math.max(0, Math.min(3, w.cr | 0)));
 export function cachePlan(def) {
   const out = [], n = def.strata.length, hard = def.difficulty >= 4 ? 1 : 0; let from = 0;
   def.strata.forEach((s, i) => {
@@ -55,7 +55,7 @@ export function pickLoot(list, { n = 1, tier = 2, kinds = null, seed = '', min =
 }
 // the vault: nothing below tier 2, and at least one of the best on a hard world
 export function vaultLoot(list, def) {
-  const n = def.vault.count, seed = def.key + ':vault', top = def.difficulty >= 3 ? pickLoot(list, { n: 1, tier: 3, kinds: def.vault.kinds, seed: seed + ':top', min: 2 }) : [];
+  const n = def.vault.count, seed = def.key + ':vault', top = def.difficulty >= 3 ? pickLoot(list, { n: 1, tier: 3, kinds: def.vault.kinds, seed: seed + ':top', min: 3 }) : [];
   return [...top, ...pickLoot(list.filter(w => !top.includes(w)), { n: n - top.length, tier: vaultTier(def), kinds: def.vault.kinds, seed, min: 2 })];
 }
 // ---------------------------------------------------------------- the seal. Stages one after another; what is broken for good is in st.broken (ids p0.. plugs, s0.. stages), which is all that is shared

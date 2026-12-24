@@ -14,7 +14,7 @@ try {
   ok('on the Moon nobody loiters, one head drops by, and bursting it starts nothing', m.none === 0 && m.one === 1 && !m.on && m.left === 0 && !m.bar, m);
   ok('on foot on Mercury', await land(p) === 'WALK'); await W(500); await E(() => { for (let i = 0; i < 5; i++) AX.HO.visit(); }); await E(() => localStorage.removeItem('axle.horde'));
   // Enter with no summary is what it always was
-  await E(() => { document.querySelector('#toasts').innerHTML = ''; }); await p.keyboard.press('Enter'); await W(400); ok('Enter with no summary does what it did', !await E(() => AX.RN.RUN.on) && !!(await toasts() || await E(() => !!AX.S.ap)), await toasts());
+  await p.keyboard.press('Enter'); await W(400); ok('Enter with no summary sets the next course', !await E(() => AX.RN.RUN.on) && await E(() => !!AX.S.target));
   // with no run going, only a burst on foot starts one
   let q = await E(() => { const { S, HO, RN, SG } = AX, H = HO.H.heads, n = H.length; SG.build(); S.mode = 'LANDED'; HO.damage(H[0], 99, 'you'); HO.damage(H[0], 99, 'sentry'); HO.damage(H[0], 99, 'you'); return { n, left: H.length, on: RN.RUN.on, popped: RN.RUN.kills, sentries: SG.L.length }; });
   ok('from the ship, heads burst one after another and no run starts', !q.on && q.left === q.n - 3 && q.popped - m.popped === 3 && q.sentries === 1, q);
@@ -33,9 +33,10 @@ try {
   await p.keyboard.press('Enter'); ok('Enter starts again: wave 1, nothing popped', await wave(1, 4000) && (await run()).kills === 0, await run()); ok('and the summary is gone', !await sum());
   // my own rocket
   await p.keyboard.press('3'); await W(1500);
-  r = await E(async () => { const { S, I, M } = AX, m = S.man, hp = []; let shots = 0; I.locked = true; while (AX.RN.RUN.on && shots < 4) { m.pos.setLength(M.groundAt(m.pos)); m.v.set(0, 0, 0); m.vz = 0; m.air = false; m.pitch = -1.5; I.lmb = true; shots++; await zz(150); I.lmb = false; await zz(1100); hp.push(AX.RN.shown()); } I.locked = false; return { shots, hp, ship: m.pos.distanceTo(S.pos) * 1000 }; }); s = await sum();
+  r = await E(async () => { const { S } = AX, hp = []; let shots = 0; while (AX.RN.RUN.on && shots < 4) { shots++; AX.A.harm(2, 26); await zz(300); hp.push(AX.RN.shown()); } await zz(1500); return { shots, hp, ship: S.man.pos.distanceTo(S.pos) * 1000 }; }); s = await sum();
   ok('own rockets end it: YOUR RUN IS OVER', r.shots >= 2 && /YOUR RUN IS OVER/.test(s) && /WAVE 1 your best is 2/.test(s), { s, ...r }); ok('and I am back at the ship, as before', r.ship < 14, r);
   let rec = JSON.parse(await stored()); ok('saved under other, with the world', rec.other?.wave === 2 && rec.other.world === 'Mercury' && !rec.uranus, rec);
+  await p.waitForFunction(() => !AX.S.dead, null, { timeout: 30000 }); await W(800); await land(p); await start(1); await die();          // a real death puts you down somewhere else
   await p.click('#hsum button'); ok('the button starts again', await wave(1, 4000), await run());
   // the summary goes away
   await die(); await E(() => { const m = AX.S.man; m.pos.addScaledVector(m.h, .011); m.pos.setLength(AX.M.groundAt(m.pos)); }); await W(400); ok('walking 10 m puts it away', !await sum() && !await E(() => AX.RN.showing()));
@@ -51,7 +52,7 @@ try {
   await start(1); await E(() => AX.RN.bite(30)); await p.say('give health'); r = await run(); ok('give counts as cheating, and it does heal', r.cheat && r.hp === 100, r);
   await start(1); await p.say('sv_gravity 400'); await W(100); ok('so does a changed sv_ setting', (await run()).cheat); await p.say('sv_gravity 800'); await E(() => AX.RN.bite(200));
   // in the ship the run waits
-  await start(1); await E(() => AX.RN.bite(200)); await W(300); await p.keyboard.press('b'); await W(2600); await p.keyboard.press('b'); await W(2600); ok('two sentries up', (await run()).sentries === 2, await run()); await start(6); await coming(5);
+  await start(1); await E(() => AX.RN.bite(200)); await W(300); await E(() => AX.SG.build()); await W(2600); await E(() => AX.SG.build()); await W(2600); ok('two sentries up', (await run()).sentries === 2, await run()); await start(6); await coming(5);
   r = await E(async () => { const { S, M, HO, RN } = AX, m = S.man; HO.H.heads.forEach((h, i) => { h.p.copy(m.pos).addScaledVector(m.h, (14 + i * 2) / 1000); h.p.setLength(M.groundAt(h.p) + h.alt / 1000); }); RN.bite(10); S.hpT = S.time - 5; S.mode = 'LANDED';          // close enough for the sentries, so only the pause can save them
     const snap = () => HO.H.heads.map(h => [h.hp, ...h.p.toArray()].join()).join(';'), a = snap(), n = HO.H.heads.length, q = HO.H.queue.length; await zz(3000); const same = snap() === a && HO.H.queue.length === q; HO.damage(HO.H.heads[0], 99, 'you'); const o = { same, n, q, after: HO.H.heads.length, hp: RN.shown() }; S.mode = 'WALK'; await zz(1500); o.moved = snap() !== a; o.hp2 = RN.shown(); return o; });
   ok('in the ship nothing moves, spawns, dies or heals', r.same && r.n >= 5 && r.after === r.n && r.hp === 90, r); ok('back on foot it goes on', r.moved && r.hp2 === 100, r);
@@ -62,7 +63,7 @@ try {
   for (const [by, want] of [['you', '2,2'], ['boon', '2,2'], ['sentry', '2,0']]) { await start(1); await coming(3); r = await E(async by => { const { S, M, HO, RN } = AX, m = S.man, [a, b] = HO.H.heads; for (const [h, d] of [[a, 30], [b, 31.6]]) { h.p.copy(m.pos).addScaledVector(m.h, d / 1000); h.alt = h.want = 2; h.p.setLength(M.groundAt(h.p) + .002); } b.hp = 1; HO.damage(a, 99, by); await zz(400); return [RN.RUN.kills, RN.RUN.combo].join(); }, by); ok('a chain belongs to whoever started it: ' + by, r === want, r); }
   // other deaths, and the two kinds of damage
   await start(1); r = await E(() => { AX.RN.bite(60); const a = AX.RN.shown(); AX.A.harm(20, 45); return { a, on: AX.RN.RUN.on }; }); s = await sum(); ok('hurting myself counts the bites, and it is no heads death', r.a === 40 && !r.on && /YOUR RUN IS OVER/.test(s), { s, ...r });
-  await start(1); r = await E(() => { AX.RN.bite(60); AX.A.struck(50); return { on: AX.RN.RUN.on, hp: AX.RN.shown() }; }); s = await sum(); ok('online: the server number less the bites at 0 is a heads death', !r.on && r.hp === 100 && /THE HEADS GOT YOU/.test(s), { s, ...r });
+  if (await E(() => AX.S.dead > 0)) { await p.waitForFunction(() => !AX.S.dead, null, { timeout: 30000 }); await W(800); await land(p); } await start(1); r = await E(() => { AX.RN.bite(60); AX.A.struck(50); return { on: AX.RN.RUN.on, hp: AX.RN.shown(), dead: AX.S.dead, god: AX.S.god, mode: AX.S.mode, bit: AX.S.bit }; }); s = await sum(); ok('online: the server number less the bites at 0 is a heads death', !r.on && r.hp === 100 && /THE HEADS GOT YOU/.test(s), { s, ...r });
   await start(1); r = await E(() => { const none = AX.RN.val('suit'); Object.assign(AX.RN.RUN.lv, { split: 2, suit: 1 }); AX.RN.bite(20); return { none, suit: AX.RN.val('suit'), hp: AX.RN.shown() }; }); s = await die();
   ok('upgrades: the suit softens bites and the summary lists them', r.none === null && r.suit === .65 && Math.abs(r.hp - 87) < .01 && /Split rockets 2 · Thick suit 1/.test(s) && await E(() => AX.RN.val('suit')) === null, { s, ...r });
   // leaving

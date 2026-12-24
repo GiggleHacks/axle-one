@@ -1,9 +1,13 @@
 // arsenal.js v1.0 - the special arsenal: the found weapons. They lie about on every world with a faint column of light over them, go into an inventory (I), can be dropped for other players (G), and burst out of the chest after a won invasion.
 // Recovered from the live v1.12.4, whose source was never pushed: names and comments are new, the working is the same
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, cam, canvas, groundAt, small, solid, touch } from './main.js'; import { mp, tx } from './mp.js'; import * as RU from './ruin.js'; import { LIE, buried, prize, holds, spots, hash as named } from './spawns.js'; import * as snd from './audio.js'; import { label } from './cmd.js';
+import * as M from './main.js'; import { S, cam, canvas, groundAt, small, solid, touch } from './main.js'; import { mp, tx } from './mp.js'; import * as RU from './ruin.js'; import { LIE, buried, prize, holds, grade, spots, hash as named } from './spawns.js'; import * as snd from './audio.js'; import { label } from './cmd.js';
 const V = THREE.Vector3, QU = THREE.Quaternion;
 let t1 = new V(), t2 = new V(), t3 = new V(), qa = new QU(), VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', KEY = "axle.arsenal.v1", FOUND = "axle.found.v1", AR = { list: [], by: [], ready: false, inv: [], found: new Set(), near: null, drops: [], mpDrops: new Map(), open: false }, sprites = new Map(), grp, hud, world, prompt, drawer, beamG, moteG, onBody = "", asked = new Set();
+// how good a found weapon is: its word and its colour, the same in the light over it, in the prompt and in the arsenal
+const TIERS = [['Plain', '#a9bccb', .3], ['Good', '#6fe39a', .45], ['Rare', '#4fb8ff', .7], ['Legendary', '#ffb52e', 1]], tier = w => TIERS[w?.tier | 0];
+// one of a grade, always the same for the same r. None of that grade: the nearest below
+const ofTier = (t, r) => { for (; t >= 0; t--) { const L = AR.list.filter(w => (w.tier | 0) === t); if (L.length) return L[Math.floor(r * L.length)]; } return AR.list[0]; };
 const getWeapon = idx => AR.by[idx] || null;
 function hash(n) {
   let t = 2166136261;
@@ -62,7 +66,7 @@ function getSprite(n) {
     let [u, A, f] = e.box, d = document.createElement("canvas");
     d.width = u, d.height = A, d.getContext("2d").drawImage(o, e.r % f * u, Math.floor(e.r / f) * A, u, A, 0, 0, u, A);
     let p = new THREE.CanvasTexture(d);
-    p.colorSpace = THREE.SRGBColorSpace, p.magFilter = THREE.NearestFilter, p.minFilter = THREE.LinearFilter, i.tex = p, i.ready = true;
+    p.colorSpace = THREE.SRGBColorSpace, p.magFilter = THREE.NearestFilter, p.minFilter = THREE.LinearFilter, i.tex = p, i.ready = true, i.wait?.forEach((q) => q()), i.wait = null;
     for (let g of AR.drops) g.wid === n && g.mesh?.iconMat && (g.mesh.iconMat.map = p, g.mesh.iconMat.needsUpdate = true, g.mesh.icon && (g.mesh.icon.visible = true));
   }, s.src = e.spr + "?v=" + VER, i;
 }
@@ -76,7 +80,7 @@ async function init(n, t) {
     if (e.ok) {
       AR.list = (await e.json()).filter(w => w && w.id !== "bloom-flamethrower" && !/uac\s*flamethrower/i.test(w.name || ""));
       for (const w of AR.list) AR.by[w.idx] = w;          // numbers stay as they were when weapons are taken out of the game, so look one up in here
-      const n = AR.inv.length; AR.inv = AR.inv.filter((w) => AR.by[w.idx]); n !== AR.inv.length && saveInv();
+      const n = AR.inv.length; AR.inv = AR.inv.filter((w) => AR.by[w.idx]); if (n !== AR.inv.length) saveInv();          // saved guns that are no longer in the game
       AR.ready = true;
     }
   } catch (e) {
@@ -97,19 +101,21 @@ function page() {
 #arsenal .box{width:min(860px,94vw);max-height:82vh;display:flex;flex-direction:column;background:#08131f;border:1px solid #28597f;border-radius:10px;overflow:hidden;font:13px "JetBrains Mono",monospace;color:#cfe4f1;box-shadow:0 24px 80px rgba(0,0,0,.78)}
 #arsenal header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #16344d;background:#050b14;flex-wrap:wrap}
 #arsenal header b{font-size:15px;color:#eef7fc;margin-right:auto}
-#arsenal header input{background:#0b1a2b;border:1px solid #16344d;border-radius:4px;padding:5px 9px;color:#eaf5fc;font:inherit;width:210px}
+#arsenal header input{background:#0b1a2b;border:1px solid #16344d;border-radius:4px;padding:5px 9px;color:#eaf5fc;font:inherit;flex:0 1 170px;min-width:90px}
 #arsenal header button{font:inherit;background:none;border:1px solid #28597f;border-radius:4px;padding:5px 11px;color:#cfe4f1;cursor:pointer}
 #arsenal header button:hover{border-color:#34d6f4;color:#fff}
 #arsenal .grid{overflow-y:auto;padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
 #arsenal .it{background:#0b1a2b;border:1px solid #16344d;border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:5px}
 #arsenal .it.eq{border-color:#56f09a;box-shadow:inset 0 0 0 1px rgba(86,240,154,.22)}
-#arsenal .it .top{display:flex;justify-content:space-between;gap:6px;align-items:baseline}
-#arsenal .it .nm{font-weight:700;color:#eef7fc;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#arsenal .it .pic{height:74px;display:flex;align-items:flex-end;justify-content:center;background:radial-gradient(ellipse at 50% 100%,rgba(120,170,210,.2),transparent 70%);border-radius:4px;overflow:hidden}
+#arsenal .it .pic canvas{height:74px;max-width:100%;object-fit:contain;image-rendering:pixelated}
+#arsenal .it .top{position:static;padding:0;display:flex;justify-content:space-between;gap:6px;align-items:baseline}
+#arsenal .it .nm{padding:0;margin:0;font-weight:700;color:#eef7fc;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #arsenal .it .am{color:#ffce54;font-weight:700;font-size:12px;flex-shrink:0}
 #arsenal .it .tr{font-size:10.5px;color:#34d6f4}
 #arsenal .it .md{font-size:10.5px;color:#6c8ea5}
 #arsenal .it .bt{display:flex;gap:6px;margin-top:4px}
-#arsenal .it .bt button{flex:1;font:700 11.5px "JetBrains Mono",monospace;border:1px solid #28597f;border-radius:4px;padding:5px 0;background:none;color:#cfe4f1;cursor:pointer}
+#arsenal .it .bt button{flex:1;text-align:center;justify-content:center;font:700 11.5px "JetBrains Mono",monospace;border:1px solid #28597f;border-radius:4px;padding:5px 0;background:none;color:#cfe4f1;cursor:pointer}
 #arsenal .it .bt button.eqb{background:#34d6f4;border-color:#34d6f4;color:#041c26}
 #arsenal .it .bt button.drb:hover{border-color:#ff7a59;color:#ff7a59}
 #arsenal .empty{grid-column:1/-1;text-align:center;color:#7fa3ba;padding:36px 12px;line-height:1.7}
@@ -139,10 +145,10 @@ function toggleDrawer(n) {
 function renderDrawer() {
   let n = drawer.querySelector("#ar-g"), t = (drawer.querySelector("#ar-q").value || "").trim().toLowerCase(), e = M.gun?.sp ?? -1;
   if (drawer.querySelector("#ar-t").textContent = `SPECIAL ARSENAL \u2014 ${AR.inv.length} COLLECTED (OF ${AR.list.length})`, drawer.querySelector("#ar-drop").disabled = e < 0, !AR.inv.length) {
-    n.innerHTML = '<div class="empty">No special weapons discovered yet.<br>Explore distant planets and look for subtle shimmering glints on the horizon.<br>Press <b>F</b> near a weapon to pick it up, and <b>G</b> to drop it for another player.</div>';
+    n.innerHTML = '<div class="empty">No special weapons discovered yet.<br>They lie out in the open, in buildings and deep in the rock. The light over one is grey, green, blue or gold: gold is the best.<br>Press <b>F</b> near a weapon to pick it up, and <b>G</b> to drop it for another player.</div>';
     return;
   }
-  let i = AR.inv.map((s, o) => ({ slot: s, i: o, w: AR.by[s.idx] })).filter((s) => s.w && (!t || (s.w.name + " " + s.w.traits + " " + s.w.mod).toLowerCase().includes(t)));
+  let i = AR.inv.map((s, o) => ({ slot: s, i: o, w: AR.by[s.idx] })).sort((a, b) => (b.w?.tier | 0) - (a.w?.tier | 0)).filter((s) => s.w && (!t || (s.w.name + " " + s.w.traits + " " + s.w.mod).toLowerCase().includes(t)));
   if (!i.length) {
     n.innerHTML = `<div class="empty">No collected weapons match "${t}".</div>`;
     return;
@@ -150,11 +156,13 @@ function renderDrawer() {
   n.innerHTML = "";
   for (let { slot: s, i: o, w: r } of i) {
     let a = document.createElement("div");
-    a.className = "it" + (o === e ? " eq" : ""), a.innerHTML = `<div class="top"><span class="nm">${r.name}</span><span class="am">${s.ammo}/${s.max}</span></div><div class="tr">${r.traits}</div><div class="md">${r.mod} \xB7 DMG ${r.dmg}${r.cnt > 1 ? "\xD7" + r.cnt : ""}</div><div class="bt"><button class="eqb">${o === e ? "Equipped" : "Equip"}</button><button class="drb">Drop</button></div>`, a.querySelector(".eqb").onclick = () => {
+    a.className = "it" + (o === e ? " eq" : ""), a.innerHTML = `<div class="pic"></div><div class="top"><span class="nm">${r.name}</span><span class="am">${s.ammo}/${s.max}</span></div><div class="tr" style="color:${tier(r)[1]}">${tier(r)[0]}. ${r.traits}</div><div class="md">damage ${r.dmg}${r.cnt > 1 ? "\xD7" + r.cnt : ""}, ${Math.round(35 / r.rate * 10) / 10} shots a second \xB7 art: ${r.mod}</div><div class="bt"><button class="eqb">${o === e ? "Equipped" : "Equip"}</button><button class="drb">Drop</button></div>`, a.querySelector(".eqb").onclick = () => {
       S.gun = true, M.gun.pickSpecial(o), toggleDrawer(false);
     }, a.querySelector(".drb").onclick = () => {
       dropInvIndex(o), renderDrawer();
     }, n.append(a);
+    const sp = getSprite(r.idx), put = () => { const k = sp?.tex?.image; if (!k || !a.isConnected) return; const c = document.createElement("canvas"); c.width = k.width; c.height = k.height; c.getContext("2d").drawImage(k, 0, 0); a.querySelector(".pic").append(c); };
+    sp && (sp.ready ? put() : (sp.wait ||= []).push(put));
   }
 }
 function button() {
@@ -193,17 +201,17 @@ void main() {
   if (a < 0.004) discard;
   gl_FragColor = vec4(uCol, a);
 }`;
-function marker(n, t) {
-  let e = new THREE.Group(), i = new THREE.Color(t[0], t[1], t[2]), s = new THREE.ShaderMaterial({ uniforms: { uCol: { value: i }, uAlpha: { value: 0.24 }, uTime: { value: 0 } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), o = new THREE.Mesh(beamG, s);
-  e.add(o);
-  let r = getSprite(n), a = new THREE.MeshBasicMaterial({ map: r?.tex || null, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide, depthWrite: false, color: 16777215 }), l = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.78), a);
-  l.position.y = 0.78, l.visible = !!(r && r.tex), e.add(l);
+function marker(n, w, low = false) {
+  let e = new THREE.Group(), i = new THREE.Color(tier(w)[1]), s = new THREE.ShaderMaterial({ uniforms: { uCol: { value: i }, uAlpha: { value: 0.24 }, uTime: { value: 0 } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), o = new THREE.Mesh(beamG, s);
+  e.add(o); const tall = low ? .22 : tier(w)[2];          // the light over it: the better it is the higher. Down a hole only as high as the hole
+  let r = getSprite(n), a = new THREE.MeshBasicMaterial({ map: r?.tex || null, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide, depthWrite: false, color: 16777215 }), l = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.49), a);
+  l.position.y = 0.6, l.visible = !!(r && r.tex), e.add(l);
   let h = new THREE.MeshBasicMaterial({ color: i, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false }), u = new THREE.Mesh(moteG, h), A = new THREE.Mesh(moteG, h);
   e.add(u, A);
   let f = new THREE.RingGeometry(0.34, 0.43, 24);
   f.rotateX(-Math.PI / 2);
   let d = new THREE.MeshBasicMaterial({ color: i, transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), p = new THREE.Mesh(f, d);
-  return p.position.y = 0.06, e.add(p), grp.add(e), { root: e, beam: o, bMat: s, icon: l, iconMat: a, m1: u, m2: A, ring: p, rMat: d };
+  return p.position.y = 0.06, e.add(p), grp.add(e), { root: e, beam: o, bMat: s, icon: l, iconMat: a, tall, m1: u, m2: A, ring: p, rMat: d };
 }
 function clearDrops() {
   for (let n of AR.drops) n.mesh?.root.removeFromParent();
@@ -220,7 +228,7 @@ function scatter() {
     if (m % 100 >= LIE.chance || (u.add(g), AR.drops.some((_) => _.spotKey === g))) continue;
     let y = rng(m), w = (d + 0.15 + y() * 0.7) * s, v = (p + 0.15 + y() * 0.7) * s, S = Math.cos(w), T = new V(S * Math.cos(v), Math.sin(w), -S * Math.sin(v)).multiplyScalar(e);
     T.setLength(groundAt(T));
-    let b = AR.list[(hash(n.key) + Math.floor(y() * AR.list.length)) % AR.list.length], x = b.idx, E = marker(x, b.col);
+    let b = ofTier(grade(y(), 0), y()), x = b.idx, E = marker(x, b);
     AR.drops.push({ id: g, spotKey: g, wid: x, ammo: b.ammo, p: T, mesh: E, world: true, ph: y() * 6.28 });
   }
   below(n, t, u), indoors(n, t, u);
@@ -230,10 +238,10 @@ function scatter() {
   }
 }
 // lays one down at p (km). key: its name, so that what has been picked up stays picked up. good: how likely it is a rare one
-function lay(n, key, p, kind, good = 0) {
+function lay(n, key, p, kind, good = 0, least = 0) {
   if (AR.drops.some((d) => d.spotKey === key)) return;
-  const y = rng(named(key)), fine = y() < good ? AR.list.filter((w) => w.op || w.cr >= 2) : AR.list, b = (fine.length ? fine : AR.list)[Math.floor(y() * (fine.length || AR.list.length))];
-  AR.drops.push({ id: key, spotKey: key, kind, wid: b.idx, ammo: b.ammo, p: p.clone(), mesh: marker(b.idx, b.col), world: true, ph: y() * 6.28 });
+  const y = rng(named(key)), b = ofTier(grade(y(), good, least), y());
+  AR.drops.push({ id: key, spotKey: key, kind, wid: b.idx, ammo: b.ammo, p: p.clone(), mesh: marker(b.idx, b, kind === 'ug'), world: true, ph: y() * 6.28 });
 }
 // down the holes, on any world: every hole may have one on its floor, and the deeper it was dug the likelier, and the better
 function below(n, me, keep) {
@@ -250,7 +258,7 @@ function below(n, me, keep) {
     const up = t1.copy(mid).normalize();
     let k = 0;
     while (k < 60 && !F.rock(c.x - up.x * k * 5e-4, c.y - up.y * k * 5e-4, c.z - up.z * k * 5e-4)) k++;          // straight down to its floor, half a metre at a time
-    k < 60 && lay(n, key, t2.copy(mid).addScaledVector(up, -Math.max(0, k - 1) * 5e-4), "ug", prize(deep));
+    k < 60 && lay(n, key, t2.copy(mid).addScaledVector(up, -Math.max(0, k - 1) * 5e-4), "ug", prize(deep), 1);          // you dug for it: never a plain one
   }
 }
 // inside the buildings of a town: some of those opened round a walker have one on a floor
@@ -275,7 +283,7 @@ function addWeaponToInv(n, t, e = false) {
   let i = AR.by[n];
   if (!i) return -1;
   let s = t ?? i.ammo, o = AR.inv.findIndex((a) => a.idx === n), r;
-  return o >= 0 ? (AR.inv[o].ammo += s, AR.inv[o].max = Math.max(AR.inv[o].max, AR.inv[o].ammo), r = o) : (AR.inv.push({ idx: n, ammo: s, max: Math.max(i.ammo, s) }), r = AR.inv.length - 1), saveInv(), button(), snd.warmUrl(i.snd), getSprite(n), e || (snd.play("ev_pickup", 0.85), hud.toast(`DISCOVERED: ${i.name}`, `${i.traits} \xB7 ${s} rounds \xB7 Press [I] for Arsenal, [G] to drop`)), r;
+  return o >= 0 ? (AR.inv[o].ammo = Math.max(AR.inv[o].ammo, Math.min(i.ammo * 3, AR.inv[o].ammo + s)), AR.inv[o].max = Math.max(AR.inv[o].max, AR.inv[o].ammo), r = o) : (AR.inv.push({ idx: n, ammo: s, max: Math.max(i.ammo, s) }), r = AR.inv.length - 1), saveInv(), button(), snd.warmUrl(i.snd), getSprite(n), e || (snd.play("ev_pickup", 0.85), hud.toast(i.name, `${tier(i)[0]}. ${i.traits}. ${s} rounds`)), r;
 }
 function pickupNear() {
   let n = AR.near;
@@ -302,19 +310,19 @@ function spawnGroundDrop(n, t, e, i = "", s = false, o = null) {
   let r = AR.by[n];
   if (!r) return null;
   if (s && mp.on && S.F.rot && S.F.b) return tx({ t: "wdrop", b: S.F.b.key, p: e.toArray().map((h) => +h.toFixed(6)), wid: n, ammo: t }), null;
-  let a = marker(n, r.col), l = { id: o || "local-" + Math.random().toString(36).slice(2), mpId: o, wid: n, ammo: t ?? r.ammo, p: e.clone(), mesh: a, by: i, world: false, ph: Math.random() * 6.28 };
+  let a = marker(n, r), l = { id: o || "local-" + Math.random().toString(36).slice(2), mpId: o, wid: n, ammo: t ?? r.ammo, p: e.clone(), mesh: a, by: i, world: false, ph: Math.random() * 6.28 };
   return AR.drops.push(l), l;
 }
 // pool: draw from these only, numbers in the list
-function spawnRewardFountain(n, t = 10, pool = null) {
+function spawnRewardFountain(n, t = 4, pool = null) {
   if (!AR.ready || !AR.list.length) return;
   let e = n.clone().normalize(), i = new V(0, 1, 0).cross(e);
   i.lengthSq() < 1e-4 && i.set(1, 0, 0), i.normalize();
-  let s = new V().crossVectors(e, i), o = AR.list.filter((r) => r.op || r.cr >= 2);
+  let s = new V().crossVectors(e, i), o = AR.list.filter((r) => r.tier >= 2);
   for (let r = 0; r < t; r++) {
     let a = r / t * Math.PI * 2 + Math.random() * 0.3, l = 2.6 + Math.random() * 3.8, h = n.clone().addScaledVector(i, Math.cos(a) * l / 1e3).addScaledVector(s, Math.sin(a) * l / 1e3);
     h.setLength(groundAt(h));
-    let u = pool?.length ? pool.map((x) => AR.by[x]).filter(Boolean) : r < Math.ceil(t * 0.65) && o.length ? o : AR.list, A = u[Math.floor(Math.random() * u.length)];
+    let u = pool?.length ? pool.map((x) => AR.by[x]).filter(Boolean) : r < Math.ceil(t * 0.5) && o.length ? o : AR.list.filter((w) => w.tier < 2), A = u[Math.floor(Math.random() * u.length)];
     spawnGroundDrop(A.idx, A.ammo, h, "Wave Chest", mp.on);
   }
 }
@@ -359,14 +367,15 @@ function update(n) {
     let f = t1.copy(l.p).normalize();
     qa.setFromUnitVectors(t2.set(0, 1, 0), f).premultiply(i), l.mesh.root.quaternion.copy(qa);
     let d = 0.5 + 0.5 * Math.sin(S.time * 2.1 + l.ph), p = h > 220 ? Math.max(0, 1 - (h - 220) / 100) : 1, g = Math.min(1, 0.32 + h / 22);
-    l.mesh.bMat.uniforms.uAlpha.value = (0.07 + d * 0.08) * p * g, l.mesh.bMat.uniforms.uTime.value = S.time + l.ph, l.mesh.beam.scale.set(0.9 + d * 0.15, 0.92 + d * 0.12, 0.9 + d * 0.15), l.mesh.rMat.opacity = (0.15 + d * 0.16) * p, l.mesh.ring.scale.setScalar(0.92 + d * 0.14), l.mesh.icon.position.y = 0.78 + Math.sin(S.time * 2.4 + l.ph) * 0.11, l.mesh.icon.quaternion.copy(qa).invert().multiply(o);
+    l.mesh.bMat.uniforms.uAlpha.value = (0.07 + d * 0.08) * p * g, l.mesh.bMat.uniforms.uTime.value = S.time + l.ph, l.mesh.beam.scale.set(0.9 + d * 0.15, (0.92 + d * 0.12) * l.mesh.tall, 0.9 + d * 0.15), l.mesh.rMat.opacity = (0.15 + d * 0.16) * p, l.mesh.ring.scale.setScalar(0.92 + d * 0.14), l.mesh.icon.position.y = 0.6 + Math.sin(S.time * 2.4 + l.ph) * 0.07, l.mesh.iconMat.opacity = Math.min(1, Math.max(0, (h - 0.7) / 0.9)),          // walking through it: not a gun across the whole screen
+     l.mesh.icon.quaternion.copy(qa).invert().multiply(o);
     let m = S.time * 1.4 + l.ph;
-    l.mesh.m1.position.set(Math.cos(m) * 0.52, 0.8 + Math.sin(m * 1.5) * 0.28, Math.sin(m) * 0.52), l.mesh.m2.position.set(Math.cos(m + 3.14) * 0.44, 1.15 + Math.cos(m * 1.3) * 0.22, Math.sin(m + 3.14) * 0.44), S.mode === "WALK" && !S.hop && !S.dead && h < a && (a = h, r = l);
+    l.mesh.m1.position.set(Math.cos(m) * 0.38, 0.62 + Math.sin(m * 1.5) * 0.2, Math.sin(m) * 0.38), l.mesh.m2.position.set(Math.cos(m + 3.14) * 0.34, 0.8 + Math.cos(m * 1.3) * 0.16, Math.sin(m + 3.14) * 0.34), S.mode === "WALK" && !S.hop && !S.dead && h < a && (a = h, r = l);
   }
   if (AR.near = r, r && !AR.open && S.ui) {
     let l = AR.by[r.wid];
     if (!l) return;
-    (prompt.style.display !== "flex" || prompt._id !== r.id) && (prompt._id = r.id, prompt.querySelector(".wt").textContent = r.by ? `${r.by} dropped a special weapon! Pick it up.` : "You found a special weapon! Pick it up.", prompt.querySelector(".wn").textContent = l.name, prompt.querySelector(".wm").textContent = `${l.traits} \xB7 ${r.ammo} rounds`, prompt.querySelector("#wp-btn").textContent = touch ? "PICK UP WEAPON" : `[${label("use") || "F"}] PICK UP`, prompt.style.display = "flex");
+    (prompt.style.display !== "flex" || prompt._id !== r.id) && (prompt._id = r.id, prompt.querySelector(".wt").textContent = (prompt.querySelector(".wt").style.color = tier(l)[1], r.by ? `${tier(l)[0]} weapon, dropped by ${r.by}` : `${tier(l)[0]} weapon`), prompt.querySelector(".wn").textContent = l.name, prompt.querySelector(".wm").textContent = `${l.traits} \xB7 ${r.ammo} rounds`, prompt.querySelector("#wp-btn").textContent = touch ? "PICK UP WEAPON" : `[${label("use") || "F"}] PICK UP`, prompt.style.display = "flex");
   } else prompt.style.display !== "none" && (prompt.style.display = "none", prompt._id = null);
 }
 function debugSpawnWeapon(n = -1) {
