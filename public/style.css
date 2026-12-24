@@ -96,3 +96,4 @@ body:not(.touch) #card.brief:not(.off){display:block}body:not(.touch) #card.brie
 #hhurt{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(190,10,30,.85))}
 #hsum{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;width:max-content;max-width:92vw;text-align:center;font:700 13px var(--mono);color:#eaf5fc;background:rgba(4,10,18,.72);border:1px solid #1f4a6b;border-radius:8px;padding:12px 26px 14px}
 #hsum h2{font-size:19px;letter-spacing:.08em;margin-bottom:6px}#hsum p{margin:3px 0}#hsum b{color:#ff9a63}#hsum span{margin-left:1.2em}#hsum button{pointer-events:auto;min-height:44px;min-width:160px;margin-top:8px;padding:5px 16px;font-weight:800;text-align:center;color:#04111c;background:#56f09a;border-radius:5px}
+body:has(#title:not(.bye)) #chat{visibility:hidden}   /* who joined and what they say would lie across the title */
