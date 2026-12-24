@@ -1,6 +1,6 @@
 // mp.mjs v2.4 - AXLE ONE multiplayer. Keeps who is flying, passes positions and chat around, referees every hit, runs the drones and keeps score. Craters, holes and broken buildings are saved in STORE, so they are still there after a restart; nothing about people is ever written down.
 // STORE (a folder, none: nothing is saved), PORT (default 8946), HOST (127.0.0.1), ORIGINS (comma list of allowed sites). nginx passes /mp here. FAST=1 makes drones come quickly, for tests.
-import http from 'http'; import fs from 'fs'; import path from 'path'; import { WebSocketServer } from 'ws'; import { HOT, HOT_MS, hotAt, RACES } from '../src/spots.js';
+import { Repair, cellOf, small, WALLS, SMALL } from '../src/repair.js'; import { Front, flagAt, inCity } from '../src/front.js'; import http from 'http'; import fs from 'fs'; import path from 'path'; import { WebSocketServer } from 'ws'; import { HOT, HOT_MS, hotAt, RACES } from '../src/spots.js';
 const PORT = +process.env.PORT || 8946, HOST = process.env.HOST || '127.0.0.1', ORIGINS = (process.env.ORIGINS || 'https://galaxy.larrywew.fun').split(','), FAST = !!process.env.FAST;
 const TICK = 25, MID = 8, FAR = 24, CLOSE = 60, MAX = 80, PER_IP = 10, MAX_MSG = 1200, RATE = 160, IDLE = 180e3;   // ms per snapshot. People within CLOSE km get every report, the rest of the same world the newest one every MID ticks, other worlds every FAR ticks. Then the limits
 const COLORS = ['#ff9a63', '#6fd3ff', '#8dffb0', '#ffd75e', '#ff8fb8', '#b7a2ff', '#5ff0de', '#ffb35c', '#a8e05f', '#ff7d7d', '#86b8ff', '#f2a3ff'];
@@ -30,7 +30,7 @@ function kill(v, by, w, how) {                               // how: s in a ship
   const now = Date.now(), wasKing = v.id === king && by && by !== v, ks = v.ks; v.hp = BODY; v.sh = SHIP; v.ks = 0; v.safe = now + (how === 's' ? 8000 : 4500); let got = 0; if (by === v) { v.pts--; got = -1; } else if (by) { by.tags++; by.ks++; got = score(by, 3 + (wasKing ? 5 : 0)); } all({ t: 'tag', id: v.id, by: by ? by.id : 0, w, how, tags: by?.tags || 0, pts: by?.pts || 0, ks: by?.ks || 0, got, ended: ks >= 3 ? ks : 0, king: wasKing ? 1 : 0 }); crown();
 }
 function hurt(v, n, by, w, part, dir) {                      // dir: which way it pushes, Quake style, 8 units a second for every point. part 1: the ship. An empty parked ship can be blown up too, its owner walks on
-  const now = Date.now(); if (now < v.safe) return; if (part || !foot(v)) {
+  const now = Date.now(); if (now < v.safe || by && by !== v && by.team && by.team === v.team && foot(v) && !part) return; if (part || !foot(v)) {
     if (now < v.wreck) return; if (now - v.shT > FIX) v.sh = SHIP; v.shT = now; v.sh = Math.round(v.sh - n); if (by) send(by, { t: 'ok', id: v.id, ship: 1, hp: Math.max(0, v.sh / SHIP) }); if (v.sh > 0) return all({ t: 'sh', id: v.id, h: +(v.sh / SHIP).toFixed(2), by: by ? by.id : 0 }); v.sh = SHIP;
     if (foot(v)) { v.wreck = now + 9000; if (by) score(by, 1); return all({ t: 'wreck', id: v.id, by: by ? by.id : 0, pts: by?.pts || 0 }); } return kill(v, by, w, 's');
   }
@@ -50,6 +50,15 @@ function drones(dt) {
     const m = JSON.stringify({ t: 'sw', id: z.id, a: z.a.map(v => +v.toFixed(6)), w: z.w, sd: z.sd, hp: z.hp.map(h => Math.max(0, h)) }); for (const p of near()) send(p, m);
   }
 }
+// ---------------------------------------------------------------- the battle for Bakersfield (src/front.js): who walks in the city is in one of two teams, and people of one team cannot hurt each other
+const front = new Front(); let frontT = Date.now(); const inTown = p => p.s && p.s[M.b] === 'earth' && p.s[M.rot] && inCity(at(p));
+function battle() {
+  const now = Date.now(), dt = Math.min(1, (now - frontT) / 1000); frontT = now; const L = flying().filter(inTown); for (const p of P.values()) if (p.team && !L.includes(p)) { if (now - p.townT > 45e3) p.team = 0; } if (!L.length) return;
+  for (const p of L) { p.townT = now; if (!p.team) { const n = [0, 0, 0]; for (const o of P.values()) if (o !== p && o.team) n[o.team]++; p.team = n[1] < n[2] ? 1 : n[2] < n[1] ? 2 : 1 + (Math.random() * 2 | 0); } }
+  const men = L.filter(foot).map(p => ({ id: p.id, team: p.team, i: flagAt(at(p)) })), ev = front.step(dt, men); for (const e of ev) { if (e.t === 'take') for (const id of e.by) { const p = P.get(id); if (p) score(p, 3); } for (const p of L) send(p, { t: 'fev', e }); }
+  const s = front.pack(); for (const p of L) send(p, { t: 'front', ...s, T: p.team, m: L.filter(o => o !== p && o.team === p.team).map(o => o.id) });
+}
+setInterval(battle, 250);
 const best = {}; for (const r of RACES) best[r[0]] = null;
 
 const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); r.end(JSON.stringify({ ok: true, flying: flying().length, open: P.size })); });
@@ -60,11 +69,14 @@ srv.on('upgrade', (q, sock, head) => {
   wss.handleUpgrade(q, sock, head, ws => join(ws, ip));
 });
 // ---------------------------------------------------------------- holes and broken buildings: kept for 30 days, so whoever comes later finds the same ones. [x, y, z km, size m, seed, 1 ground 2 buildings 3 both 6 a rammed building]
-const H = new Map(), HOLES = 600, KEEP = 30 * 864e5, isDig = d => Array.isArray(d) && d.length === 6 && d.every(num) && d[3] > .3 && d[3] <= 120e3 && Number.isInteger(d[4]) && d[4] > 0 && d[4] < 1e6 && (d[5] === 1 || d[5] === 2 || d[5] === 3 || d[5] === 6);
+const H = new Map(), HOLES = 600, KEEP = 30 * 864e5, isDig = d => Array.isArray(d) && d.length === 6 && d.every(num) && d[3] > .3 && d[3] <= 120e3 && Number.isInteger(d[4]) && d[4] > 0 && d[4] < 1e6 && (d[5] === 1 || d[5] === 2 || d[5] === 3 || d[5] === 6 || d[5] === 8 && d[3] <= 1);
 // the oldest small hole goes first: a crash crater (seed 5e5 up) stays about four times as long as a hole from a gun
-const trim = (L, now) => { while (L.length && now - L[0][0] > KEEP) L.shift(); while (L.length > HOLES) { const c = L.filter(e => e[1][4] >= 5e5).length, i = c > HOLES * .8 ? L.findIndex(e => e[1][4] >= 5e5) : L.findIndex(e => e[1][4] < 5e5); L.splice(Math.max(0, i), 1); } };
+const trim = (L, now) => { while (L.length && now - L[0][0] > KEEP) L.shift(); const S = L.filter(e => small(e[1])).length; if (S > SMALL) L.splice(L.findIndex(e => small(e[1])), 1); const B = L.filter(e => !(e[1][5] & 1) && !small(e[1])).length; if (B > WALLS) L.splice(L.findIndex(e => !(e[1][5] & 1) && !small(e[1])), 1); while (L.length - S - B > HOLES) { const c = L.filter(e => e[1][4] >= 5e5 && e[1][5] & 1).length, i = c > HOLES * .8 ? L.findIndex(e => e[1][4] >= 5e5 && e[1][5] & 1) : L.findIndex(e => e[1][4] < 5e5 && e[1][5] & 1); L.splice(Math.max(0, i), 1); } };
 const FILE = process.env.STORE || process.env.STATE_DIRECTORY ? path.join(process.env.STORE || process.env.STATE_DIRECTORY, 'holes.json') : null; let dirty = false, busy = false;
 if (FILE) try { const now = Date.now(), o = JSON.parse(fs.readFileSync(FILE, 'utf8')); for (const [b, L] of Object.entries(o.holes || {})) if (/^[\w-]{1,24}$/.test(b) && Array.isArray(L)) { const l = L.filter(e => Array.isArray(e) && num(e[0]) && e[0] <= now && isDig(e[1])); trim(l, now); if (l.length && H.size < 64) H.set(b, l); } console.log(`${[...H.values()].reduce((n, l) => n + l.length, 0)} holes loaded`); } catch (e) { if (e.code !== 'ENOENT') { console.error('holes not loaded:', e.message); try { fs.renameSync(FILE, FILE + '.bad'); } catch { } } }
+// Bakersfield is mended block by block, two hours after it was hit (src/repair.js). MEND: another number of minutes, for tests
+const mend = new Repair(process.env.MEND ? { wait: process.env.MEND * 6e4, quiet: process.env.MEND * 15e3, most: process.env.MEND * 9e4 } : {}); for (const [t, d] of H.get('earth') || []) mend.hurt(d, t);
+setInterval(() => { const k = mend.due(Date.now()); if (!k.length) return; const L = H.get('earth') || [], is = new Set(k); H.set('earth', L.filter(e => !is.has(cellOf(e[1])))); dirty = true; for (const o of flying()) if (o.s && o.s[M.b] === 'earth') send(o, { t: 'fix', b: 'earth', c: k }); }, FAST || process.env.MEND ? 500 : 5000);
 const text = () => JSON.stringify({ v: 1, holes: Object.fromEntries(H) });
 function save(last) {                                        // to a second file first, then swapped: a crash halfway never costs the old one
   if (!FILE || !dirty || (busy && !last)) return; dirty = false; if (last) { try { fs.writeFileSync(FILE + '.last', text()); fs.renameSync(FILE + '.last', FILE); } catch (e) { console.error('not saved:', e.message); } return; }
@@ -77,7 +89,7 @@ const DO = {
     all({ t: 'boom', id: p.id, b: m.b, p: m.p, v: Math.round(Math.max(250, Math.min(5000, m.v))), d: m.d === 0 ? 0 : 1 }, p); crown();
   },
   // a crash crater (seed 5e5 up, ROUND in src/carve.js) is only believed right after my crash, where it happened: one for the ground, one for the buildings
-  dig(p, m, now) { if (!isDig(m.d) || !p.s || !p.s[M.rot]) return; const c = m.d.slice(0, 3); if (dist(foot(p) ? at(p) : ship(p), c) > 30 + m.d[3] / 500) return; if (m.d[4] >= 5e5 && !(m.d[3] <= 250 && now - p.boomT < 3000 && dist(p.boomAt, c) < .5 && p.craters-- > 0)) return; p.digs = Math.min(24, (p.digs ?? 24) + (now - (p.digT || now)) / 80); p.digT = now; if (p.digs < 1) return; p.digs--; const b = p.s[M.b]; let L = H.get(b); if (!L) { if (H.size >= 64) H.delete([...H].sort((x, y) => x[1].length - y[1].length)[0][0]); H.set(b, L = []); } L.push([now, m.d]); trim(L, now); dirty = true; for (const o of flying()) if (o !== p && o.s && o.s[M.b] === b) send(o, { t: 'dig', b, d: m.d }); },
+  dig(p, m, now) { if (!isDig(m.d) || !p.s || !p.s[M.rot]) return; const c = m.d.slice(0, 3); if (dist(foot(p) ? at(p) : ship(p), c) > 30 + m.d[3] / 500) return; if (m.d[4] >= 5e5 && !(m.d[3] <= 250 && now - p.boomT < 3000 && dist(p.boomAt, c) < .5 && p.craters-- > 0)) return; const L0 = m.d[5] & 1 ? p.digs ||= [24, now, 24, 80] : p.hits ||= [40, now, 40, 60]; L0[0] = Math.min(L0[2], L0[0] + (now - L0[1]) / L0[3]); L0[1] = now; if (L0[0] < 1) return; L0[0]--;          /* holes in the ground no faster than a gun fires; windows and walls may break a little faster */ const b = p.s[M.b]; let L = H.get(b); if (!L) { if (H.size >= 64) H.delete([...H].sort((x, y) => x[1].length - y[1].length)[0][0]); H.set(b, L = []); } L.push([now, m.d]); trim(L, now); dirty = true; if (b === 'earth') mend.hurt(m.d, now); for (const o of flying()) if (o !== p && o.s && o.s[M.b] === b) send(o, { t: 'dig', b, d: m.d }); },
   digs(p, m, now) { if (typeof m.b !== 'string' || now - (p.askT || 0) < 300) return; p.askT = now; const L = (H.get(m.b) || []).filter(e => now - e[0] < KEEP).map(e => e[1]); for (let i = 0; i < L.length; i += 150) send(p, { t: 'digs', b: m.b, L: L.slice(i, i + 150) }); },
   s(p, m, now) {
     const s = m.s; if (!okState(s)) return; if (p.swap) { const { a, b, t } = p.swap, q = s.slice(4, 7); if (now > t) p.swap = null; else if (dist(q, a) < dist(q, b)) for (let i = 0; i < 7; i++) s[4 + i] = b[i]; else p.swap = null; }     // still on its way from before the ships were swapped
@@ -94,6 +106,11 @@ const DO = {
   ow(p, m, now) { if (!(p.owed > 0) || now - (p.owT || 0) < 250) return; p.owed--; p.owT = now; hurt(p, 14, null, 9, 0); },     // a drone's bullet reached me. Only as many as were fired at me
   self(p, m) { const top = Number.isInteger(m.w) && SELF[m.w]; if (top && num(m.n) && m.n > 0 && foot(p)) hurt(p, Math.min(top, m.n), p, m.w, 0); },          // my own rocket, or a long fall
   kill(p, m, now) { if (!p.s || now - (p.killT || 0) < 2000) return; p.killT = now; kill(p, p, 21, foot(p) ? 'f' : 's'); },
+  // an air strike: nine shells in a row. Their holes come as ordinary 'dig' messages, here is only who gets hurt and who hears of it
+  strike(p, m, now) {
+    if (!vec(m.a) || !vec(m.d) || !foot(p) || !inTown(p) || !inCity(m.a) || now - (p.strikeT || 0) < 2e4 || dist(at(p), m.a) > .5) return; p.strikeT = now; const w = { t: 'strike', a: m.a, d: m.d, s: Number.isInteger(m.s) ? Math.abs(m.s) % 1e5 + 1 : 1 }, l = len(m.d) || 1, d = m.d.map(v => v / l); for (const o of flying()) if (o !== p && inTown(o)) send(o, w);
+    for (let i = 0; i < 9; i++) setTimeout(() => { if (!P.has(p.id)) return; const c = m.a.map((v, k) => v + d[k] * (i - 1) * .0082); for (const v of flying()) if (v !== p && foot(v) && inTown(v)) { const q = dist(at(v), c) * 1000; if (q < 11) hurt(v, 115 * (1 - q / 13), p, 11, 0, at(v).map((x, k) => x - c[k])); } }, 2250 + i * 170);
+  },
   zone(p, m, now) { if (!vec(m.p) || !p.s) return (p.zone = null); const b = p.s[M.b]; p.zone = { b, p: m.p, at: now, since: p.zone && p.zone.b === b && now - p.zone.at < 9000 ? p.zone.since : now }; }, nozone(p) { p.zone = null; },
   steal(p, m, now) {                                         // swap: I drive off in yours, you are left with mine
     const v = P.get(m.id); if (!v || v === p || !v.on || !foot(p) || !foot(v) || !same(p, v) || !p.s[M.rot] || now < v.wreck || now < p.wreck || dist(at(p), ship(v)) > .025) return; const a = p.s.slice(4, 11), b = v.s.slice(4, 11); for (let i = 0; i < 7; i++) { p.s[4 + i] = b[i]; v.s[4 + i] = a[i]; } [p.sh, v.sh] = [v.sh, p.sh]; [p.shT, v.shT] = [v.shT, p.shT]; p.swap = { a, b, t: now + 1500 }; v.swap = { a: b, b: a, t: now + 1500 }; send(p, { t: 'stole', id: v.id, s: b }); send(v, { t: 'robbed', by: p.id, s: a }); all({ t: 'theft', id: v.id, by: p.id });

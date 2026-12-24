@@ -1,5 +1,5 @@
 // mp.js v1.3 - other people in the same universe. Sends where we are, draws where they are. The smoothing is in net.js
-import * as THREE from 'three';
+import * as FR from './frontline.js'; import * as THREE from 'three';
 import { bodies, diff } from './ephem.js'; import * as snd from './audio.js'; import * as F from './fmt.js'; import { Pilot } from './pilot.js'; import { packLook, readLook, newLook, parts, SHIRTS } from './ranger.js'; import { OtherShip, K, DIM } from './ship.js'; import { LY } from './data.js';
 import * as M from './main.js'; import * as A from './arena.js'; import { push } from './quake.js'; import * as DG from './dig.js'; import * as BU from './bust.js'; import * as IM from './impact.js'; import { reset } from './cvar.js'; import { label } from './cmd.js'; import { bubble, sys } from './chat.js'; import { Track } from './net.js'; import { S, mpx, toF, toW, small, touch } from './main.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, Y = new V(0, 1, 0), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), qa = new QU(), qid = new QU();
@@ -24,7 +24,7 @@ const where = o => { const b = o.s && body(o.s[1]); return b ? (o.s[3] === 1 || 
 function got(m) {
   const now = performance.now(); switch (m.t) {
     case 'n': mp.n = m.n; onList(); break;
-    case 'dig': case 'digs': DG.got(m); break; case 'boom': IM.remote(m); break;
+    case 'dig': case 'digs': case 'fix': DG.got(m); break; case 'boom': IM.remote(m); break;
     case 'you': DG.fresh(); if (!mp.me) snd.chime(); mp.me = m; mp.on = true; S.god = S.noclip = 0; reset(i => i.lock); for (const o of [...mp.others.values()]) drop(o); m.list.forEach(add); A.A.king = m.king || 0; A.A.best = m.best || {}; A.A.pts = 0; sys(m.list.length ? `You joined as ${m.name}. ${m.list.length} other pilot${m.list.length > 1 ? 's' : ''} out here.` : `You joined as ${m.name}. You are the first one out here.`, m.c); if (!m.list.length) sys(touch ? 'CHAT talks to everyone who joins.' : `Press ${label('messagemode')} to talk to everyone who joins.`); onList(); break;
     case 'join': if (!mp.others.has(m.id)) add(m); sys(`${m.name} joined`, m.c); snd.chime(); onList(); break;
     case 'leave': { const o = mp.others.get(m.id); if (o) { sys(`${o.name} left`, o.c); snd.play('leave', .4); drop(o); } onList(); break; }
@@ -32,7 +32,7 @@ function got(m) {
     case 'ss': for (const id in m.s) { const o = mp.others.get(+id); if (o?.T.push(m.s[id], now, convert)) { o.seen = now; o.s ||= m.s[id]; } } break;
     case 'fire': { const o = mp.others.get(m.id); if (!o || S.F.b.key !== o.s?.[1]) break; const p = new V(...m.p), d = new V(...m.d); if (S.F.rot !== !!o.s[2]) break; let from = null; if (m.w !== 8 && o.pilot?.root.parent && o.pilot.gun?.visible) { const g = o.pilot.gun; g.updateWorldMatrix(true, false); from = g.userData.hold.muzzle.clone().applyMatrix4(g.matrixWorld).multiplyScalar(.001); toF(from, from).add(M.camF); } o.pilot?.shot(m.w | 0); M.gun.other(p, d, m.id, from, m.w | 0, m.r | 0, m.x | 0, m.v ? new V(...m.v) : null); break; }
     case 'hp': A.ouch(m.hp); if (m.k && S.mode === 'WALK' && !S.hop) push(S.man, t1.set(...m.k), S.F.b.g || 1); break;
-    case 'ok': break;
+    case 'ok': break; case 'front': case 'fev': case 'strike': FR.got(m); break;
     default: A.got(m); if (m.t === 'tag') onList();
   }
 }
@@ -79,6 +79,6 @@ export const pilots = () => [...mp.others.values()].filter(o => o.s && o.body).m
 function talk(hud, x, y, m) { const L = []; let l = ''; for (const w of m.split(' ')) { if ((l + ' ' + w).length > 34 && l) { L.push(l); l = w; } else l = l ? l + ' ' + w : w; } L.push(l); L.slice(0, 4).reverse().forEach((s, i) => hud.text(x, y - i * 16, s, { c: 1, f: '#ffffff', w: 500, s: 13, a: 1, force: 1 })); }
 export function labels(hud, proj, hidden, px, py) {          // name tags. Gives back the pilot you point at
   let hit = null, hd = touch ? 34 : 22;
-  for (const o of mp.others.values()) { if (!o.s || !o.near || o.d > 1e30 || o.dead > performance.now()) continue; const r = o.near, d = r.length(); if (d > 2 && (S.mode === 'WALK' || S.mode === 'EVA' || S.stand)) continue; if (d > 3e9) continue; const p = proj(d < .06 ? t4.copy(r).addScaledVector(t2.copy(Y).applyQuaternion(o.mode >= 2 ? o.mwq : o.wq), o.mode >= 2 ? .0021 : .0042) : r); if (!p) continue; if (d > .5 && hidden(r, d, null)) continue; const say = bubble.get(o.id); if (say && d < .4) { if (performance.now() - say.t > 6500) bubble.delete(o.id); else talk(hud, p[0], p[1] - (d > .012 ? 28 : 21), say.m); } const tx = `${A.A.king === o.id ? '\u2605 ' : ''}${o.name}${o.away ? ' (away)' : ''}`, h = Math.hypot(p[0] - px, p[1] - py); if (h < hd) { hd = h; hit = o; } if (S.target?.pilot === o.id && d > .012) continue; if (d > .012) hud.tick(p[0], p[1], d < 1 ? 5 : 6, o.c, .95); hud.text(p[0], p[1] - (d > .012 ? 12 : 4), d < .012 ? tx : `${tx}  ${F.dist(d)}`, { c: 1, f: o.c, w: 700, s: 12, force: d < 5e4 }); }
+  for (const o of mp.others.values()) { if (!o.s || !o.near || o.d > 1e30 || o.dead > performance.now()) continue; const r = o.near, d = r.length(); if (d > 2 && (S.mode === 'WALK' || S.mode === 'EVA' || S.stand)) continue; if (d > 3e9) continue; const p = proj(d < .06 ? t4.copy(r).addScaledVector(t2.copy(Y).applyQuaternion(o.mode >= 2 ? o.mwq : o.wq), o.mode >= 2 ? .0021 : .0042) : r); if (!p) continue; if (d > .5 && hidden(r, d, null)) continue; const say = bubble.get(o.id); if (say && d < .4) { if (performance.now() - say.t > 6500) bubble.delete(o.id); else talk(hud, p[0], p[1] - (d > .012 ? 28 : 21), say.m); } const oc = FR.F.on && FR.F.st && o.mode >= 2 ? FR.F.mates.has(o.id) ? '#56f09a' : '#ff6a5a' : o.c, tx = `${A.A.king === o.id ? '\u2605 ' : ''}${o.name}${o.away ? ' (away)' : ''}`, h = Math.hypot(p[0] - px, p[1] - py); if (h < hd) { hd = h; hit = o; } if (S.target?.pilot === o.id && d > .012) continue; if (d > .012) hud.tick(p[0], p[1], d < 1 ? 5 : 6, oc, .95); hud.text(p[0], p[1] - (d > .012 ? 12 : 4), d < .012 ? tx : `${tx}  ${F.dist(d)}`, { c: 1, f: oc, w: 700, s: 12, force: d < 5e4 }); }
   return hit;
 }

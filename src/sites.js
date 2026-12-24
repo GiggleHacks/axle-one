@@ -19,4 +19,6 @@ export function level(d, z, x, y, radius) {
     for (let j = 0; j < 256; j++) { const la = latAt(j), v = Math.max(0, Math.abs((la - s.lat) * my) - s.half[1] - 25); if (v >= s.blend) continue; const want = (plane - radius(la, s.lon)) * 1000; for (let i = 0; i < 256; i++) { const u = Math.max(0, Math.abs((lonAt(i) - s.lon) * mx(s.lat)) - s.half[0] - 25), t = Math.min(1, Math.hypot(u, v) / s.blend), w = 1 - t * t * (3 - 2 * t); if (w > 0) o[j * 256 + i] += (want - o[j * 256 + i]) * w; } }
   } return o;
 }
+// the solid blocks of downtown that make way for buildings with an inside (tools/build_downtown.mjs). Gives { open(x, y), B, keep, names, ... }, or null
+let bl = null; export const blocks = () => bl ||= fetch('town/blocks.json').then(r => r.ok ? r.json() : null).then(j => { if (!j) return null; const m = new Uint8Array(j.W * j.Q); let i = 0, v = 0; for (const n of j.mask) { if (v) m.fill(1, i, i + n); i += n; v = 1 - v; } j.m = m; j.open = (x, y) => { const a = Math.floor((x - j.x0) / j.S), b = Math.floor((y - j.y0) / j.S); return a >= 0 && b >= 0 && a < j.W && b < j.Q && m[b * j.W + a] === 1; }; return j; }).catch(() => { bl = null; return null; });
 export { MU };

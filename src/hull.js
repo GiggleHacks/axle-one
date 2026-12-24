@@ -4,7 +4,8 @@ const EPS = .03125;
 // H: { planes: Float32Array x4, nodes: Int32Array x3 (plane, front, back), heads: [root of every solid part], boxes: [[min, max] of every part] }
 export function contents(H, n, x, y, z) { const P = H.planes, N = H.nodes; while (n >= 0) { const b = n * 3, p = N[b] * 4; n = P[p] * x + P[p + 1] * y + P[p + 2] * z - P[p + 3] < 0 ? N[b + 2] : N[b + 1]; } return n; }
 const near = (B, x0, y0, z0, x1, y1, z1, g) => x1 >= B[0] - g && x0 <= B[3] + g && y1 >= B[1] - g && y0 <= B[4] + g && z1 >= B[2] - g && z0 <= B[5] + g;
-export function solid(H, p) { for (let i = 0; i < H.heads.length; i++) if ((!i || near(H.boxes[i], p[0], p[1], p[2], p[0], p[1], p[2], 40)) && contents(H, H.heads[i], p[0], p[1], p[2]) === SOLID) return true; return false; }
+export function solid(H, p) { return full(H, p) && !(H.open && H.open(p)) || !!H.heap && H.heap.inn(p); }
+export function full(H, p) { for (let i = 0; i < H.heads.length; i++) if ((!i || near(H.boxes[i], p[0], p[1], p[2], p[0], p[1], p[2], 40)) && contents(H, H.heads[i], p[0], p[1], p[2]) === SOLID) return true; return false; }
 function walk(H, head, n, f1, f2, a, b, tr) {
   if (n < 0) { if (n !== SOLID) tr.all = false; else tr.start = true; return true; }
   const N = H.nodes, P = H.planes, q = n * 3, p = N[q] * 4, nx = P[p], ny = P[p + 1], nz = P[p + 2], d = P[p + 3], t1 = nx * a[0] + ny * a[1] + nz * a[2] - d, t2 = nx * b[0] + ny * b[1] + nz * b[2] - d;
@@ -14,7 +15,20 @@ function walk(H, head, n, f1, f2, a, b, tr) {
   tr.n = back ? [-nx, -ny, -nz] : [nx, ny, nz]; while (contents(H, head, m[0], m[1], m[2]) === SOLID) { f -= .1; if (f < 0) break; m = at(f); mf = f1 + (f2 - f1) * f; } tr.f = mf; tr.p = m; return false;
 }
 // moves a point from a to b. Gives { f: how far it got (0..1), p: where, n: what it hit, start: began in something solid, all: never left it }
-export function trace(H, a, b) {
+export function trace(H, a, b) { const o = cast(H, a, b); return H.heap ? H.heap.line(a, b, o) : o; }          // H.heap: rubble that came later (fall.js)
+function cast(H, a, b) {
+  let o = ray(H, a, b); if (!H.open || o.f === 1 && !o.start) return o;
+  // parts of the map are gone (H.open: a hole somebody blew, or a block that made way): go on through what is no longer there
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d); if (L < 1e-6) return full(H, a) && H.open(a) ? { f: 1, p: b.slice(), n: [0, 0, 0], start: false, all: false } : o; const at = f => [a[0] + d[0] * f, a[1] + d[1] * f, a[2] + d[2] * f], e = 1 / L; let t = 0, c = a;
+  for (let k = 0; k < 40; k++) {
+    let q; if (o.start || o.all) q = t; else { if (o.f === 1) return { f: 1, p: b.slice(), n: [0, 0, 0], start: false, all: false }; q = t + (1 - t) * o.f + e * .6; if (q >= 1) return { f: 1, p: b.slice(), n: [0, 0, 0], start: false, all: false }; if (!H.open(at(q))) { const f = t + (1 - t) * o.f; return { f, p: o.p, n: o.n, start: false, all: false }; } }
+    if (!full(H, at(q))) q = Math.min(1, q + e); else if (!H.open(at(q))) return { f: t, p: at(t), n: [0, 0, 0], start: true, all: !k };
+    // inside, but open: step on until the air or until something that still stands
+    let s = q, bad = false; const st = 6 * e; while (s < 1) { const n = Math.min(1, s + st), p = at(n); if (!full(H, p)) { s = n; break; } if (!H.open(p)) { let lo = s, hi = n; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; H.open(at(m)) ? lo = m : hi = m; } s = lo; bad = true; break; } s = n; }
+    if (bad) { s = Math.max(0, s - e * .05); return { f: s, p: at(s), n: H.side ? H.side(at(s), d) : [-d[0] * e, -d[1] * e, -d[2] * e], start: false, all: false }; } if (s >= 1) return { f: 1, p: b.slice(), n: [0, 0, 0], start: false, all: false }; t = s; c = at(t); o = ray(H, c, b);
+  } return { f: t, p: c, n: [0, 0, 1], start: false, all: false };
+}
+function ray(H, a, b) {
   const o = { f: 1, p: b.slice(), n: [0, 0, 0], start: false, all: false }, x0 = Math.min(a[0], b[0]), y0 = Math.min(a[1], b[1]), z0 = Math.min(a[2], b[2]), x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]), z1 = Math.max(a[2], b[2]);
   for (let i = 0; i < H.heads.length; i++) { if (i && !near(H.boxes[i], x0, y0, z0, x1, y1, z1, 40)) continue; const tr = { f: 1, p: null, n: null, start: false, all: true }; walk(H, H.heads[i], H.heads[i], 0, 1, a, b, tr); if (tr.all) { o.all = o.start = true; o.f = 0; o.p = a.slice(); return o; } if (tr.start) o.start = true; if (tr.f < o.f) { o.f = tr.f; o.p = tr.p; o.n = tr.n; } }
   return o;

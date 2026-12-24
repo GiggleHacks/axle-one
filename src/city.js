@@ -51,13 +51,13 @@ export class City {
   // the highest roof under a point (km from the centre), 0 if none. from: how high the mover was a moment ago
   roof(p, len, from = len, min = 0) { const m = Math.max(len, from) + .001; let r = C.ru?.floor(p, m, min) || 0; this.each(p, 0, (t, i) => { if (t.ru?.has(i)) return; const h = t.top[i]; if (h <= m && h > r) r = h; }); return r; }
   by(p, r) { let y = false; if (this.count) this.each(p, r, () => { y = true; }); return y; }
-  inside(p) { const s = this.sites.at(p); if (s) return s.inside(p); const l = p.length(); let r = !!C.ru?.solid(p); if (!r) this.each(p, 0, (t, i) => { if (!t.ru?.has(i) && l < t.top[i] && l > t.bot[i]) r = true; }); return r; }
+  inside(p) { const s = this.sites.at(p); if (s?.inside(p)) return true; const l = p.length(); let r = !!C.ru?.solid(p); if (!r) this.each(p, 0, (t, i) => { if (!t.ru?.has(i) && l < t.top[i] && l > t.bot[i]) r = true; }); return r; }
   // pushes a point out of walls. pad: radius in metres, lo/hi: body extent below/above in km. Returns the outward direction or null
   struck(p, pad, lo, hi) {                                     // is a standing building of the map here: one that a fast ship takes down
-    if (this.sites.near(p, pad / 1000)?.has(p)) return false; const l = p.length(); let y = false; this.each(p, pad, (t, i, ins, d) => { if (t.meta && !t.ru?.get(i)?.b.down && !(t.top[i] < l - lo || t.bot[i] > l + hi) && (ins || d * t.mu < pad)) y = true; }); return y;
+    const l = p.length(); let y = false; this.each(p, pad, (t, i, ins, d) => { if (t.meta && !t.ru?.get(i)?.b.down && !(t.top[i] < l - lo || t.bot[i] > l + hi) && (ins || d * t.mu < pad)) y = true; }); return y;
   }
   wall(p, pad, lo, hi, fast) {                                 // fast: what has been knocked down does not stop a ship at that speed
-    const s = this.sites.near(p, pad / 1000), o = s?.wall(p, pad, lo, hi); if (o || s?.has(p)) return o; let out = null; for (let n = 0; n < 2; n++) { const l = p.length(); let best = null, bd = 0; this.each(p, pad, (t, i, ins, d, nx, ny) => { if (pad < 1 && t.ru?.has(i) || fast && t.ru?.get(i)?.b.down) return; if (t.top[i] < l - lo || t.bot[i] > l + hi) return; const m = ins ? d * t.mu + pad : pad - d * t.mu; if (m > bd) { bd = m; const s = ins ? -1 : 1; best = [nx * s, ny * s]; } }); if (!best) break;
+    const s = this.sites.near(p, pad / 1000), o = s?.wall(p, pad, lo, hi); if (o) return o; let out = null; for (let n = 0; n < 2; n++) { const l = p.length(); let best = null, bd = 0; this.each(p, pad, (t, i, ins, d, nx, ny) => { if (pad < 1 && t.ru?.has(i) || fast && t.ru?.get(i)?.b.down) return; if (t.top[i] < l - lo || t.bot[i] > l + hi) return; const m = ins ? d * t.mu + pad : pad - d * t.mu; if (m > bd) { bd = m; const s = ins ? -1 : 1; best = [nx * s, ny * s]; } }); if (!best) break;
       const la = latOf(p) * D, lo2 = lonOf(p) * D, e = new V(-Math.sin(lo2), 0, -Math.cos(lo2)), no = new V(-Math.sin(la) * Math.cos(lo2), Math.cos(la), Math.sin(la) * Math.sin(lo2)); out = e.multiplyScalar(best[0]).addScaledVector(no, -best[1]).normalize(); p.addScaledVector(out, bd / 1000 + 1e-6); p.setLength(l); } return out;
   }
 }

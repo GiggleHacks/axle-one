@@ -28,7 +28,8 @@ let was = null; export function toggle() { if (S.mode !== 'WALK') return; S.torc
 export function update() {
   if (!grp) return; const walk = S.mode === 'WALK' && !S.dead; let dark = false; if (walk) { up.copy(S.man.pos).normalize(); if (S.F.rot) toW(up, up); dark = up.dot(world.sunDir) < .12 || S.under > 3; }
   if (!walk) { S.torch = null; was = null; } else { if (was != null && was !== dark) S.torch = null; was = dark; }          // the switch is yours until you leave your feet or the light changes, then it looks after itself again
-  S.torchOn = walk && (S.torch ?? dark); if (S.torchOn && dark && S.torch == null) hud.hint('torch', 'Flashlight on', touch ? 'It is dark here. LIGHT turns it off.' : `It is dark here. ${label('torch')} turns it off.`);
+  S.torchOn = walk && (S.torch ?? (dark && (!TORCH.lit || S.under > 3)));          // under street lamps nobody needs it
+  if (S.torchOn && dark && S.torch == null) hud.hint('torch', 'Flashlight on', touch ? 'It is dark here. LIGHT turns it off.' : `It is dark here. ${label('torch')} turns it off.`);
   if (S.torchOn) {
     const m = S.man, first = S.view === 1; fw.copy(m.h); if (S.F.rot) toW(fw, fw); fw.addScaledVector(up, -fw.dot(up)).normalize(); side.crossVectors(fw, up).normalize(); dir.copy(fw).multiplyScalar(Math.cos(m.pitch)).addScaledVector(up, Math.sin(m.pitch));
     if (first) head.set(0, 0, 0).addScaledVector(up, -.28); else pilot.root.getWorldPosition(head).addScaledVector(up, 1.22); head.addScaledVector(side, .22).addScaledVector(dir, .3);
