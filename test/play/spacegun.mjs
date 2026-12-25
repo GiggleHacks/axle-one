@@ -1,0 +1,12 @@
+// spacegun.mjs - the space gun as a player meets it: typed on foot in a city or in the ship, seen, fired by holding the button; in your hands after every way out of the ship
+import { rig, ok, land } from './rig.mjs'; const g = await rig(1, { query: '&noaliens' }), p = g.pg, W = ms => p.waitForTimeout(ms), E = (f, a) => p.evaluate(f, a); await p.click('#go'); await W(1500);
+const st = () => E(async () => { const { S, M, RIP, AR } = AX; let f = 0; const up = M.gun.update; M.gun.update = function (d) { f++; return up.call(this, d); }; await zz(1000); delete M.gun.update; return { mode: S.mode, view: S.view, on: M.gun.on, held: M.gun.curSpecial?.kind, ammo: M.gun.curSlot?.ammo, frames: f, target: RIP.RIP.target, why: RIP.RIP.why, shots: RIP.RIP.shots.length }; });
+const type = async c => { await p.keyboard.press('Backquote'); await W(300); await p.keyboard.type(c); await p.keyboard.press('Enter'); await W(300); await p.keyboard.press('Backquote'); await W(1200); await E(() => { AX.I.locked = true; }); };
+const seen = r => r.held === 'ripper' && r.on && r.view === 1 && r.frames > 5; let r;
+await land(p, ['earth', 35.37, -119.02]); await E(() => { AX.S.god = 1; }); await W(6000); await type('give space gun'); r = await st(); ok('on foot in the city: in your hands, and the gun runs', seen(r), r); await p.snap('s1_city');
+await E(() => { for (const o of AX.PE.PE.list) if (o.k2) o.k2.t = { ...o.k2.t, st1: null }; }); await W(1500); r = await st(); ok('streets that load anew do not stop the gun', r.frames > 5, r);
+await E(() => { AX.S.man.pitch = -.1; }); await W(300); ok('with nothing to hit it says what to do', /hold fire|lower at the ground/.test(await E(() => document.querySelector('#ripl').textContent)));
+await E(() => tpl('moon', 8, 20, 4000)); await W(2500); await p.keyboard.press('KeyJ'); await W(3500); r = await st(); ok('out in space: in your hands', r.mode === 'EVA' && seen(r), r); await p.snap('s2_space');
+await E(() => { const { S, M, bodies, world } = AX, m = S.man, d = world.rel(bodies.moon, S.F, M.camW, m.pos.clone()).normalize(); if (S.F.rot) d.applyQuaternion(S.F.b.qInv); m.q.setFromUnitVectors(new m.pos.constructor(0, 0, -1), d); }); await W(600); r = await st(); ok('it finds the Moon', r.target === 'moon' && !r.why, r); await p.snap('s3_aim');
+await p.mouse.down(); await W(3600); await p.mouse.up(); r = await st(); ok('hold, and it fires', r.shots === 1 && r.ammo === 2, r); await p.snap('s4_fired');
+await g.end();
