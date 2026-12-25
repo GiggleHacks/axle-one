@@ -121,7 +121,7 @@ export function died() { RN.end('death'); }
 
 // ---------------------------------------------------------------- hurting and bursting
 export function damage(o, n, by) {
-  if (!o.head) { if (by === 'sentry') dsentry(o, n); return; } if (o.dead || !(n > 0) || RN.paused()) return;
+  if (!o?.head) { if (by === 'sentry') dsentry(o, n); return; } if (o.dead || !(n > 0) || RN.paused()) return;
   o.hp -= n; o.flinch = .18; provoke(o);
   const push = t1.copy(o.p).sub(by === 'you' ? S.man.pos : o.p).normalize(); o.kv.addScaledVector(push, Math.min(6, n * 1.6)); bleed(o.p, ICHOR, push.clone(), .9);
   if (o.hp <= 0) burst(o, by);

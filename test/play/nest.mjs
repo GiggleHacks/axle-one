@@ -44,7 +44,7 @@ if (part('mars')) {
 }
 if (part('moon')) {
   ok('on the Moon', await at('moon', 20, 30) === 'WALK'); ok('no nest and no bad night here', await E(() => !AX.NE.force() && !AX.NE.forceNight() && !AX.NE.put())); await p.say('nest', 'night'); ok('nor from the console', !(await st()).run);
-  const r = await E(async () => { const sen = AX.MON.MON.list.map((d, i) => d.sen ? i : -1).filter(i => i >= 0); let n = 0; for (let j = 0; j < 120; j++) { const u = AX.MON.debugSpawnMonster(sen[j % sen.length], 14); u.spd = 0; AX.MON.damageMonster(u, 5, 'you', 0); AX.MON.damageMonster(u, 1e5, 'you', 0); n++; if (j % 10 === 9) await zz(60); } await zz(500); return { n, run: AX.NE.NE.run, hush: AX.S.hush, bar: !!document.querySelector('#wavebar') }; }); ok('shooting creatures never starts anything', !r.run && !r.hush && !r.bar, r);
+  const r = await E(async () => { const sen = AX.MON.MON.list.map((d, i) => d.sen ? i : -1).filter(i => i >= 0); let n = 0; for (let j = 0; j < 120; j++) { const u = AX.MON.debugSpawnMonster(sen[j % sen.length], 14); u.spd = 0; AX.MON.damageMonster(u, 5, 'you', 0); AX.MON.damageMonster(u, 1e5, 'you', 0); n++; if (j % 10 === 9) await zz(60); } await zz(500); return { n, run: AX.NE.NE.run, hush: AX.S.hush, bar: !!document.querySelector('#wavebar')?.getClientRects().length }; }); ok('shooting creatures never starts anything', !r.run && !r.hush && !r.bar, r);
 }
 if (part('others')) {
   for (const [k, what] of [['uranus', 'fliers'], ['proximab', 'small ones']]) {

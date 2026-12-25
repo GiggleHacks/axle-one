@@ -197,6 +197,7 @@ vec3 sampleRoom(sampler2D sheet, float idx, vec2 uv){
 `;
 
 function initMaterials(P) {
+  if (groundMat) return;
   const holesArr = Array.from({ length: MAX_HOLES }, () => new THREE.Vector4());
   const holeHeatArr = new Float32Array(MAX_HOLES);
   const digsArr = Array.from({ length: MAX_DIGS }, () => new THREE.Vector4());
@@ -2734,6 +2735,16 @@ function resolveNYCSpot(opts = {}) {
     if (found) return { lat: found[2], lon: found[3], name: found[1] };
   }
   return { lat: 40.7368, lon: -73.9912, name: opts.name || 'New York City' };
+}
+
+export function spare(P, one) {
+  if (!basis) basis = makeNYCBasis(P.b.R, P.b.axes[2]);
+  initMaterials(P);
+  const g = new THREE.Group();
+  const vc = one.clone();
+  vc.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
+  for (const m of [groundMat, riverMat, bldgMat, lmMat, areaMat, lineMat, lakeMat, treeLeafMat, treeTrunkMat, propMetalMat, propGlowMat, rubbleMat]) if (m) g.add(new THREE.Mesh(m.vertexColors ? vc : one, m));
+  return g;
 }
 
 export function init() { }
