@@ -2,7 +2,7 @@
 // Everything is worked out from the seconds since the bang alone, so that everybody sees the same. The numbers are in ripped.js
 import * as THREE from 'three'; import { low } from './main.js'; import * as X from './ripped.js'; const V = THREE.Vector3;
 export const COUNT = low ? 12e4 : 1e6;
-const HEAD = `#include <common>
+export const HEAD = `#include <common>
 #include <logdepthbuf_pars_vertex>
 `, FOOT = `
 #include <logdepthbuf_vertex>
@@ -55,7 +55,7 @@ void main(){ uint id = uint(gl_VertexID); sd = id*3u + 11u; float kind = rnd(); 
   float lit = pow(.5+.5*sin(uT*(.4+3.*rnd())+rnd()*6.28), 6.); vC = fire*(.35+.65*rnd()) + mix(uAl, wet, step(.5,rnd())*.6)*(.10 + 1.5*lit)*(.35+.65*max(0.,dot(d,uSun)*.5+.5)); vC += vec3(.55,.3,1.)*back*back*2.; vC *= 1.9; if(px < 1.) vC *= max(.4,px); if(uT > 240. || r > 40.) gl_Position = vec4(2.,2.,2.,1.);` + FOOT, fragmentShader: FHEAD + `varying vec3 vC; void main(){` + FST + `vec2 p = gl_PointCoord*2.-1.; if(dot(p,p) > 1.25) discard; gl_FragColor = vec4(vC,1.); }` })); m.frustumCulled = false; return m;
 }
 // ---------------------------------------------------------------- the shock wave: a wall of glass in all directions
-let round; function wall(c) { round ||= new THREE.IcosahedronGeometry(1, 24); const m = new THREE.Mesh(round, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uA: { value: 0 }, uC: { value: new V(...c) }, uT: { value: 0 } }, vertexShader: HEAD + `varying vec3 vN, vV; void main(){ vec4 w = modelMatrix*vec4(position,1.); vN = normalize(position); vV = w.xyz - cameraPosition; gl_Position = projectionMatrix*viewMatrix*w;` + FOOT, fragmentShader: FHEAD + NO + `uniform vec3 uC; uniform float uA, uT; varying vec3 vN, vV; void main(){` + FST + `float f = 1.-abs(dot(normalize(vN),normalize(vV))), g = pow(f,7.)*1.5 + pow(f,2.5)*.16; g *= .55 + .9*n3(vN*7.+uT*.3)*(.5+n3(vN*21.)); gl_FragColor = vec4(uC*g*uA,1.); }` })); m.frustumCulled = false; m.renderOrder = 10; return m; }
+let round; export function wall(c) { round ||= new THREE.IcosahedronGeometry(1, 24); const m = new THREE.Mesh(round, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uA: { value: 0 }, uC: { value: new V(...c) }, uT: { value: 0 } }, vertexShader: HEAD + `varying vec3 vN, vV; void main(){ vec4 w = modelMatrix*vec4(position,1.); vN = normalize(position); vV = w.xyz - cameraPosition; gl_Position = projectionMatrix*viewMatrix*w;` + FOOT, fragmentShader: FHEAD + NO + `uniform vec3 uC; uniform float uA, uT; varying vec3 vN, vV; void main(){` + FST + `float f = 1.-abs(dot(normalize(vN),normalize(vV))), g = pow(f,7.)*1.5 + pow(f,2.5)*.16; g *= .55 + .9*n3(vN*7.+uT*.3)*(.5+n3(vN*21.)); gl_FragColor = vec4(uC*g*uA,1.); }` })); m.frustumCulled = false; m.renderOrder = 10; return m; }
 // at which seconds each wall starts, how fast, its colour
 const WALLS = [[0, .22, [1, .9, .75]], [1.6, .12, [.65, .8, 1]], [X.CORE, .2, [1, .62, .3]], [X.LAST, .45, [.75, .5, 1]]];
 export function make(al) { const o = { grp: new THREE.Group(), shell: shell(), puffs: columns(), spray: spray(), walls: WALLS.map(w => wall(w[2])), n: COUNT, slow: 0, last: 0 }; o.spray.material.uniforms.uAl.value.set(...al); o.grp.add(o.shell, o.puffs, o.spray, ...o.walls); return o; }

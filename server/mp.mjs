@@ -135,8 +135,8 @@ const DO = {
   // friends: two on the same world (face to face, or by the map's menu) who both say so cannot hurt each other any more, for as long as both stay connected
   // the Ripper: seen by everybody, and T seconds and a bit later that world is gone. Four shots in ten minutes at most, whatever the game that asks says
   rip(p, m, now) {
-    if (typeof m.b !== 'string' || !X.canRip(m.b) || GONE.has(m.b) || !p.s || down(p, now) || held(p, now) || !(p.s[25] > 0) || !vec(m.p) || !lim(m.p, 1e12) || !num(m.T) || m.T < 4 || m.T > 16 || !spare(p, 'rip', 15e4, 4, now) || now - (p.ripT || 0) < 2500) return; p.ripT = now;
-    all({ t: 'rip', id: p.id, name: p.name, b: m.b, p: m.p, T: m.T, h: m.h ? 1 : 0 }); setTimeout(() => rip(m.b, p, p.name), (m.T + X.SUCK) * 1000);
+    const sky = m.f !== undefined; if (typeof m.b !== 'string' || !/^\w{1,24}$/.test(m.b) || (sky ? !vec(m.f) || !lim(m.f, 1e12) : !X.canRip(m.b) || GONE.has(m.b)) || !p.s || down(p, now) || held(p, now) || !(p.s[25] > 0) || !vec(m.p) || !lim(m.p, 1e12) || !num(m.T) || m.T < 4 || m.T > 16 || !spare(p, 'rip', 15e4, 6, now) || now - (p.ripT || 0) < 2500) return; p.ripT = now;
+    all({ t: 'rip', id: p.id, name: p.name, b: m.b, p: m.p, T: m.T, h: m.h ? 1 : 0, d: vec(m.d) && lim(m.d, 1.01) ? m.d : undefined, f: sky ? m.f : undefined }); if (!sky) setTimeout(() => rip(m.b, p, p.name), (m.T + X.SUCK) * 1000);          // f: at nothing, it goes off out there and takes no world with it
   },
   friend(p, m, now) {
     const v = P.get(m.id); if (!v || v === p || !v.on || p.friends.has(v.id) || !same(p, v) || !spare(p, 'fr', 10000, 6, now)) return;
