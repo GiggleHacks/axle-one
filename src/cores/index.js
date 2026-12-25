@@ -24,6 +24,9 @@ const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, TAU = Math.PI * 2, NECK 
 const middle = k => !!bodies[k] && !bodies[k].gas && k !== 'sun';
 const floorAt = (c, x, z, y, step) => c.mid ? X.floorUnder(c.solids, x, y, z, step) : G.floorUnder(c.solids, x, z, y, step);
 export const CO = { cores: new Map(), cur: null, state: null, pending: new Map() };
+// how far the eye closes in each heart, measured from pictures of it (test/play/coreexp.mjs). Whatever is not here: 1
+export const EXPO = { moon: .448, phobos: .722, ceres: .4, europa: .85, callisto: 2.2, saturn: .661, mimas: .85, enceladus: .213, tethys: .334, dione: .655, rhea: .471, iapetus: .471, uranus: .85, ariel: .318, umbriel: 2.2, titania: .722, oberon: 1.69, pluto: .378, proximab: 2.2, t1b: 2.2, t1c: .117, t1g: .85, t1h: .475 };
+export const expo = () => CO.cur?.inside ? EXPO[CO.cur.def.key] ?? 1 : null;          // in a heart the daylight and the pale rock up top have no say
 let hud, world, panel, mark, said = new Set(), roomK = '', looped = '', muffled = false;          // looped: the ambience that is playing, which has to be told to stop
 const walkingNow = () => S.mode === 'WALK', t1 = new V(), t2 = new V(), qa = new THREE.Quaternion(), mx = new THREE.Matrix4(), L = { x: 0, y: 0, z: 0 };
 // ---------------------------------------------------------------- hooks into the rest of the game. Each answers only for its own core and hands the rest on
@@ -38,6 +41,7 @@ export function init(h, w) {
   const blast = mpx.blast; mpx.blast = (p, r, dmg) => { boomAt(p, r, Math.min(400, dmg * 4)); blast?.(p, r, dmg); };
   mpx.gee = (p, g) => { const c = CO.cur; if (!c) return g; G.toLocal(c.F, p, L); const d = Math.hypot(L.x, L.y - c.yc, L.z); return d < c.R ? c.def.chamber.gravity * (c.gk ?? 1) : c.mid && d < c.R * 5 ? Math.max(g, c.def.chamber.gravity) : g; };          // a small moon hardly pulls, and you would sail out of the far side of its middle
   mpx.normal = p => { const c = CO.cur; if (!c) return null; G.toLocal(c.F, p, L); const f = floorAt(c, L.x, L.z, L.y, .8); return f.on && (c.mid ? Math.hypot(L.x, L.y, L.z) : L.y) - f.top < .8 ? p.clone().normalize() : null; };
+  mpx.inCore = () => !!CO.cur?.inside;          // the tunnels' crystals and specks stay out of a heart: grown to its size they were a milky wash
   mpx.step = () => { const c = CO.cur; if (!c || !(c.inside || !c.mid && c.deep > 3)) return undefined; for (const t of c.twists) { const s = t.step?.(); if (s !== undefined) return s; } return `step_${c.def.footstep}${1 + (Math.random() * 3 | 0)}`; };
   mpx.wind = (p, d, dt) => { const c = CO.cur; if (!c?.inside || !c.windNow.lengthSq()) return; G.toLocal(c.F, p, L); if (Math.hypot(L.x, L.y - c.yc, L.z) < c.R) d.addScaledVector(bodyOf(c, c.windNow, t2), dt * 4); };
   DG.D.soft = soft; DG.D.core = size; DG.D.calm = p => { const c = CO.cur; if (!c) return false; G.toLocal(c.F, p, L); if (c.mid) return Math.hypot(L.x, L.y, L.z) < c.R * 1.3; return Math.hypot(L.x, L.z) < c.R * 2.2 && L.y < 10; };
@@ -199,7 +203,7 @@ const airAt = (c, x, y, z) => { let best = -1e9; for (const s of c.air) { const 
 // ---------------------------------------------------------------- the pictures, made when you come near and thrown away when you leave
 function show(c) {
   c.walls = []; c.cut = new Set(); c.cutSv = -1;
-  const U = A.lights(c.def.theme, c.def.key), root = new THREE.Group(), fixed = new THREE.Group(), content = new THREE.Group(), def = c.def, th = def.theme, seed = def.key; content.position.y = c.yc; root.add(fixed, content); world.scene.add(root); world.hide.push(root);
+  const U = A.lights(c.def.theme), root = new THREE.Group(), fixed = new THREE.Group(), content = new THREE.Group(), def = c.def, th = def.theme, seed = def.key; content.position.y = c.yc; root.add(fixed, content); world.scene.add(root); world.hide.push(root);
   if (c.mid) return showMid(c, U, root, fixed, content);
   const wall = o => A.mat(U, '#ffffff', { vcol: true, grain: .7, side: THREE.DoubleSide, ...o }), mesh = (g, m, to = fixed) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; to.add(o); return o; };
   cuttable(c, mesh(A.tunnel(c.path, c.groundY, def.strata, [c.ball, ...c.alcoves], seed), wall({ vein: .55, veinC: th.vein })));

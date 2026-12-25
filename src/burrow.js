@@ -144,7 +144,7 @@ export function update(dt) {
 // what deep.js needs to know: where your head is, which way the drill faces, and the sideways and upward that go with it (km, planet axes)
 const HEAD = { p: new V(), f: new V(), s: new V(), u: new V(), up: new V() };
 function frame(z) {
-  const m = S.man, H = HEAD; H.on = live() && B.depth > 3; H.depth = B.depth; H.zone = z; H.drill = !!B.drill; H.speed = B.drill?.speed || 0; H.size = size(B.depth) * 1000 / 1.7; H.eye = M.camF; H.body = S.F.b; if (!H.on) return H;
+  const m = S.man, H = HEAD; H.on = live() && B.depth > 3 && !M.mpx.inCore?.(); H.depth = B.depth; H.zone = z; H.drill = !!B.drill; H.speed = B.drill?.speed || 0; H.size = size(B.depth) * 1000 / 1.7; H.eye = M.camF; H.body = S.F.b; if (!H.on) return H;
   H.up.copy(m.pos).normalize(); H.p.copy(m.pos).addScaledVector(H.up, .00165); if (B.drill) H.f.copy(B.drill.dir); else aim(m, H.up, H.f); H.s.crossVectors(m.h, H.up).normalize(); H.u.crossVectors(H.s, H.f).normalize(); H.trail = B.trail; return H;
 }
 // ---------------------------------------------------------------- the dark
