@@ -199,7 +199,7 @@ const airAt = (c, x, y, z) => { let best = -1e9; for (const s of c.air) { const 
 // ---------------------------------------------------------------- the pictures, made when you come near and thrown away when you leave
 function show(c) {
   c.walls = []; c.cut = new Set(); c.cutSv = -1;
-  const U = A.lights(c.def.theme), root = new THREE.Group(), fixed = new THREE.Group(), content = new THREE.Group(), def = c.def, th = def.theme, seed = def.key; content.position.y = c.yc; root.add(fixed, content); world.scene.add(root); world.hide.push(root);
+  const U = A.lights(c.def.theme, c.def.key), root = new THREE.Group(), fixed = new THREE.Group(), content = new THREE.Group(), def = c.def, th = def.theme, seed = def.key; content.position.y = c.yc; root.add(fixed, content); world.scene.add(root); world.hide.push(root);
   if (c.mid) return showMid(c, U, root, fixed, content);
   const wall = o => A.mat(U, '#ffffff', { vcol: true, grain: .7, side: THREE.DoubleSide, ...o }), mesh = (g, m, to = fixed) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; to.add(o); return o; };
   cuttable(c, mesh(A.tunnel(c.path, c.groundY, def.strata, [c.ball, ...c.alcoves], seed), wall({ vein: .55, veinC: th.vein })));

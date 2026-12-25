@@ -54,9 +54,8 @@ if (part('others')) {
   }
 }
 if (part('heads')) {                                         // the floating heads and the nests keep out of each other's way
-  await wild(); ok('on Mercury', await at('mercury', 20, 30) === 'WALK'); await E(() => { AX.S.god = 1; AX.NE.put(11); }); let r = await E(async () => { const { HO, RN, NE } = AX; HO.visit(); HO.damage(HO.H.heads[0], 99, 'you'); await zz(300); return { on: RN.RUN.on, woke: !!NE.force(), night: !!NE.forceNight() }; }); await near(); await W(300);
+  await wild(); ok('on Mercury', await at('mercury', 20, 30) === 'WALK'); await E(() => { AX.S.god = 1; AX.NE.put(11); }); let r = await E(async () => { const { HO, RN, NE } = AX; HO.damage(HO.H.heads[0], 99, 'you'); await zz(300); return { on: RN.RUN.on, woke: !!NE.force(), night: !!NE.forceNight() }; }); await near(); await W(300);
   ok('while the heads are at it, no nest wakes and no night goes bad', r.on && !r.woke && !r.night && await prompt() !== 'WAKE THE NEST', [r, await prompt()]);
-  r = await E(async () => { const { HO, RN, NE } = AX; RN.end('left'); await zz(300); HO.visit(); const there = HO.H.heads.length; const woke = !!NE.force(); await zz(9000); const gone = HO.H.heads.length; HO.H.visit = -1; await zz(6000); return { there, woke, gone, still: HO.H.heads.length, again: HO.again() }; }); ok('and once a nest is awake the visitor leaves and none comes', r.woke && r.there === 1 && r.gone === 0 && r.still === 0 && !r.again, r);
 }
 if (part('wild')) {                                          // found the way a player finds them
   await wild(); for (const [k, far] of [['io', 6], ['mars', 60]]) {

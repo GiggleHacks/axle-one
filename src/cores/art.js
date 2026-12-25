@@ -6,7 +6,9 @@ import { inside, bump } from './geom.js';
 import { rng } from './rules.js';
 const V = THREE.Vector3, C = THREE.Color, TAU = Math.PI * 2, clamp = THREE.MathUtils.clamp;
 // ---------------------------------------------------------------- light. One set of numbers for a whole core, filled in every picture by index.js
-export const lights = t => ({ uHeart: { value: new V() }, uUp: { value: new V(0, 1, 0) }, uHeartC: { value: new C(t.light) }, uHeartI: { value: t.lightI ?? 1.4 }, uReach: { value: t.reach ?? 80 }, uAmb: { value: new C(t.amb) }, uFog: { value: new C(t.fog) }, uDens: { value: t.dens ?? .004 }, uPulse: { value: 1 }, uTime: { value: 0 }, uFill: { value: .45 }, uLit: { value: 0 }, uSplit: { value: 0 }, uSplitN: { value: new V(0, 0, 1) }, uSplitP: { value: new V() }, uHot: { value: new C('#ff7a20') }, uCold: { value: new C('#304a8a') }, ...TORCH });
+// pale chambers, measured from pictures of each: how much of the light their walls take. What glows by itself keeps its brightness
+const EXP = { moon: .23, mercury: .73, venus: .72, phobos: .45, ceres: .32, vesta: .38, jupiter: .35, europa: .85, ganymede: .63, saturn: .37, mimas: .86, enceladus: .28, tethys: .46, dione: .73, rhea: .35, iapetus: .54, uranus: .86, ariel: .73, neptune: .24, triton: .72, pluto: .46, t1g: .83, t1h: .37 };
+export const lights = (t, key) => ({ uExp: { value: EXP[key] ?? 1 }, uHeart: { value: new V() }, uUp: { value: new V(0, 1, 0) }, uHeartC: { value: new C(t.light) }, uHeartI: { value: t.lightI ?? 1.4 }, uReach: { value: t.reach ?? 80 }, uAmb: { value: new C(t.amb) }, uFog: { value: new C(t.fog) }, uDens: { value: t.dens ?? .004 }, uPulse: { value: 1 }, uTime: { value: 0 }, uFill: { value: .45 }, uLit: { value: 0 }, uSplit: { value: 0 }, uSplitN: { value: new V(0, 0, 1) }, uSplitP: { value: new V() }, uHot: { value: new C('#ff7a20') }, uCold: { value: new C('#304a8a') }, ...TORCH });
 const VERT = `#include <common>
 #include <logdepthbuf_pars_vertex>
 #ifdef VCOL
@@ -31,7 +33,7 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix
 const FRAG = `#include <common>
 #include <logdepthbuf_pars_fragment>
 uniform vec3 uC, uVeinC, uHeart, uUp, uHeartC, uAmb, uFog, uSplitN, uSplitP, uHot, uCold, uTorchD[4]; uniform vec4 uTorchP[4];
-uniform float uHeartI, uReach, uDens, uPulse, uTime, uFill, uGlow, uGrain, uVein, uLit, uSplit, uAlpha, uNV; varying vec3 vW, vN, vC, vL;
+uniform float uExp, uHeartI, uReach, uDens, uPulse, uTime, uFill, uGlow, uGrain, uVein, uLit, uSplit, uAlpha, uNV; varying vec3 vW, vN, vC, vL;
 ${NOISE}
 void main(){
 #include <logdepthbuf_fragment>
@@ -42,7 +44,7 @@ void main(){
   for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 k = uTorchP[i].xyz - vW; float ld = length(k); k /= ld; float r = uTorchP[i].w - step(6., uTorchP[i].w)*6.; L += vec3(1.,.94,.82)*r*1.8*(smoothstep(.74,.95,dot(-k,uTorchD[i]))+.16)*max(dot(N,k)*.75+.25,0.)/(1.+ld*ld*.00045); }
   if(uNV > .01){ L += uNV*(vec3(.085,.095,.09) + vec3(.32,.34,.32)*(max(dot(N,-rd),0.)*.6+.4)/(1.+dm*dm*.00018)); }
   vec3 more = vec3(0.); if(uSplit > 0.){ float s = smoothstep(-3.,3.,dot(vW-uSplitP,uSplitN)); vec3 tint = mix(uCold,uHot,s); L = L*.45 + L*tint*1.4; more = tint*col*mix(.06,.45,s); }
-  vec3 lit = col*L*uPulse + more; float top = max(lit.r, max(lit.g, lit.b)); if(top > .15) lit *= (.15 + (top-.15)/(1.+(top-.15)/.2))/top;
+  vec3 lit = col*L*uPulse + more; float top = max(lit.r, max(lit.g, lit.b)); if(top > .15) lit *= (.15 + (top-.15)/(1.+(top-.15)/.2))/top; lit *= uExp;
   vec3 o = lit + col*uGlow*(.75+.25*sin(uTime*1.7+vL.x*.3+vL.y*.21))*uPulse;
   if(uVein > 0.){ float w = vn(vL*.11)*.7 + vn(vL*.37)*.3; o += uVeinC*uVein*(1.-smoothstep(.005,.035,abs(w-.5)))*(.45+.55*sin(uTime*.8+vL.y*.15))*(1.+uLit*3.); }
   gl_FragColor = vec4(mix(o, uFog, 1.-exp(-dm*uDens)), uAlpha);
