@@ -3,7 +3,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import * 
 import { Carve, Field } from '../src/carve.js';
 const R = 6371;
 test('only a fast hit is a crash', () => { assert.equal(C.isCrash(60), false); assert.equal(C.isCrash(399), false); assert.equal(C.isCrash(410), true); });
-test('the faster you hit, the bigger the crater, within limits', () => { assert.ok(C.sizeOf(410) >= 28 && C.sizeOf(900) > C.sizeOf(410) + 30); assert.equal(C.sizeOf(50000), 150); });
+test('the faster you hit, the bigger the crater, within limits', () => { assert.ok(C.sizeOf(410) >= 28 && C.sizeOf(900) > C.sizeOf(410) + 30); assert.ok(C.sizeOf(699) < 70 && C.sizeOf(700) >= 480, 'full speed is a nuke'); assert.equal(C.sizeOf(50000), 900); assert.ok(C.killOf(900) > 2 * C.sizeOf(900)); });
 test('a fast ship smashes a building: faster than it drives, slower than it flies', () => { assert.equal(C.isRam(34), false); assert.equal(C.isRam(49), false); assert.equal(C.isRam(50), true); assert.equal(C.isRam(110), true); });
 test('the harder the ram, the wider the hole, never past what the server believes', () => { assert.equal(C.ramSize(50), 8); assert.ok(C.ramSize(200) > C.ramSize(60)); assert.equal(C.ramSize(5000), 14); });
 test('what a building does to the ship: through it, wheels off, the end', () => { assert.equal(C.ramEnds(60), 'through'); assert.equal(C.ramEnds(60, 2), 'through'); assert.equal(C.ramEnds(60, 11), 'through'); assert.equal(C.ramEnds(60, 12), 'bust'); assert.equal(C.ramEnds(250), 'through'); assert.equal(C.ramEnds(350), 'bust'); assert.equal(C.ramEnds(600), 'crash'); assert.equal(C.ramEnds(600, 1, .3), 'through', 'a glancing hit skids along'); });
@@ -21,7 +21,7 @@ test('the crater is a shallow dish about as wide as asked, all the way round', (
     }
   }
 });
-test('the biggest crater is a hole the other players take', () => { const D = C.dish(C.sizeOf(1e9), ups[0], 7); assert.ok(D.r * 1000 > 200 && D.r * 1000 <= 250, D.r); });          // the limit is ok() in src/dig.js
+test('the biggest crater is a hole the other players take', () => { const D = C.dish(C.sizeOf(1e9), ups[0], 7); assert.ok(D.r * 1000 > 900 && D.r * 1000 <= C.ballOf(900) + 5, D.r); });          // the limit is ok() in src/dig.js
 test('boost and a steep nose-down is a dive; anything gentler is not', () => {
   const d = { boost: 1, k: 1, nose: -.8, stand: false }; assert.equal(C.diving(d), true);
   for (const o of [{ boost: 0 }, { k: 0 }, { nose: -.3 }, { nose: .9 }, { stand: true }]) assert.equal(C.diving({ ...d, ...o }), false, JSON.stringify(o));

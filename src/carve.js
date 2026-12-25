@@ -8,7 +8,7 @@ export const TUBE = 4e5, tube = s => s >= TUBE && s < ROUND;          // and fro
 const grids = [], grid = N => { let G = grids[N]; if (!G) { G = grids[N] = new Float64Array(N + 1); for (let i = 0; i <= N; i++) G[i] = Math.tan((i / N * 2 - 1) / Q4); } return G; };
 export class Carve {
   constructor(x, y, z, r, seed = 1, n = 0) {
-    this.x = x; this.y = y; this.z = z; this.r = r; this.seed = seed; this.R = r * (seed >= ROUND ? 1.074 : 1.246); this.p = this.m = null; this.N = n || (tube(seed) ? 10 : 0) || Math.max(12, Math.min(26, Math.round(9 + Math.log2(Math.max(1, r * 1000)) * 2.4)));          // R: no bump reaches further. The wall itself is only worked out when somebody comes near: a way down to the middle of a world is two thousand holes
+    this.x = x; this.y = y; this.z = z; this.r = r; this.seed = seed; this.R = r * (seed >= ROUND ? 1.074 : 1.246); this.p = this.m = null; this.N = n || (tube(seed) ? 10 : seed >= ROUND && r > .3 ? 44 : 0) || Math.max(12, Math.min(26, Math.round(9 + Math.log2(Math.max(1, r * 1000)) * 2.4)));          // R: no bump reaches further. The wall itself is only worked out when somebody comes near: a way down to the middle of a world is two thousand holes
   }
   get P() { if (!this.p) this.shape(); return this.p; }
   get M() { if (!this.m) this.shape(); this.hot = 1; return this.m; }

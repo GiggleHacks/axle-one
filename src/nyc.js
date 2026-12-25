@@ -2312,7 +2312,7 @@ function syncShaderUniforms(camFixed) {
     if (F?.list.length) {
       for (const c of F.list) {
         const cn2 = earthToNyc(c.x, c.y, c.z, basis, [0, 0, 0]);
-        if (Math.abs(cn2[0]) < 14000 && Math.abs(cn2[2]) < 20000 && cn2[1] < 120 && cn2[1] > -120) {
+        if (Math.abs(cn2[0]) < 14000 && Math.abs(cn2[2]) < 20000 && cn2[1] - c.r * 1000 < 120 && cn2[1] > -120 - c.r * 1000) {
           const d2 = (cn2[0] - camNyc[0]) ** 2 + (cn2[2] - camNyc[2]) ** 2;
           digs.push([d2, cn2[0], cn2[1], cn2[2], c.r * 1000 * 1.05]);
         }
@@ -2676,18 +2676,20 @@ export function blast(W, e, fx = true) {
 
   const heavy = isRam || rM >= 6;
   if (fx) {
-    triggerBF6Explosion(c, rM, heavy);
+    triggerBF6Explosion(c, Math.min(rM, 40), heavy);
     // Queue staggered secondary BF6 internal explosions ripping upward & outward through skyscraper floors!
     if (heavy) {
       const up = c.clone().normalize();
       for (const [delay, dUp, dSide, scale] of [[0.14, 0.014, 0.009, 0.85], [0.34, 0.028, -0.011, 0.95], [0.62, -0.010, 0.012, 0.80]]) {
         const off = c.clone().addScaledVector(up, dUp).add(new V((R() - 0.5) * dSide, (R() - 0.5) * dSide, (R() - 0.5) * dSide));
-        blastQueue.push({ delay, at: off, rM: rM * scale, intense: delay < 0.4 });
+        blastQueue.push({ delay, at: off, rM: Math.min(rM, 40) * scale, intense: delay < 0.4 });
       }
     }
   }
 
   if (res.collapsed.length) {
+    const every = res.collapsed; let shown = 0; // a crash from space takes a whole district: only the nearest are drawn as rubble, and fewer still make a noise
+    if (every.length > MAX_COLLAPSE) res.collapsed = every.sort((a, b) => Math.hypot(a.cx - loc[0], a.cz - loc[2]) - Math.hypot(b.cx - loc[0], b.cz - loc[2])).slice(-MAX_COLLAPSE);
     for (const col of res.collapsed) {
       col.mesh = makeRubbleMesh(col);
       col.smokeT = 14;
@@ -2698,7 +2700,7 @@ export function blast(W, e, fx = true) {
         old.mesh?.removeFromParent();
         old.mesh?.geometry.dispose();
       }
-      if (fx) {
+      if (fx && shown++ < 10) {
         const center = nycToEarth(col.cx, col.rubbleY + 12, col.cz, basis, [0, 0, 0]);
         t2.set(center[0], center[1], center[2]);
         const me = S.mode === 'WALK' ? S.man.pos : S.pos;

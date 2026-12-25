@@ -41,8 +41,9 @@ export class City {
   // every building whose outline is within pad metres of a point: fn(tile, index, inside, distance in tile units, nearest edge normal)
   each(p, pad, fn) {
     if (!this.count) return; const U = uOf(lonOf(p)), W = vOf(latOf(p));
-    for (const t of this.t.values()) { if (!t.top) continue; const u = (U - t.x) * E, v = (W - t.y) * E, m = 400; if (u < -m || v < -m || u > E + m || v > E + m) continue; const f = a => Math.max(0, Math.min(G - 1, Math.floor(a / E * G))), c = f(v) * G + f(u), pu = pad / t.mu;
-      for (let q = t.cs[c]; q < t.cs[c + 1]; q++) { const i = t.ci[q], a = t.start[i], b = t.start[i + 1], R = t.ring; let ins = false, best = 1e9, nx = 0, ny = 0;
+    for (const t of this.t.values()) { if (!t.top) continue; const u = (U - t.x) * E, v = (W - t.y) * E, far = pad > 25, m = Math.max(400, pad / t.mu + 400); if (u < -m || v < -m || u > E + m || v > E + m) continue; const f = a => Math.max(0, Math.min(G - 1, Math.floor(a / E * G))), c = f(v) * G + f(u), pu = pad / t.mu;
+      for (let q = far ? 0 : t.cs[c], z = far ? t.start.length - 1 : t.cs[c + 1]; q < z; q++) { const i = far ? q : t.ci[q], a = t.start[i],          // the squares only know the houses close to them: a wide circle asks every house, the ones out of reach by one corner
+ b = t.start[i + 1], R = t.ring; if (far && Math.hypot(R[a * 2] - u, R[a * 2 + 1] - v) > pu + 600) continue; let ins = false, best = 1e9, nx = 0, ny = 0;
         for (let k = a, j = b - 1; k < b; j = k++) { const x1 = R[j * 2], y1 = R[j * 2 + 1], x2 = R[k * 2], y2 = R[k * 2 + 1]; if ((y1 > v) !== (y2 > v) && u < (x2 - x1) * (v - y1) / (y2 - y1) + x1) ins = !ins; if (!pad) continue; const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy || 1, s = Math.max(0, Math.min(1, ((u - x1) * dx + (v - y1) * dy) / l)), ex = u - x1 - dx * s, ey = v - y1 - dy * s, d = Math.hypot(ex, ey); if (d < best) { best = d; if (d > 1e-3) { nx = ex / d; ny = ey / d; } else { const L = Math.sqrt(l); nx = dy / L; ny = -dx / L; } } }
         if (ins || (pad && best < pu)) fn(t, i, ins, best, nx, ny); } }
   }

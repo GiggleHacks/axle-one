@@ -11,10 +11,10 @@ export function init(grp) {
   light = new THREE.PointLight(0xffa04a, 0, 90, 1.5); grp.add(light);
 }
 // p: where (km), vel: how the ship was moving (m/s), n: how many bits, size in metres, speed in m/s
-export function burst(p, vel, { n = 40, size = .4, speed = 18, mix = [0, 0, 0, 1, 2, 3, 3], glow = 1, tint = null } = {}) {          // kinds 8 and 9: glass and broken furniture. 6 and 7: lumps of rock and slabs of concrete, tint is their colour
+export function burst(p, vel, { n = 40, size = .4, speed = 18, mix = [0, 0, 0, 1, 2, 3, 3], glow = 1, tint = null, long = 1 } = {}) {          // kinds 8 and 9: glass and broken furniture. 6 and 7: lumps of rock and slabs of concrete, tint is their colour
   if (!kinds) return; const up = t3.copy(p).normalize(), ground = S.F.rot && (p.length() - M.groundAt(p)) * 1000 < 60; if (low) n = Math.ceil(n / 2);
   for (let k = 0; k < n; k++) { const K = kinds[mix[k % mix.length]], g = K.L[K.i = (K.i + 1) % EACH], hot = K === kinds[3];
-    g.F = S.F.b; g.t = hot ? .5 + R() * 1.4 : 3.5 + R() * 4; g.v.set(rnd(1), rnd(1), rnd(1)).normalize(); if (ground && g.v.dot(up) < 0) g.v.addScaledVector(up, -1.7 * g.v.dot(up)); g.v.multiplyScalar(speed * (hot ? .8 + R() * 1.4 : .25 + R())); if (ground) g.v.addScaledVector(up, speed * (.15 + R() * .4)); if (vel) g.v.addScaledVector(vel, .6);
+    g.F = S.F.b; g.t = (hot ? .5 + R() * 1.4 : 3.5 + R() * 4) * long; g.v.set(rnd(1), rnd(1), rnd(1)).normalize(); if (ground && g.v.dot(up) < 0) g.v.addScaledVector(up, -1.7 * g.v.dot(up)); g.v.multiplyScalar(speed * (hot ? .8 + R() * 1.4 : .25 + R())); if (ground) g.v.addScaledVector(up, speed * (.15 + R() * .4)); if (vel) g.v.addScaledVector(vel, .6);
     g.p.copy(p).addScaledVector(t1.set(rnd(1), rnd(1), rnd(1)), size * 2 / 1000); g.ax.set(rnd(1), rnd(1), rnd(1)).normalize(); g.q.setFromAxisAngle(g.ax, R() * 6.28); g.w = rnd(14); g.s = size * (.45 + R() * R() * 1.5) * (hot ? .55 : 1); g.puff = k < (low ? 8 : 22) ? R() * .05 : 1e9; K.live = 1; if (tint) { const f = .7 + R() * .6; K.mesh.setColorAt(K.i, col.setRGB(tint[0] * f, tint[1] * f, tint[2] * f)); K.mesh.instanceColor.needsUpdate = true; } }
   if (!glow && light.intensity > 0) return; light.userData.p = p.clone(); light.userData.F = S.F.b; light.intensity = 30 * size * speed * glow;
 }
