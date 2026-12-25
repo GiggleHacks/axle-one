@@ -1,7 +1,7 @@
 // burrow.js v1.0 - burrowing with the digging gun. Hold it against the ground and you go where you look, as deep as you like and out the other side of the world.
 // Here: the drill, the trail back, the map of it, the jetpack out and the dark. What lives down there is in deep.js, the holes themselves are dig.js's.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S } from './main.js'; import * as DG from './dig.js'; import * as WD from './deep.js'; import * as FK from './folk.js'; import { axis } from './input.js'; import * as DB from './debris.js'; import { label } from './cmd.js'; import { paceAt, sizeAt } from './law.js'; import * as FL from './flow.js'; import * as JT from './jet.js'; import { mp } from './mp.js'; import * as snd from './audio.js';
+import * as M from './main.js'; import { S } from './main.js'; import * as DG from './dig.js'; import * as WD from './deep.js'; import * as FK from './folk.js'; import { axis } from './input.js'; import * as DB from './debris.js'; import { label } from './cmd.js'; import { paceAt, sizeAt } from './law.js'; import * as FL from './flow.js'; import * as JT from './jet.js'; import * as DH from './drillhook.js'; import { mp } from './mp.js'; import * as snd from './audio.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp, ex = (dt, k) => 1 - Math.exp(-dt * k), R = Math.random;
 const t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V();
 export const SAW = 5, SNAP = 1.1;                             // the gun that burrows. SNAP: look steeper than this and the drill goes dead straight, so "down" really goes to the middle of the world
@@ -27,7 +27,7 @@ const live = () => S.mode === 'WALK' && !S.dead && !S.hop && !S.sea && S.F.rot;
 export const bertha = () => M.gun.sp >= 0 && M.gun.curSpecial?.kind === 'drill' && M.gun.curSlot.ammo > 0;          // the big drill, a relic
 const sawing = () => live() && S.man.armed && S.gun && M.gun.on && (M.gun.sp >= 0 ? bertha() : M.gun.w === SAW && M.gun.want === SAW) && M.gun.trig();
 const aim = (m, up, o) => { const p = m.pitch; return Math.abs(p) > SNAP ? o.copy(up).multiplyScalar(Math.sign(p)) : o.copy(m.h).multiplyScalar(Math.cos(p)).addScaledVector(up, Math.sin(p)); };
-function note(text, t = 2.6) { B.note = { text, t }; }
+export function note(text, t = 2.6) { B.note = { text, t }; }
 function firstPerson() { if (!B.view) B.view = S.view; if (S.view !== 1) { S.view = 1; S.cut = true; } }
 function ownView() { if (B.view && B.view !== S.view && !S.dead) { S.view = B.view; S.cut = true; } B.view = 0; }
 // the saw bit into the ground at h, looking along d. True when this is the drill's business, so no small hole is to be cut
@@ -82,20 +82,32 @@ const byTrail = () => { const L = B.trail; return L.length > 1 ? [S.man.pos.clon
 export function rope() {
   if (!canRope()) return JT.lowest() ? JT.dive() : false; const pts = JT.escape() || byTrail(); if (!pts) return false; JT.remember(S.F.b.key, S.man.pos, B.depth);
   const m = S.man, entry = pts.at(-1), u = entry.clone().normalize(), top = entry.length() + DG.under(entry) / 1000, side = m.h.clone().addScaledVector(u, -m.h.dot(u)); if (side.lengthSq() < .01) side.set(0, 1, 0).cross(u); side.normalize();
-  const wide = Math.max(.0035, JT.width(entry) * 1.25); pts.push(u.clone().multiplyScalar(top + .0016), u.clone().multiplyScalar(top + .003 + wide * .35).addScaledVector(side, wide)); return ride(pts, { kind: 'out', side });
+  const wide = Math.max(.0035, JT.width(entry) * 1.25); side.copy(clearSide(u.clone().multiplyScalar(top), u, side, wide)); pts.push(u.clone().multiplyScalar(top + .0016), u.clone().multiplyScalar(top + .003 + wide * .35).addScaledVector(side, wide)); return ride(pts, { kind: 'out', side });
 }
-// along these places, body axes, km. o.kind: out, friend or dive
+// which way off the mouth you can come down on solid ground, and not into the next hole
+function clearSide(mouth, u, side, wide) {
+  for (const a of [0, .8, -.8, 1.6, -1.6, 2.4, -2.4, Math.PI]) { const d = side.clone().applyAxisAngle(u, a); if ([wide, wide + .007, wide + .014].every(k => { const q = mouth.clone().addScaledVector(d, k); q.setLength(q.length() + DG.under(q) / 1000 - .0006); return DG.rock(q); })) return d; }
+  return side;
+}
+// along these places, body axes, km. o.kind: out, friend or dive. Out goes on the drill hook (drillhook.js), the others on the jetpack
 export function ride(pts, o) {
   if (!live() || B.rope) return false; const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1])); const len = cum.at(-1); if (!(len > 0)) return false; B.drill = null;
-  B.rope = { pts, cum, len, t: 0, i: 0, ...o, side: o.side || S.man.h.clone(), dur: clamp(1 + Math.log10(1 + len * 1000) * 1.05, 1.4, 9) }; firstPerson(); WD.sfx.zip(Math.min(4.5, B.rope.dur)); snd.play('jetpack_start', .8); S.shake = Math.max(S.shake, .9); return true;
+  B.rope = { pts, cum, len, t: 0, i: 0, ...o, side: o.side || S.man.h.clone(), dur: clamp(1 + Math.log10(1 + len * 1000) * 1.05, 1.4, 9), lead: .28, s: 0 }; firstPerson(); if (o.kind === 'out') hooked(B.rope); else { WD.sfx.zip(Math.min(4.5, B.rope.dur)); snd.play('jetpack_start', .8); S.shake = Math.max(S.shake, .9); } return true;
+}
+// the cable lies along your way, up out of the mouth of the hole and down into the ground beside it
+function hooked(G) {
+  const end = G.pts.at(-1), u = end.clone().normalize(), side = G.side.clone().addScaledVector(u, -G.side.dot(u)).normalize(), mouth = G.pts.at(-2), mu = mouth.clone().normalize(), at = mouth.clone().addScaledVector(side, Math.max(.009, end.distanceTo(mouth) + .006));
+  at.addScaledVector(mu, -at.clone().sub(mouth).dot(mu)); at.setLength(at.length() + DG.under(at) / 1000);          // down onto the ground there
+  G.cable = [...G.pts.slice(0, -1), at]; G.cc = [0]; for (let i = 1; i < G.cable.length; i++) G.cc.push(G.cc[i - 1] + G.cable[i].distanceTo(G.cable[i - 1]));
+  G.cast = clamp(.35 + Math.log10(1 + G.len * 1000) * .25, .55, 1.3); G.lead = G.cast + .4; DH.launch();
 }
 function along(G, s, o) { while (G.i < G.pts.length - 2 && G.cum[G.i + 1] < s) G.i++; const a = G.pts[G.i], b = G.pts[G.i + 1], l = G.cum[G.i + 1] - G.cum[G.i]; return o.copy(a).lerp(b, l > 0 ? clamp((s - G.cum[G.i]) / l, 0, 1) : 1); }
 function pull(m, dt) {
-  const G = B.rope; G.t += dt; const f = clamp((G.t - .28) / G.dur, 0, 1), g = f * f * f * (f * (6 * f - 15) + 10), s = G.len * g; G.v = f > 0 && f < 1 ? 30 * f * f * (1 - f) * (1 - f) / 1.875 : 0; snd.loop('jetpack', .3 + .6 * G.v, .8 + .7 * G.v, .1, 'sfx'); along(G, s, m.pos); m.v.set(0, 0, 0); m.vz = 0; m.air = true; m.jh = false;
+  const G = B.rope, out = G.kind === 'out', before = G.t; G.t += dt; const f = clamp((G.t - G.lead) / G.dur, 0, 1), g = f * f * f * (f * (6 * f - 15) + 10), s = G.s = G.len * g; G.v = f > 0 && f < 1 ? 30 * f * f * (1 - f) * (1 - f) / 1.875 : 0; if (!out) snd.loop('jetpack', .3 + .6 * G.v, .8 + .7 * G.v, .1, 'sfx'); else { if (before < G.cast && G.t >= G.cast) { DH.bite(G.cable.at(-1)); note('HOOKED! HOLD ON'); } if (f > 0) DH.winch(G.v); } along(G, s, m.pos); m.v.set(0, 0, 0); m.vz = 0; m.air = true; m.jh = false;
   const up = m.pos.clone().normalize(), d = t1.copy(G.pts[Math.min(G.i + 3, G.pts.length - 1)]).sub(m.pos);
-  if (f > 0 && d.lengthSq() > 1e-12) { d.normalize(); const v = d.dot(up); m.pitch += (clamp(Math.asin(clamp(v, -1, 1)), -1.3, 1.2) - m.pitch) * ex(dt, 5); d.addScaledVector(up, -v); if (d.length() > .35) m.h.lerp(d.normalize(), ex(dt, 4)).addScaledVector(up, -m.h.dot(up)).normalize(); S.shake = Math.max(S.shake, .35); }
+  if ((f > 0 || out) && d.lengthSq() > 1e-12) { d.normalize(); const v = d.dot(up); m.pitch += (clamp(Math.asin(clamp(v, -1, 1)), -1.3, 1.2) - m.pitch) * ex(dt, 5); d.addScaledVector(up, -v); if (d.length() > .35) m.h.lerp(d.normalize(), ex(dt, 4)).addScaledVector(up, -m.h.dot(up)).normalize(); if (f > 0) S.shake = Math.max(S.shake, .35); }
   if (f < 1) return;
-  B.rope = null; snd.loop('jetpack', 0); snd.play('jetpack_stop', .7); const u = m.pos.clone().normalize(); if (G.kind !== 'out') { ownView(); B.last = null; B.trail = []; if (G.kind === 'friend') { const o = mp.others.get(G.id); if (o) { const d = o.man.clone().sub(m.pos); d.addScaledVector(u, -d.dot(u)); if (d.lengthSq() > 1e-12) m.h.copy(d.normalize()); m.face.copy(m.h); m.pitch = 0; } note('FOUND ' + G.name.toUpperCase(), 3.5); snd.play('friend_made', .6); } else { note('BACK AT THE FACE', 3); m.pitch = -1.2; } dirt(m.pos, u, 8, 16); return; }
+  B.rope = null; if (out) DH.release(G.cable.at(-1)); else { snd.loop('jetpack', 0); snd.play('jetpack_stop', .7); } const u = m.pos.clone().normalize(); if (G.kind !== 'out') { ownView(); B.last = null; B.trail = []; if (G.kind === 'friend') { const o = mp.others.get(G.id); if (o) { const d = o.man.clone().sub(m.pos); d.addScaledVector(u, -d.dot(u)); if (d.lengthSq() > 1e-12) m.h.copy(d.normalize()); m.face.copy(m.h); m.pitch = 0; } note('FOUND ' + G.name.toUpperCase(), 3.5); snd.play('friend_made', .6); } else { note('BACK AT THE FACE', 3); m.pitch = -1.2; } dirt(m.pos, u, 8, 16); return; }
   m.v.copy(G.side).addScaledVector(u, -G.side.dot(u)).setLength(120); m.vz = 190; m.h.copy(G.side).negate().addScaledVector(u, G.side.dot(u)).normalize(); m.face.copy(m.h); m.pitch = -.45;          // you land beside the hole, looking back at it
   dirt(m.pos, u, 12, 24); WD.sfx.pop(); S.shake = Math.max(S.shake, 1.2); clear(); B.top = m.pos.clone(); note('OUT IN THE OPEN', 2.5);
 }
@@ -110,9 +122,9 @@ export function track(m, under) {
 function through() { const b = S.F.b; B.done = { t: 7, pts: B.trail.map(n => n.p.clone()).concat(S.man.pos.clone()), name: b.key === 'moon' ? 'THE MOON' : b.name.toUpperCase(), km: Math.round(b.R * 2), R: b.R }; note('RIGHT THROUGH!', 7); WD.sfx.fanfare(); }
 // ---------------------------------------------------------------- every picture, after dig.js has set the lights
 let ui, mapT = 0, clock = 0, world;
-// you hold the jetpack and hang under a ceiling: after a second of that it finds the way out by itself, as R does. Not while you drill, then you want to be there
+// you hold the jetpack and hang under a ceiling: after a second of that it says how to get out. It never takes you out unasked
 const hang = { t: 0, l: 0 };
-function stuck(dt) { const l = S.man.pos.length(); if (!S.jet || B.rope || B.drill || !canRope() || (l - hang.l) * 1000 > .5) { hang.t = 0; hang.l = l; return; } hang.t += dt; if (hang.t > 1.1) { hang.t = 0; if (JT.escape()) rope(); } }
+function stuck(dt) { const l = S.man.pos.length(); if (!S.jet || B.rope || B.drill || !canRope() || (l - hang.l) * 1000 > .5) { hang.t = 0; hang.l = l; return; } hang.t += dt; if (hang.t > 1.1) { hang.t = 0; note(`STUCK? AIM UP AT THE WAY OUT, HOLD ${label('grapple', 'E')}`, 3.5); } }
 export function update(dt) {
   if (S.mode === 'WALK') stuck(dt);
   if (!world) return; clock += dt; const b = S.F.b, m = S.man, on = live(); if (b !== B.body || !on) { if (B.trail.length || B.drill || B.rope) { B.drill = B.rope = null; clear(); } B.body = b; B.top = B.last = null; }
@@ -127,7 +139,7 @@ export function update(dt) {
   WD.update(dt, frame(z)); FK.update(dt); FL.update(dt); if (B.drill && (B.mark = (B.mark || 0) - dt) < 0) { B.mark = 5; JT.remember(b.key, m.pos, B.depth); }
   if (B.note && (B.note.t -= dt) <= 0) B.note = null; if (B.done && (B.done.t -= dt) <= 0) B.done = null;
   if (B.dirty && (B.saved ?? 0) < clock - 4) { B.saved = clock; B.dirty = 0; try { localStorage.setItem(BEST, Math.round(B.best)); } catch { } }
-  panel(dt, z); line();
+  panel(dt, z); line(); DH.update(dt);
 }
 // what deep.js needs to know: where your head is, which way the drill faces, and the sideways and upward that go with it (km, planet axes)
 const HEAD = { p: new V(), f: new V(), s: new V(), u: new V(), up: new V() };
@@ -151,10 +163,10 @@ function effects(dt, z) {
 }
 export const poke = (eye, d) => FK.poke(eye, d);          // a shot went by
 export const kick = () => B.rope ? 1.08 + .5 * (B.rope.v || 0) : B.drill ? 1 + .17 * B.drill.rev + .22 * FL.FL.od : 1;          // how much wider you see
-// ---------------------------------------------------------------- the fire that comes off you while the jetpack has you
+// ---------------------------------------------------------------- the fire that comes off you while the jetpack has you (not on the hook)
 let puff = 0;
 function line() {
-  const G = B.rope; if (!G) return; const r = Math.max(.0017, size(B.depth)), up = t1.copy(S.man.pos).normalize().clone(), dir = t2.copy(G.pts[Math.min(G.i + 1, G.pts.length - 1)]).sub(S.man.pos).clone(); if (dir.lengthSq() < 1e-14) dir.copy(up); dir.normalize();
+  const G = B.rope; if (!G || G.kind === 'out') return; const r = Math.max(.0017, size(B.depth)), up = t1.copy(S.man.pos).normalize().clone(), dir = t2.copy(G.pts[Math.min(G.i + 1, G.pts.length - 1)]).sub(S.man.pos).clone(); if (dir.lengthSq() < 1e-14) dir.copy(up); dir.normalize();
   for (puff += 1.4; puff > 1; puff--) M.emit(t3.copy(S.man.pos).addScaledVector(up, .0008).addScaledVector(dir, r * (.6 + R())).addScaledVector(t4.set(R() - .5, R() - .5, R() - .5), r * 1.4).clone(), dir.clone().multiplyScalar(-r * (3 + 9 * (G.v || 0))), .25 + R() * .25, (.04 + R() * .09) * r / .0017, R() < .5 ? [1, .62, .2] : [.45, .8, 1], .7);
 }
 // ---------------------------------------------------------------- the panel: how deep, the map, the way out
@@ -165,8 +177,8 @@ function arrow(to) {                                           // which way on y
 }
 let lowT, lowO = null;
 function panel(dt, z) {
-  const show = live() && (B.depth > 8 || (B.rope && B.deepest > 8)), done = B.done; ui.map.classList.toggle('off', !(show || done) || !S.ui); const out = canRope(), low = !out && (lowT = (lowT ?? 0) - dt) < 0 ? (lowT = .5, lowO = JT.lowest()) : out ? lowO = null : lowO; ui.rope.classList.toggle('off', !out && !low || !!B.rope || !S.ui); document.body.classList.toggle('burrow', out);
-  if (out || low) { const k = out ? label('reload', 'R') : label('impulse 9', '9'), t = out ? 'JETPACK OUT' : `DIVE BACK DOWN ${metres(low.d)}`; if (ui.key.textContent !== k) ui.key.textContent = k; const w = ui.rope.lastElementChild; if (w.textContent !== t) w.textContent = t; }
+  const show = live() && (B.depth > 8 || (B.rope && B.deepest > 8)), done = B.done; ui.map.classList.toggle('off', !(show || done) || !S.ui); const out = canRope(), low = !out && (lowT = (lowT ?? 0) - dt) < 0 ? (lowT = .5, lowO = JT.lowest()) : out ? lowO = null : lowO; ui.rope.classList.toggle('off', !low || !!B.rope || !S.ui); document.body.classList.toggle('burrow', out);
+  if (low) { const k = label('impulse 9', '9'), t = `DIVE BACK DOWN ${metres(low.d)}`; if (ui.key.textContent !== k) ui.key.textContent = k; const w = ui.rope.lastElementChild; if (w.textContent !== t) w.textContent = t; }
   if (ui.map.classList.contains('off') || (mapT -= dt) > 0) return; mapT = .08;
   const m = S.man, n = B.note; ui.head.textContent = n ? n.text : ZONES[z][1]; ui.map.classList.toggle('flash', !!n);
   if (!show) { ui.depth.textContent = metres(done.km * 1000); ui.speed.textContent = 'of rock'; ui.way.textContent = `Out the other side of ${done.name}`; draw(done.pts, done.R, true, null); return; }
@@ -214,8 +226,8 @@ body:not(.touch):has(#rope:not(.off)) #under-hint{bottom:34px}.touch #rope{botto
 @media(max-height:620px){#bmap canvas{height:118px}}`; document.head.append(css);
   const dk = Object.assign(document.createElement('div'), { id: 'bdark' }); document.querySelector('#gl').after(dk);
   const el = Object.assign(document.createElement('div'), { id: 'bmap', className: 'off' }); el.innerHTML = '<header></header><div class="d"><b></b><span></span></div><canvas width="432" height="352"></canvas><div class="w"></div><u><i></i></u><div class="f"><span></span><span></span></div>';
-  const rp = Object.assign(document.createElement('button'), { id: 'rope', className: 'off' }); rp.innerHTML = '<kbd>R</kbd><span>JETPACK OUT</span>'; rp.dataset.a = 'rope'; rp.addEventListener('pointerdown', e => e.stopPropagation()); document.body.append(el, rp);
+  const rp = Object.assign(document.createElement('button'), { id: 'rope', className: 'off' }); rp.innerHTML = '<kbd>9</kbd><span>DIVE BACK DOWN</span>'; rp.dataset.a = 'rope'; rp.addEventListener('pointerdown', e => e.stopPropagation()); document.body.append(el, rp);
   const q = s => el.querySelector(s), f = el.querySelectorAll('.f span'); ui = { dark: dk, map: el, rope: rp, key: rp.querySelector('kbd'), head: q('header'), depth: q('.d b'), speed: q('.d span'), cv: q('canvas'), g: q('canvas').getContext('2d'), way: q('.w'), bar: q('u i'), goal: f[0], loot: f[1] };
-  WD.init(w); FK.init(w); FL.init(w); JT.init(M.hud);
+  WD.init(w); FK.init(w); FL.init(w); JT.init(M.hud); DH.init(w.scene, w.hide, () => window.AX?.action('hooktap'));
 }
 export const spare = () => { const g = new THREE.Group(); g.add(WD.spare(), FK.spare()); return g; };          // for warm.js

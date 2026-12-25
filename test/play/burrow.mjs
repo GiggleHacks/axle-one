@@ -1,4 +1,4 @@
-// burrow.mjs v1.0 - burrowing with the saw in the real game: down through the layers, the map, the rope back up, and clean through the Moon.
+// burrow.mjs v1.1 - burrowing with the saw in the real game: down through the layers, the map, the rope back up, and clean through the Moon.
 import { rig, land, ok } from './rig.mjs'; const g = await rig(1, { query: '&noaliens' }), p = g.pg, K = p.keyboard, W = ms => p.waitForTimeout(ms), errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 await p.click('#go'); await W(800); ok('on foot on the Moon', await land(p, ['moon', 20, 30]) === 'WALK');
 await p.evaluate(() => {
@@ -15,7 +15,9 @@ await E(() => { AX.S.man.pitch = -1.0; }); await E(() => run(60, () => AX.BW.B.d
 await E(() => { AX.S.man.pitch = -1.0; }); await E(() => run(60, () => AX.BW.B.depth > 700)); await E(() => { AX.S.man.pitch = -.2; }); await E(() => run(2)); a = await st(); ok('worm country', a.zone === 3, a); await shot('b05_worms');
 await E(() => { drill(false); }); await E(() => run(2)); a = await st(); ok('letting go stops the drill', !a.drill && a.depth > 300, a); await E(() => { AX.S.man.pitch = .05; }); await E(() => run(6)); await shot('b06_standing');
 await E(() => { AX.S.torchOn = true; }); await shot('b07_torch'); await E(() => { AX.S.torchOn = false; });
-const before = await st(); await K.press('r'); await W(60); await E(() => run(.9)); a = await st(); ok('R throws the rope', a.rope, a); await shot('b08_rope');
+const before = await st(); await E(() => { AX.S.man.pitch = 1.3; }); await E(() => run(.3)); ok('aiming up warns you', await E(() => AX.DH.seen().warn), await E(() => AX.DH.seen())); await shot('b08_warn');
+await K.press('r'); await E(() => run(.5)); ok('R does not take you out', !(await st()).rope, await st()); await K.press('e'); await E(() => run(.5)); ok('nor does a tap of E', !(await st()).rope, await st());
+await K.down('e'); await E(() => run(1.1)); await K.up('e'); a = await st(); ok('holding E fires the drill hook', a.rope, a); await shot('b08_fly'); await E(() => run(.6)); await shot('b08_rope');
 await E(() => run(9, () => !AX.BW.B.rope && !AX.S.man.air)); await E(() => run(1)); a = await st(); ok('back on the surface', !a.rope && a.under <= .5 && a.depth === 0, { before, a }); await shot('b09_out');
 // ---- through the whole Moon
 await E(() => { AX.S.man.pitch = -1.34; drill(true); });
