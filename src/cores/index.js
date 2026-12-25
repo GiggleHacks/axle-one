@@ -25,7 +25,7 @@ const middle = k => !!bodies[k] && !bodies[k].gas && k !== 'sun';
 const floorAt = (c, x, z, y, step) => c.mid ? X.floorUnder(c.solids, x, y, z, step) : G.floorUnder(c.solids, x, z, y, step);
 export const CO = { cores: new Map(), cur: null, state: null, pending: new Map() };
 // how far the eye closes in each heart, measured from pictures of it (test/play/coreexp.mjs). Whatever is not here: 1
-export const EXPO = { moon: .448, phobos: .722, ceres: .4, europa: .85, callisto: 2.2, saturn: .661, mimas: .85, enceladus: .213, tethys: .334, dione: .655, rhea: .471, iapetus: .471, uranus: .85, ariel: .318, umbriel: 2.2, titania: .722, oberon: 1.69, pluto: .378, proximab: 2.2, t1b: 2.2, t1c: .117, t1g: .85, t1h: .475 };
+export const EXPO = { moon: .448, phobos: .722, ceres: .4, europa: .85, callisto: 2.2, saturn: .661, mimas: .85, enceladus: .213, tethys: .334, dione: .655, rhea: .471, iapetus: .471, uranus: .85, ariel: .318, umbriel: 2.2, titania: .722, oberon: 1.69, pluto: .35, proximab: 2.2, t1b: 2.2, t1c: .133, t1g: .85, t1h: .475 };
 export const expo = () => CO.cur?.inside ? EXPO[CO.cur.def.key] ?? 1 : null;          // in a heart the daylight and the pale rock up top have no say
 let hud, world, panel, mark, said = new Set(), roomK = '', looped = '', muffled = false;          // looped: the ambience that is playing, which has to be told to stop
 const walkingNow = () => S.mode === 'WALK', t1 = new V(), t2 = new V(), qa = new THREE.Quaternion(), mx = new THREE.Matrix4(), L = { x: 0, y: 0, z: 0 };

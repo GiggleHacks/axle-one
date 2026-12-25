@@ -80,9 +80,9 @@ export function update(dt) {
 function vent(o, dt, e, out, d, day) {
   const w = POI.blow(o.seed, S.ms), c = o.c, up = o.u; o.k = w.k; c.u.uT.value = S.time; c.u.uK.value = Math.max(w.k, w.soon * .1); c.u.uV.value = o.v * (w.k ? 1.02 : .16); c.u.uH.value = (M.canvas.height || 900) / 2 / Math.tan(M.cam.fov * Math.PI / 360) * .5; c.u.uLit.value = c.hot ? 1 : .16 + .9 * clamp(day, 0, 1); c.p.visible = w.k > 0 || w.soon > .05; c.h.scale.setScalar(4 + 9 * w.k); c.h.material.opacity = c.hot ? .35 + .6 * w.k : .12 + .4 * Math.max(w.k, w.soon * .6);
   if (d < 420) { if (w.k > .02) EA.hum('vent' + o.id, c.hot ? 'plume' : 'geyser', o.p, .9 * w.k, 1, 34); if (w.soon > .05) EA.hum('rmb' + o.id, 'vent_soon', o.p, .7 * w.soon, .9 + .2 * w.soon, 22); if (w.k > 0 && !o.on) EA.at(c.hot ? 'plume_start' : 'geyser_start', o.p, 1, 45, .95, true); } o.on = w.k > 0; if (c.hot) BD.glows.push({ p: o.p, up, h: 2, c: 0xff5a18, i: 6 + 34 * w.k, r: 40 });
-  if (w.k < .35) return; const x = t1.copy(e).sub(o.p), h = x.dot(up) * 1000, l = Math.sqrt(Math.max(0, x.lengthSq() * 1e6 - h * h)), m = S.man; if (h > o.v * 2.5 || l > 2.3 + h * .05) return;
+  if (w.k < .35) return; const x = t1.copy(e).sub(o.p), h = x.dot(up) * 1000, l = Math.sqrt(Math.max(0, x.lengthSq() * 1e6 - h * h)), m = S.man; if (h > o.v * 5 || l > 2.3 + h * .05) return;
   // it throws you, and the ship as well
-  if (S.mode === 'WALK' && !S.car && !S.dead && !S.hop) { const v = o.v * 32 * (1 - clamp(h / 60, 0, .5)); if (m.vz < v * .9 && h < 14) { if (m.vz < v * .4) { AN.launches++; EA.at('toss', m.pos, .9, 20); S.shake = Math.max(S.shake, .5); } m.vz = v; m.air = true; } }
+  if (S.mode === 'WALK' && !S.car && !S.dead && !S.hop) { const v = o.v * 32 * (1 - clamp(h / 60, 0, .5)); if (m.vz < v * .9 && h < 19) { if (m.vz < v * .4) { AN.launches++; EA.at('toss', m.pos, .9, 20); S.shake = Math.max(S.shake, .5); } m.vz = v; m.air = true; } }
   else if (S.mode === 'FLY' && !S.ap && h < 60) S.vel.addScaledVector(up, o.v * dt / 1000 * 2);
   else if (S.mode === 'LANDED' && h < 6 && S.h < 1) { AN.launches++; S.vy = o.v * .8; S.h = Math.max(S.h, .1); EA.at('toss', S.pos, .9, 20); }
 }
