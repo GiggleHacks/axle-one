@@ -18,8 +18,8 @@ export const ZONES = [        // from this many metres down: name, colour of the
   [80, 'CRYSTAL CAVES', [.002, .007, .013], [.15, .9, 1], '2,14,26'],
   [400, 'WORM COUNTRY', [.011, .002, .008], [1, .25, .7], '24,3,18'],
   [3000, 'THE DEEP DARK', [.0006, .0003, .0015], [.55, .3, 1], '4,0,10'],
-  [30000, 'THE MANTLE', [.04, .009, .001], [1, .35, .04], '40,9,0'],
-  [0, 'THE CORE', [.075, .045, .012], [1, .8, .3], '48,28,4'],
+  [30000, 'THE MANTLE', [.03, .007, .001], [1, .35, .04], '40,9,0'],
+  [0, 'THE CORE', [.04, .024, .007], [1, .8, .3], '48,28,4'],
 ];
 export const zoneOf = (under, toCore, radius) => under > 200 && toCore < radius * .15 ? 6 : ZONES.reduce((z, x, i) => i < 6 && under >= x[0] ? i : z, 0);
 // ---------------------------------------------------------------- the drill
@@ -110,7 +110,11 @@ export function track(m, under) {
 function through() { const b = S.F.b; B.done = { t: 7, pts: B.trail.map(n => n.p.clone()).concat(S.man.pos.clone()), name: b.key === 'moon' ? 'THE MOON' : b.name.toUpperCase(), km: Math.round(b.R * 2), R: b.R }; note('RIGHT THROUGH!', 7); WD.sfx.fanfare(); }
 // ---------------------------------------------------------------- every picture, after dig.js has set the lights
 let ui, mapT = 0, clock = 0, world;
+// you hold the jetpack and hang under a ceiling: after a second of that it finds the way out by itself, as R does. Not while you drill, then you want to be there
+const hang = { t: 0, l: 0 };
+function stuck(dt) { const l = S.man.pos.length(); if (!S.jet || B.rope || B.drill || !canRope() || (l - hang.l) * 1000 > .5) { hang.t = 0; hang.l = l; return; } hang.t += dt; if (hang.t > 1.1) { hang.t = 0; if (JT.escape()) rope(); } }
 export function update(dt) {
+  if (S.mode === 'WALK') stuck(dt);
   if (!world) return; clock += dt; const b = S.F.b, m = S.man, on = live(); if (b !== B.body || !on) { if (B.trail.length || B.drill || B.rope) { B.drill = B.rope = null; clear(); } B.body = b; B.top = B.last = null; }
   const under = on ? DG.under(m.pos) : 0; B.depth = Math.max(0, under);
   if (on) {
@@ -136,7 +140,7 @@ const fogC = [0, 0, 0], ringC = [1, .6, .25], edge = [24, 12, 4];
 function dark(dt, z) {
   const d = B.depth, K = DG.D.dark, Z = ZONES[z], k = ex(dt, 1.6), dk = live() ? sm(d, 1.5, 35) : 0, lamp = DG.D.lit;          // floodlights drive the dark away
   for (let i = 0; i < 3; i++) { fogC[i] += (Z[2][i] * (z > 4 ? 1 : 1.9) + Z[3][i] * .004 - fogC[i]) * k; ringC[i] += (Z[3][i] - ringC[i]) * k; edge[i] += (+Z[4].split(',')[i] - edge[i]) * k; }
-  const wide = size(d) * 1000; K.fill = lerp(1, .8, dk); K.fog = dk ? (1 - .9 * lamp) / (Math.max(24, wide * 15) * lerp(3, 1, dk)) : 0; K.col = fogC; K.reach = dk ? Math.max(1, wide / 3) : 1; K.ring = dk ? sm(d, 20, 130) * .075 * (1 - .6 * lamp) : 0; K.ringC = ringC;
+  const wide = size(d) * 1000; K.fill = lerp(1, z > 5 ? .5 : .8, dk);K.hot = z > 5 ? .3 : 1;          /* near a core the rock glows by itself */ K.fog = dk ? (1 - .9 * lamp) / (Math.max(24, wide * 15) * lerp(3, 1, dk)) : 0; K.col = fogC; K.reach = dk ? Math.max(1, wide / 3) : 1; K.ring = dk ? sm(d, 20, 130) * .075 * (1 - .6 * lamp) : 0; K.ringC = ringC;
   ui.dark.style.opacity = (dk * (.34 + .16 * sm(d, 40, 900)) * (1 - .85 * lamp)).toFixed(3); if (dk) ui.dark.style.setProperty('--edge', edge.map(x => x | 0).join(','));
   if (dk) { world.amb.intensity *= 1 - .4 * dk; world.amb.intensity += .16 * dk; world.scene.environmentIntensity *= 1 - .65 * dk; world.envK *= 1 - .65 * dk; }
 }

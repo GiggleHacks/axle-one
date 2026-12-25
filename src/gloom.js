@@ -12,7 +12,7 @@ varying vec3 vN, vP; void main(){ vN = normalMatrix*normal; vec4 mv = modelViewM
 uniform vec3 uC, uSunV; uniform float uG, uA, uReach, uBoost, uDay; varying vec3 vN, vP; void main(){
 #include <logdepthbuf_fragment>
   float d = length(vP); vec3 N = normalize(vN); float face = max(0., -dot(N, vP/max(d,1e-4))), x = d/uReach;
-  vec3 c = uC*((.16+.84*face)*uBoost/(1.+x*x) + uG + uDay*(.22+1.5*max(dot(N,uSunV),0.)));
+  float beam = .34 + .66*smoothstep(.76,.985,-vP.z/max(d,1e-4)); vec3 c = uC*((.05+.42*pow(face,1.5))*beam*uBoost/(1.+x*x) + uG + uDay*(.22+1.5*max(dot(N,uSunV),0.)));
   gl_FragColor = vec4(c, uA);
 }`;
 const made = new Map();

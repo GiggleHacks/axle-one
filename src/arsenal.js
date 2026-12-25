@@ -1,7 +1,7 @@
 // arsenal.js v2.0 - the digging relics: found in glowing boxes deep underground, in the vault of a core and in the chest after a won fight. They are kept in an inventory (I) and can be dropped for a friend (G).
 // Which there are: public/arsenal/weapons.json. How they look: armory/relics.js. What they do: specials.js. Where a box turns up while you dig: flow.js
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, cam, canvas, groundAt, small, solid, touch } from './main.js'; import { mp, tx } from './mp.js'; import { build } from './armory/index.js'; import * as snd from './audio.js'; import { label } from './cmd.js';
+import * as M from './main.js'; import { S, cam, canvas, groundAt, small, solid, touch } from './main.js'; import { mp, tx } from './mp.js'; import { build } from './armory/index.js'; import * as snd from './audio.js'; import { label } from './cmd.js'; import * as DG from './dig.js';
 const V = THREE.Vector3, QU = THREE.Quaternion;
 let t1 = new V(), t2 = new V(), t3 = new V(), qa = new QU(), VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', KEY = "axle.arsenal.v3", FOUND = "axle.found.v3", AR = { list: [], by: [], ready: false, inv: [], found: new Set(), near: null, drops: [], mpDrops: new Map(), open: false }, grp, hud, world, prompt, drawer, beamG, boxG, edgeG, onBody = "", asked = new Set();
 const getWeapon = idx => AR.by[idx] || null, RIPPER = 13;
@@ -171,10 +171,11 @@ void main() {
   gl_FragColor = vec4(uCol, a);
 }`;
 // a relic lying there: the thing itself, turning in a box of light. low: down a hole, where a beam would only end in the roof
+export const spare = () => { const g = new THREE.Group(); for (const w of AR.by) if (w) { const m = marker(w.idx, false); g.add(m.root); } return g; };          // for warm.js: a box with each of them
 function marker(n, low) {
   const w = AR.by[n], e = new THREE.Group(), i = new THREE.Color(tier(w)[1]), add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }, s = new THREE.ShaderMaterial({ uniforms: { uCol: { value: i }, uAlpha: { value: .3 }, uTime: { value: 0 } }, vertexShader: VERT, fragmentShader: FRAG, ...add, side: THREE.DoubleSide }), o = new THREE.Mesh(beamG, s); o.visible = !low; e.add(o);
   const box = new THREE.Group(); box.position.y = 1; const skin = new THREE.MeshBasicMaterial({ color: i, opacity: .1, ...add, side: THREE.DoubleSide }), rim = new THREE.LineBasicMaterial({ color: i.clone().multiplyScalar(2.4), opacity: .95, ...add }); box.add(new THREE.Mesh(boxG, skin), new THREE.LineSegments(edgeG, rim)); const in2 = new THREE.LineSegments(edgeG, rim); in2.scale.setScalar(.92); box.add(in2); e.add(box);
-  const g = build(w.vis), b = new THREE.Box3().setFromObject(g), c = b.getCenter(new V()), z = 1.05 / Math.max(.4, b.getSize(new V()).length()), pivot = new THREE.Group(); g.position.copy(c).multiplyScalar(-1); pivot.add(g); pivot.scale.setScalar(z); pivot.position.y = 1; e.add(pivot);
+  const g = build(w.vis), b = new THREE.Box3().setFromObject(g), c = b.getCenter(new V()), z = 1.05 / Math.max(.4, b.getSize(new V()).length()), pivot = new THREE.Group(); g.position.copy(c).multiplyScalar(-1); pivot.add(g); pivot.scale.setScalar(z * (low ? 1.55 : 1)); pivot.position.y = 1; e.add(pivot);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo(), color: i, opacity: .55, ...add })); glow.position.y = 1; glow.scale.setScalar(4.6); e.add(glow); grp.add(e); return { root: e, bMat: s, beam: o, box, pivot, glow, rim };
 }
 let haloT = null; function halo() { if (haloT) return haloT; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), G = g.createRadialGradient(32, 32, 0, 32, 32, 32); G.addColorStop(0, 'rgba(255,255,255,.9)'); G.addColorStop(.3, 'rgba(255,255,255,.3)'); G.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = G; g.fillRect(0, 0, 64, 64); return haloT = new THREE.CanvasTexture(c); }
@@ -204,7 +205,8 @@ function dropInvIndex(n) {
   if (!e) return false;
   AR.inv.splice(n, 1), saveInv(), button(), M.gun && (M.gun.sp === n ? (M.gun.endSpecial(), M.gun.sp = -1, M.gun.pick(5)) : M.gun.sp > n && M.gun.sp--);
   let i = S.man, s = i.pos.clone().addScaledVector(i.h, 22e-4);
-  return s.setLength(groundAt(s)), spawnGroundDrop(t.idx, t.ammo, s, mp.me?.name || "You", true), snd.play("ev_drop", 0.75), hud.toast(`Dropped ${e.name}`, `${Math.ceil(t.ammo)} ${e.unit} left. Anyone can pick it up.`), true;
+  const u = s.clone().normalize(), g = groundAt(s), high = i.pos.length(); if (Math.abs(g - high) < .002) s.setLength(g); else if (S.under < 1 || DG.rock(s.clone().addScaledVector(u, .0006))) s.copy(i.pos);          // on a brink or down a hole it lies at your feet, not up on the grass or down in the pit
+  return spawnGroundDrop(t.idx, t.ammo, s, mp.me?.name || "You", true), snd.play("ev_drop", 0.75), hud.toast(`Dropped ${e.name}`, `${Math.ceil(t.ammo)} ${e.unit} left. Anyone can pick it up.`), true;
 }
 function discardEmpty(n) {
   if (n < 0 || n >= AR.inv.length) return false;
@@ -221,7 +223,7 @@ function spawnGroundDrop(n, t, e, i = "", s = false, o = null, big = 0) {
   let r = AR.by[n];
   if (!r) return null;
   if (s && mp.on && S.F.rot && S.F.b) return tx({ t: "wdrop", b: S.F.b.key, p: e.toArray().map((h) => +h.toFixed(6)), wid: n, ammo: Math.ceil(t), ...(big ? { big: +big.toFixed(1) } : {}) }), null;
-  let a = marker(n, big > 0 || S.under > 3), l = { id: o || "local-" + Math.random().toString(36).slice(2), mpId: o, wid: n, ammo: t ?? r.ammo, p: e.clone(), mesh: a, by: big ? "" : i, big, fix: big > 0, world: false, ph: Math.random() * 6.28 };
+  let a = marker(n, big > 0 || S.under > 3), l = { id: o || "local-" + Math.random().toString(36).slice(2), mpId: o, wid: n, ammo: t ?? r.ammo, p: e.clone(), mesh: a, by: big ? "" : i, big, fix: big > 0 || groundAt(e) - e.length() > .001, world: false, ph: Math.random() * 6.28 };
   return AR.drops.push(l), l;
 }
 function spawnRewardFountain(n, t = 10) {
@@ -270,7 +272,7 @@ function update(n) {
   for (let l of [...AR.drops]) {
     const z = l.big || 1, h = l.p.distanceTo(s) * 1e3, u = h < 320 * z; if (l.mesh.root.visible = u, !u) continue; if (!l.fix) { const A = groundAt(l.p); Math.abs(l.p.length() - A) > 5e-4 && l.p.setLength(A); }
     const f = t1.copy(l.p).normalize(), k = l.mesh; M.gun.toCam(l.p, k.root.position); qa.setFromUnitVectors(t2.set(0, 1, 0), f).premultiply(i), k.root.quaternion.copy(qa); k.root.scale.setScalar(z); const d = .5 + .5 * Math.sin(S.time * 2.1 + l.ph), near = Math.max(0, 1 - h / (14 * z));
-    k.bMat.uniforms.uAlpha.value = .2 + d * .12, k.bMat.uniforms.uTime.value = S.time + l.ph; k.box.rotation.y = k.pivot.rotation.y = S.time * .9 + l.ph; k.box.rotation.z = Math.sin(S.time * .7 + l.ph) * .12; const s0 = 1.25 + .08 * Math.sin(S.time * 5 + l.ph) + near * .25; k.box.scale.setScalar(s0); k.pivot.rotation.x = Math.sin(S.time * .8 + l.ph) * .25; k.glow.material.opacity = .4 + d * .25 + near * .3; k.glow.scale.setScalar(4.2 + d * .8 + near * 2);
+    k.bMat.uniforms.uAlpha.value = .2 + d * .12, k.bMat.uniforms.uTime.value = S.time + l.ph; k.box.rotation.y = k.pivot.rotation.y = S.time * .9 + l.ph; k.box.rotation.z = Math.sin(S.time * .7 + l.ph) * .12; const s0 = 1.25 + .08 * Math.sin(S.time * 5 + l.ph) + near * .25; k.box.scale.setScalar(s0); k.pivot.rotation.x = Math.sin(S.time * .8 + l.ph) * .25; k.glow.material.opacity = (.4 + d * .25 + near * .3) * (l.big ? .3 : 1); k.glow.scale.setScalar(4.2 + d * .8 + near * 2);          // a big one floats in a small hollow: its glow must not hide it
     const m = k.pivot.children[0]; m.userData.model.move?.(m, { t: S.time, dt: Math.min(.05, n), spin: .12, kick: 0, cyc: 0, charge: .1, full: 1, loaded: true, shots: 0, shots0: Math.ceil(l.ammo) });
     if (S.mode === "WALK" && !S.dead && (!S.hop || l.big)) { if (l.big && h < Math.max(2.4, 1.5 * z)) { AR.near = l; pickupNear(); return; } if (h < a) a = h, r = l; }
   }
