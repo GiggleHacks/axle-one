@@ -3,12 +3,13 @@ import * as THREE from 'three'; import * as DG from './dig.js';
 import * as M from './main.js'; import { S, toW, mpx, touch } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as GO from './gore.js'; import { I } from './input.js'; import { label } from './cmd.js'; import * as EA from './soundfx.js';
 const FLOOD = 260, V = THREE.Vector3, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), idq = new THREE.Quaternion(), KEY = 'axle.build', MAX = 80, STEP = .56;
 // w wide, h high, d deep (metres). solid: you cannot walk through it
+export const MENU = 2;          // only the first two can be built by hand. The rest still stand in outposts, and where somebody built them before
 export const ITEMS = [
+  { k: 'sentry', name: 'Sentry gun' },
   { k: 'wall', name: 'Wall', w: 3, h: 2.4, d: .4, solid: 1, hp: 18 },
   { k: 'platform', name: 'Platform', w: 2.6, h: .5, d: 2.6, solid: 1, hp: 24 },
   { k: 'lamp', name: 'Floodlight', w: .5, h: 3.2, d: .5, solid: 1, hp: 6, light: { c: 0xdfeaff, i: 110, r: 240, keep: 15 }, clear: 9 },
   { k: 'fire', name: 'Campfire', w: 1.2, h: .4, d: 1.2, hp: 4, light: { c: 0xff8a30, i: 11, r: 22, keep: 9 }, clear: 7 },          // clear: metres of fog it burns away
-  { k: 'sentry', name: 'Sentry gun' },
   { k: 'roof', name: 'Roof', w: 3.2, h: .22, d: 3.2, solid: 1, hp: 20, lift: 2.4 },          // lift: it lies on the walls, not on the ground
   { k: 'beacon', name: 'Beacon', w: .6, h: 4.2, d: .6, solid: 1, hp: 20 },
   { k: 'dome', name: 'Shield dome', w: 1, h: .8, d: 1, solid: 1, hp: 26, dome: 7 },          // dome: metres it reaches
@@ -149,12 +150,13 @@ const floorTop = p => { let best = 0; for (const q of B.pieces) { if (!q.it.soli
 function aimed() { const d = t3.set(0, 0, -1).applyQuaternion(M.cam.quaternion); if (S.F.rot) d.applyQuaternion(S.F.b.qInv); d.normalize(); let best = null, bk = .93; for (const q of B.pieces) { const to = q.p.clone().addScaledVector(q.up, q.it.h / 2000).sub(M.camF), l = to.length() * 1000, k = to.normalize().dot(d); if (l < 18 && k > bk) { bk = k; best = q; } } return best; }
 export function place() {
   if (!B.on || S.mode !== 'WALK' || S.hop) return; const it = ITEMS[B.item];
-  if (it.k === 'sentry') return SG.build(); if (B.pieces.length >= MAX) return hud.toast(`${MAX} pieces is the limit here`, 'Remove some first.'); if (!aim) return; if (it.solid && !it.lift && Math.hypot(...Object.values(local({ p: aim.p, r: aim.h.clone().cross(aim.p).normalize(), up: aim.p.clone().normalize(), h: aim.h }, S.man.pos)).filter((_, i) => i !== 1)) < .5) return hud.toast('You are standing there');
+  if (it.k === 'sentry') return SG.build(aim); if (B.pieces.length >= MAX) return hud.toast(`${MAX} pieces is the limit here`, 'Remove some first.'); if (!aim) return; if (it.solid && !it.lift && Math.hypot(...Object.values(local({ p: aim.p, r: aim.h.clone().cross(aim.p).normalize(), up: aim.p.clone().normalize(), h: aim.h }, S.man.pos)).filter((_, i) => i !== 1)) < .5) return hud.toast('You are standing there');
   add(it.k, aim.p, aim.h); keep(); snd.play('t_set', .6, 1.2); if (it.k === 'beacon') EA.at('beacon', aim.p, .8, 20); if (it.k === 'dome') EA.at('dome_up', aim.p, .8, 20); M.gun.S.smoke(aim.p, 4, 1.2, .35);
 }
+export const sentry = () => { if (S.mode === 'WALK' && !S.hop) SG.build(look()); };          // the quick key: no build mode, same place. It shares Y with the ship's next target
 export function removePiece() { if (!B.on || !hit) return; const i = B.pieces.indexOf(hit); if (i < 0) return; if (hit.far) return; hit.m.removeFromParent(); M.gun.S.smoke(hit.p, 5, 1.4, .4); B.pieces.splice(i, 1); hit = null; keep(); snd.play('crumble', .5, 1.3); }
-export function select(i) { if (i >= 0 && i < ITEMS.length) { B.item = i; draw(); snd.play('click', .7); } }
-export const cycle = d => select((B.item + d + ITEMS.length) % ITEMS.length);
+export function select(i) { if (i >= 0 && i < MENU) { B.item = i; draw(); snd.play('click', .7); } }
+export const cycle = d => select((B.item + d + MENU) % MENU);
 export function rotate() { B.turn = (B.turn + 1) % 8; snd.play('click', .5); }
 export function toggle(on = !B.on) {
   if (on && S.sea) return hud.toast('Not under water', 'Swim up and build on land.');
@@ -163,7 +165,7 @@ export function toggle(on = !B.on) {
 }
 function draw() {
   panel.style.display = B.on ? 'block' : 'none'; if (!B.on) return;
-  panel.innerHTML = `<div class="row">${ITEMS.map((it, i) => `<button data-b="${i}" class="${i === B.item ? 'on' : ''}"><u>${i + 1}</u>${it.name}</button>`).join('')}</div><div class="row act"><button data-b="place" class="go">PLACE</button><button data-b="turn">TURN</button><button data-b="remove">REMOVE</button><button data-b="done">DONE</button></div>${touch ? '' : `<p>click to place &middot; right click removes what you look at &middot; R turns &middot; ${label('build')} done</p>`}`;
+  panel.innerHTML = `<div class="row">${ITEMS.slice(0, MENU).map((it, i) => `<button data-b="${i}" class="${i === B.item ? 'on' : ''}"><u>${i + 1}</u>${it.name}</button>`).join('')}</div><div class="row act"><button data-b="place" class="go">PLACE</button><button data-b="turn">TURN</button><button data-b="remove">REMOVE</button><button data-b="done">DONE</button></div>${touch ? '' : `<p>click to place &middot; right click removes what you look at &middot; R turns &middot; ${label('build')} done</p>`}`;
 }
 export function spare() { const g = new THREE.Group(); for (const it of ITEMS) if (it.w) g.add(make(it)); return g; }
 export function init(h, w) {
@@ -194,6 +196,6 @@ export function update(dt) {
   if (!B.on) { if (ghost) ghost.visible = false; return; }
   if (I.lmb && !prevL) place(); if (I.free && !prevR) removePiece(); prevL = I.lmb; prevR = I.free; if (!B.on) return;
   aim = look(); hit = aimed(); const it = ITEMS[B.item];
-  if (ghost?.userData.k !== it.k) { ghost?.removeFromParent(); ghost = null; if (it.w) { ghost = make(it); const g = new THREE.MeshBasicMaterial({ color: 0x56f09a, transparent: true, opacity: .34, depthWrite: false }); ghost.traverse(o => { if (o.isMesh) o.material = g; }); ghost.userData.k = it.k; grp.add(ghost); } }
-  if (ghost) { ghost.visible = true; M.gun.toCam(aim.p, ghost.position); M.lookQ(aim.h, t2.copy(aim.p).normalize(), ghost.quaternion); ghost.quaternion.premultiply(f); }
+  if (ghost?.userData.k !== it.k) { ghost?.removeFromParent(); ghost = it.w ? make(it) : SG.model(); if (ghost) { const g = new THREE.MeshBasicMaterial({ color: 0x56f09a, transparent: true, opacity: .34, depthWrite: false }); ghost.traverse(o => { if (o.isMesh) o.material = g; }); ghost.userData.k = it.k; ghost.userData.mat = g; g.opacity = it.k === 'sentry' ? .72 : .34; grp.add(ghost); } }
+  if (ghost) { const at = it.k === 'sentry' ? SG.spot(aim) || aim : aim; ghost.userData.mat.color.set(it.k !== 'sentry' ? 0x56f09a : SG.ready() ? 0x08c455 : 0xe0281c); ghost.visible = true; M.gun.toCam(at.p, ghost.position); M.lookQ(at.h, t2.copy(at.p).normalize(), ghost.quaternion); ghost.quaternion.premultiply(f); }
 }

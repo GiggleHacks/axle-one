@@ -1,10 +1,10 @@
-// sentry.js v1.0 - Team Fortress's sentry gun: the original models and sounds, dropped on any world. Up to 10 a world, each one slower to earn than the last.
+// sentry.js v1.0 - Team Fortress's sentry gun: the original models and sounds, dropped on any world. Up to 10 a world, one every two seconds.
 import * as THREE from 'three';
 import * as M from './main.js'; import { S, toW, mpx } from './main.js'; import * as snd from './audio.js'; import { label } from './cmd.js'; import { cast } from './sight.js';
 const V = THREE.Vector3, QU = THREE.Quaternion, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), t3 = new V(), qa = new QU(), R = Math.random, Y = new V(0, 1, 0);
-export const MAX = 10, WAIT = [2, 20, 35, 50, 70, 95, 125, 160, 200, 0];      // seconds before the next one, by how many are standing after this build
+export const MAX = 10, WAIT = 2;          // seconds between one and the next
 const footing = p => { const g = M.groundAt(p); return mpx.floor ? mpx.floor(p, g) : g; };          // the ground, or whatever stands on it (a ledge in a core, a built floor)
-const HP = 180, RANGE = 42, TURN = 3.4, BUILD = 2;
+const HP = 180, RANGE = 42, TURN = 3.4, BUILD = 1;
 export const L = [];                                                          // every sentry, on whatever world it was left
 let grp, hooks, base, gunGeo, gunMat, baseMat, readyAt = 0, shotT = 0, told = 0, tipped = 0, walked = 0; const tracers = []; let ti = 0;
 const vol = p => { const d = p.distanceTo(S.mode === 'WALK' || S.mode === 'EVA' ? S.man.pos : S.pos) * 1000; return d < HEAR ? (1 - d / HEAR) ** 2 : 0; }, HEAR = 45;     // beyond HEAR metres a sentry is silent
@@ -30,20 +30,31 @@ function lean(s) {                                          // stand square on t
   const n = at(e1, .6).sub(at(e1, -.6)).cross(at(e2, .6).sub(at(e2, -.6))).normalize(); if (n.dot(r) < 0) n.negate();
   s.up.copy(n); s.fwd.copy(s.face).addScaledVector(n, -s.face.dot(n)).normalize(); s.right.crossVectors(s.fwd, n);
 }
-export function build() {
+export const ready = () => wait() <= 0 && here().length < MAX;
+export function model() {                                   // the tripod with the gun on it: a sentry, and the outline of where one will go
+  if (!base) return null; const g = new THREE.Group(), tri = new THREE.Mesh(base, baseMat), head = new THREE.Mesh(gunGeo[3], gunMat);
+  tri.scale.setScalar(1.15); head.scale.setScalar(1.15); g.add(tri, head); return g;
+}
+export function spot(aim) {                                 // where the next one goes: where you are looking, never underfoot, behind you, or on another one
+  const m = S.man, h = aim?.h || m.h; let at = aim?.p.clone();
+  if (!at || t1.copy(at).sub(m.pos).dot(m.h) < .0015) at = m.pos.clone().addScaledVector(m.h, .0024);
+  const side = new V().crossVectors(m.h, at).normalize(), mine = here();
+  for (const k of [0, 1.8, -1.8, 3.6, -3.6, 5.4, -5.4]) { const p = at.clone().addScaledVector(side, k / 1000); p.setLength(footing(p)); if (!mine.some(s => s.p.distanceTo(p) < .0015)) return { p, h }; }
+  return null;
+}
+export function build(aim) {
   if (!base || S.dead) return; const m = S.man, mine = here();
   if (S.mode !== 'WALK' || S.hop) return hooks.toast('Sentry guns need a world', `Land, step outside, then press ${label('sentry')}.`);
   if (m.air) return hooks.toast('You need your feet on the ground to build');          // on water it floats
   if (mine.length >= MAX) return hooks.toast(`All ${MAX} sentry guns are up`);
   if (wait() > 0) { snd.play('bd_dryfire', .4, .8); return hooks.toast(`Next sentry in ${Math.ceil(wait())} s`); }
-  const side = new V().crossVectors(m.h, m.pos).normalize(); let p;               // straight ahead, or beside the ones already there
-  for (const k of [0, 1.8, -1.8, 3.6, -3.6, 5.4, -5.4]) { const q = m.pos.clone().addScaledVector(m.h, .0032).addScaledVector(side, k / 1000); q.setLength(footing(q)); if (!mine.some(s => s.p.distanceTo(q) < .0015)) { p = q; break; } }
-  if (!p) return hooks.toast('Not enough room to build here');
-  const up = p.clone().normalize(), fwd = m.h.clone().addScaledVector(up, -m.h.dot(up)).normalize(), root = new THREE.Group(), tri = new THREE.Mesh(base, baseMat), head = new THREE.Mesh(gunGeo[3], gunMat);
-  tri.scale.setScalar(1.15); head.scale.setScalar(1.15); root.add(tri, head); grp.add(root);
+  const at = spot(aim); if (!at) return hooks.toast('Not enough room to build here');
+  const { p, h } = at;
+  const up = p.clone().normalize(), fwd = h.clone().addScaledVector(up, -h.dot(up)).normalize(), root = model(), head = root.children[1];
+  grp.add(root);
   L.push({ body: S.F.b, p, up, fwd, face: fwd.clone(), lt: 0, right: new V().crossVectors(fwd, up), yaw: 0, sweep: R() * 6, root, head, hp: HP, age: 0, cool: 0, aim: null, think: 0, frame: 0, flash: 0 });
-  readyAt = S.time + WAIT[here().length - 1]; snd.play('t_set', .8);
-  if (!told++) hooks.toast('Sentry gun', 'It shoots anything that floats. Every one you build makes the next one take longer.');
+  readyAt = S.time + WAIT; snd.play('t_set', .8);
+  if (!told++) hooks.toast('Sentry gun', 'It shoots anything that floats.');
 }
 
 function blow(s, size) {                                    // false when it is already gone
@@ -54,7 +65,6 @@ function blow(s, size) {                                    // false when it is 
 export function clear(body) { for (const s of L.filter(s => s.body === body)) blow(s, .5); readyAt = 0; }      // a run is over: quietly, and the next one is free
 function kill(s) {
   if (!blow(s, 1)) return; if (s.body === S.F.b) hooks.toast('A sentry gun was destroyed');
-  if (wait() > WAIT[here().length]) readyAt = S.time + WAIT[here().length];
 }
 export function hurt(s, n) { s.hp -= n; if (s.hp <= 0) kill(s); }
 
@@ -63,7 +73,7 @@ const chest = (s, o) => o.copy(s.p).addScaledVector(s.up, .001);
 
 export function update(dt, targets, fq) {
   if (!base) return; shotT -= dt;
-  if (!tipped && !told && S.mode === 'WALK' && !S.sea && !S.hop && (walked += dt) > 6) { tipped = 1; hooks.toast(`Press ${label('build')} to build`, 'Walls, lights and a sentry gun. It works on every planet.'); }
+  if (!tipped && !told && S.mode === 'WALK' && !S.sea && !S.hop && (walked += dt) > 6) { tipped = 1; hooks.toast(`Press ${label('build')} to build`, 'Sentry guns and walls. It works on every planet.'); }
   for (const s of L) {
     s.root.visible = s.body === S.F.b && !!S.F.rot; if (!s.root.visible) continue;
     s.age += dt; const rise = clamp(s.age / BUILD, 0, 1); s.p.setLength(footing(s.p)); if ((s.lt -= dt) <= 0) { s.lt = .5; lean(s); }
