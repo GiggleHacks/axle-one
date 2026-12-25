@@ -42,7 +42,8 @@ void main(){
   for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 k = uTorchP[i].xyz - vW; float ld = length(k); k /= ld; float r = uTorchP[i].w - step(6., uTorchP[i].w)*6.; L += vec3(1.,.94,.82)*r*1.8*(smoothstep(.74,.95,dot(-k,uTorchD[i]))+.16)*max(dot(N,k)*.75+.25,0.)/(1.+ld*ld*.00045); }
   if(uNV > .01){ L += uNV*(vec3(.085,.095,.09) + vec3(.32,.34,.32)*(max(dot(N,-rd),0.)*.6+.4)/(1.+dm*dm*.00018)); }
   vec3 more = vec3(0.); if(uSplit > 0.){ float s = smoothstep(-3.,3.,dot(vW-uSplitP,uSplitN)); vec3 tint = mix(uCold,uHot,s); L = L*.45 + L*tint*1.4; more = tint*col*mix(.06,.45,s); }
-  vec3 o = col*L*uPulse + more + col*uGlow*(.75+.25*sin(uTime*1.7+vL.x*.3+vL.y*.21))*uPulse;
+  vec3 lit = col*L*uPulse + more; float top = max(lit.r, max(lit.g, lit.b)); if(top > .15) lit *= (.15 + (top-.15)/(1.+(top-.15)/.2))/top;
+  vec3 o = lit + col*uGlow*(.75+.25*sin(uTime*1.7+vL.x*.3+vL.y*.21))*uPulse;
   if(uVein > 0.){ float w = vn(vL*.11)*.7 + vn(vL*.37)*.3; o += uVeinC*uVein*(1.-smoothstep(.005,.035,abs(w-.5)))*(.45+.55*sin(uTime*.8+vL.y*.15))*(1.+uLit*3.); }
   gl_FragColor = vec4(mix(o, uFog, 1.-exp(-dm*uDens)), uAlpha);
 }`;
