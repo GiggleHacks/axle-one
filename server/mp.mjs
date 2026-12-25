@@ -90,9 +90,9 @@ const mend = new Repair(process.env.MEND ? { wait: process.env.MEND * 6e4, quiet
 setInterval(() => { const k = mend.due(Date.now()); if (!k.length) return; const L = H.get('earth') || [], is = new Set(k); H.set('earth', L.filter(e => !is.has(cellOf(e[1])))); dirty = true; for (const o of flying()) if (o.s && o.s[M.b] === 'earth') send(o, { t: 'fix', b: 'earth', c: k }); }, FAST || process.env.MEND ? 500 : 5000);
 // ---------------------------------------------------------------- worlds the Black Hole Ripper took apart (src/ripped.js): gone for everybody, for three hours, over a restart too. Then they are new, without a hole in them
 const GONE = new Map(OLD), RIPT = FAST && process.env.RIP ? process.env.RIP * 1000 : X.HOURS * 36e5;
-function rip(b, by, name) {
+function rip(b, by, name) {          // whoever fired is thrown clear by the blast (ripper.js), everybody else on it dies
   if (GONE.has(b)) return; const now = Date.now(); GONE.set(b, { at: now, until: now + RIPT, by: name }); H.delete(b); CORES.delete(b); MW.delete(b); for (const [id, d] of DROPS) if (d.b === b) DROPS.delete(id); dirty = true; all({ t: 'gone', b, by: name, age: 0, left: RIPT });
-  const R = X.sizeOf(b); for (const v of flying()) if (v.s && v.s[M.b] === b && v.s[M.rot] && len(at(v)) < R * X.REACH && !down(v, now)) kill(v, by && P.has(by.id) ? by : null, 31, foot(v) ? 'f' : 's');
+  const R = X.sizeOf(b); for (const v of flying()) if (v.s && v.s[M.b] === b && v.s[M.rot] && v.id !== by?.id && len(at(v)) < R * X.REACH && !down(v, now)) kill(v, by && P.has(by.id) ? by : null, 31, foot(v) ? 'f' : 's');
 }
 setInterval(() => { const now = Date.now(); for (const [b, g] of GONE) if (now > g.until) { GONE.delete(b); dirty = true; all({ t: 'back', b }); } }, FAST ? 250 : 3000);
 const text = () => JSON.stringify({ v: 1, gone: Object.fromEntries(GONE), holes: Object.fromEntries(H), bases: Object.fromEntries([...BS].map(([b, m]) => [b, [...m].map(([id, o]) => ({ id, at: o.at, p: o.p, h: o.h, L: o.L }))])), mw: Object.fromEntries(MW) });
@@ -135,7 +135,7 @@ const DO = {
   // friends: two on the same world (face to face, or by the map's menu) who both say so cannot hurt each other any more, for as long as both stay connected
   // the Ripper: seen by everybody, and T seconds and a bit later that world is gone. Four shots in ten minutes at most, whatever the game that asks says
   rip(p, m, now) {
-    if (typeof m.b !== 'string' || !X.canRip(m.b) || GONE.has(m.b) || !p.s || down(p, now) || held(p, now) || !(p.s[25] > 0) || !vec(m.p) || !lim(m.p, 1e12) || !num(m.T) || m.T < 4 || m.T > 9.5 || !spare(p, 'rip', 15e4, 4, now) || now - (p.ripT || 0) < 2500) return; p.ripT = now;
+    if (typeof m.b !== 'string' || !X.canRip(m.b) || GONE.has(m.b) || !p.s || down(p, now) || held(p, now) || !(p.s[25] > 0) || !vec(m.p) || !lim(m.p, 1e12) || !num(m.T) || m.T < 4 || m.T > 16 || !spare(p, 'rip', 15e4, 4, now) || now - (p.ripT || 0) < 2500) return; p.ripT = now;
     all({ t: 'rip', id: p.id, name: p.name, b: m.b, p: m.p, T: m.T, h: m.h ? 1 : 0 }); setTimeout(() => rip(m.b, p, p.name), (m.T + X.SUCK) * 1000);
   },
   friend(p, m, now) {

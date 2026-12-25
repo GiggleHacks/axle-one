@@ -8,5 +8,5 @@ await E(() => { for (const o of AX.PE.PE.list) if (o.k2) o.k2.t = { ...o.k2.t, s
 await E(() => { AX.S.man.pitch = -.1; }); await W(300); ok('with nothing to hit it says what to do', /hold fire|lower at the ground/.test(await E(() => document.querySelector('#ripl').textContent)));
 await E(() => tpl('moon', 8, 20, 4000)); await W(2500); await p.keyboard.press('KeyJ'); await W(3500); r = await st(); ok('out in space: in your hands', r.mode === 'EVA' && seen(r), r); await p.snap('s2_space');
 await E(() => { const { S, M, bodies, world } = AX, m = S.man, d = world.rel(bodies.moon, S.F, M.camW, m.pos.clone()).normalize(); if (S.F.rot) d.applyQuaternion(S.F.b.qInv); m.q.setFromUnitVectors(new m.pos.constructor(0, 0, -1), d); }); await W(600); r = await st(); ok('it finds the Moon', r.target === 'moon' && !r.why, r); await p.snap('s3_aim');
-await p.mouse.down(); await W(3600); await p.mouse.up(); r = await st(); ok('hold, and it fires', r.shots === 1 && r.ammo === 2, r); await p.snap('s4_fired');
+await p.mouse.down(); await W(9400); await p.mouse.up(); r = await st(); ok('hold, and it fires', r.shots === 1 && r.ammo === 2, r); await p.snap('s4_fired');
 await g.end();
