@@ -137,7 +137,8 @@ const DO = {
   // friends: two on the same world (face to face, or by the map's menu) who both say so cannot hurt each other any more, for as long as both stay connected
   // the Ripper: seen by everybody, and T seconds and a bit later that world is gone. Four shots in ten minutes at most, whatever the game that asks says
   rip(p, m, now) {
-    const sky = m.f !== undefined; if (typeof m.b !== 'string' || !/^\w{1,24}$/.test(m.b) || (sky ? !vec(m.f) || !lim(m.f, 1e12) : !X.canRip(m.b) || GONE.has(m.b)) || !p.s || down(p, now) || held(p, now) || !(p.s[25] > 0) || !vec(m.p) || !lim(m.p, 1e12) || !num(m.T) || m.T < 4 || m.T > 16 || !spare(p, 'rip', 15e4, 6, now) || now - (p.ripT || 0) < 2500) return; p.ripT = now;
+    const sky = m.f !== undefined; if (typeof m.b !== 'string' || !/^\w{1,24}$/.test(m.b) || (sky ? !vec(m.f) || !lim(m.f, 1e12) : !X.canRip(m.b)) || !vec(m.p) || !lim(m.p, 1e12) || !num(m.T) || m.T < 4 || m.T > 16) return void send(p, { t: 'ripno', why: 'odd' });
+    const no = !p.s || !(foot(p) || p.s[25] > 0) ? 'hands' : down(p, now) || held(p, now) ? 'down' : !sky && GONE.has(m.b) ? 'gone' : now - (p.ripT || 0) < 2500 || !spare(p, 'rip', 15e4, 6, now) ? 'wait' : ''; if (no) return void send(p, { t: 'ripno', b: m.b, why: no }); p.ripT = now;          // on foot, afloat in space or standing up in the ship. Whoever is refused is told so and keeps the shot
     all({ t: 'rip', id: p.id, name: p.name, b: m.b, p: m.p, T: m.T, h: m.h ? 1 : 0, d: vec(m.d) && lim(m.d, 1.01) ? m.d : undefined, f: sky ? m.f : undefined }); if (!sky) setTimeout(() => rip(m.b, p, p.name), (m.T + X.SUCK) * 1000);          // f: at nothing, it goes off out there and takes no world with it
   },
   friend(p, m, now) {
