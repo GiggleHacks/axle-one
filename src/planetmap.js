@@ -333,7 +333,7 @@ export class PlanetMap3D {
     if (!document.body) return;
     if (!this.shop) {
       const css = document.createElement('style');
-      css.textContent = `#dshop{position:fixed;right:24px;bottom:84px;z-index:55;width:248px;background:rgba(6,13,22,.92);border:1px solid #28597f;border-radius:8px;padding:10px;font:600 10.5px/1.35 "JetBrains Mono",monospace;color:#d6e9f6;box-shadow:0 12px 34px rgba(0,0,0,.65);pointer-events:auto}#dshop.off{display:none}#dshop header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #16344d}#dshop header b{font-size:11.5px;color:#fff;letter-spacing:.12em}#dshop header span{color:#ffce54;font-weight:800}#dshop button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:5px;padding:6px 8px;border:1px solid #1f4a6b;border-radius:5px;background:#0a1929;color:#cfe4f1;font:inherit;cursor:pointer;text-align:left}#dshop button:hover:not(:disabled){border-color:#56f09a;background:#10293d;color:#fff}#dshop button:disabled{opacity:.48;cursor:default}#dshop button small{display:block;font-size:9.5px;color:#7fa3ba;font-weight:500}#dshop button em{font-style:normal;font-weight:800;color:#ffce54;white-space:nowrap}`;
+      css.textContent = `#dshop{position:fixed;right:max(18px,3vw);top:116px;bottom:auto;z-index:55;width:224px;max-height:calc(100dvh - 208px);overflow-y:auto;background:rgba(6,13,22,.92);border:1px solid #28597f;border-radius:7px;padding:8px 9px;font:600 10px/1.3 "JetBrains Mono",monospace;color:#d6e9f6;box-shadow:0 12px 34px rgba(0,0,0,.65);pointer-events:auto}#dshop.off{display:none}#dshop header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid #16344d}#dshop header b{font-size:10.5px;color:#fff;letter-spacing:.1em}#dshop header span{color:#ffce54;font-weight:800}#dshop button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px;padding:5px 7px;border:1px solid #1f4a6b;border-radius:4px;background:#0a1929;color:#cfe4f1;font:inherit;cursor:pointer;text-align:left}#dshop button:hover:not(:disabled){border-color:#56f09a;background:#10293d;color:#fff}#dshop button:disabled{opacity:.48;cursor:default}#dshop button small{display:block;font-size:9px;color:#7fa3ba;font-weight:500}#dshop button em{font-style:normal;font-weight:800;color:#ffce54;white-space:nowrap}@media(max-width:700px){#dshop{top:auto;bottom:68px;right:10px;width:200px;max-height:42dvh}}`;
       document.head.append(css);
       const el = Object.assign(document.createElement('div'), { id: 'dshop' });
       el.addEventListener('pointerdown', e => e.stopPropagation());
@@ -569,11 +569,10 @@ export class PlanetMap3D {
       const k = (time * .9 + id * .37) % 1; x.strokeStyle = col; x.lineWidth = 2; x.globalAlpha = 1 - k; x.beginPath(); x.arc(q[0], q[1], 6 + k * 18, 0, 7); x.stroke(); x.globalAlpha = 1; x.fillStyle = '#04101a'; x.beginPath(); x.arc(q[0], q[1], 7.5, 0, 7); x.fill(); x.fillStyle = col; x.beginPath(); x.arc(q[0], q[1], 5.5, 0, 7); x.fill(); tag(v, text, col, 1); this.people.push([id, q[0], q[1], 14 + text.length * 7.3]);
     });
 
-    // Caption bar update
+    // Caption bar update (concise telemetry)
     this.api.caption?.(
-      `<b>${b.name} Interior</b> · ${depthM > 2 ? depthStr : 'Surface'} · ${this.tunnelCount || 0} tunnel nodes · ${nTrail} trail pts · ` +
-      `<span style="color:#ff5e5e">X</span> ${p.x.toFixed(2)} <span style="color:#56f09a">Y</span> ${p.y.toFixed(2)} <span style="color:#34d6f4">Z</span> ${p.z.toFixed(2)} km` +
-      ` · Drag to orbit, scroll to zoom${this.people.length ? ', right-click a player' : ''}`
+      `<b>${b.name}</b> · ${depthM > 2 ? depthStr : 'SURFACE'} · ${this.tunnelCount || 0} nodes · ` +
+      `<span style="color:#ff5e5e">X</span>${p.x.toFixed(1)} <span style="color:#56f09a">Y</span>${p.y.toFixed(1)} <span style="color:#34d6f4">Z</span>${p.z.toFixed(1)} km`
     );
   }
 }
@@ -593,8 +592,8 @@ export function updateUnderBadge() {
   const show = S.mode === 'WALK' && S.under > 12 && !S.dead && S.ui !== false && !window.AX?.hud?.isOpen;
   el.classList.toggle('off', !show); document.body.classList.toggle('under', show);          // the night vision button makes room for it
   if (show) {
-    const d = S.under >= 1000 ? `${(S.under / 1000).toFixed(2)} km` : `${Math.round(S.under)} m`;
-    const t = `<b>INTERNAL MAP</b><span>${d} · TAB</span>`;
+    const d = S.under >= 1000 ? `${(S.under / 1000).toFixed(1)}km` : `${Math.round(S.under)}m`;
+    const t = `<b>MAP</b><span>${d} · TAB</span>`;
     if (el._h !== t) { el._h = t; el.innerHTML = t; }
   }
 }

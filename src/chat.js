@@ -14,4 +14,27 @@ export const slow = () => sys('Too fast. Wait a moment, then say it again.');
 export function open() { if (isOpen()) return; $('#say').classList.remove('off'); $('#chat').classList.add('on'); const i = $('#ci'); i.value = ''; i.focus(); onOpen(); }
 export function close() { $('#say').classList.add('off'); $('#chat').classList.remove('on'); $('#ci').blur(); }
 function send() { const m = $('#ci').value.trim(); toldT = 0; if (m) { if (!tx({ t: 'say', m })) sys('Not connected right now, so nobody would hear that.'); } close(); }
-export function init(send_, me_, opened) { tx = send_; me = me_; onOpen = opened; const i = $('#ci'); i.addEventListener('input', key); i.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); send(); } else if (e.key === 'Escape') { e.preventDefault(); close(); } }); i.addEventListener('blur', () => setTimeout(() => { if (isOpen() && document.activeElement !== i) close(); }, 150)); $('#cs').addEventListener('pointerdown', e => { e.preventDefault(); send(); }); }
+export function init(send_, me_, opened) {
+  tx = send_; me = me_; onOpen = opened;
+  if (document.head && !document.getElementById('chat-ui-css')) {
+    const css = document.createElement('style'); css.id = 'chat-ui-css';
+    css.textContent = `
+#chat{z-index:4;left:var(--pad);right:auto;width:min(360px,38vw);font-size:12.5px;line-height:1.4}
+body:not(.touch) #chat{bottom:176px}
+body.out:not(.touch) #chat{bottom:82px}
+body.fp:not(.touch) #chat{bottom:22px}
+#lines{max-height:142px;gap:2px}
+#chat .cl{padding:1px 6px;border-radius:3px;width:fit-content;max-width:100%}
+#chat .cl:not(.old){background:rgba(4,10,18,.52);text-shadow:0 1px 2px #000}
+#chat.on{z-index:6}
+#chat.on #lines{max-height:210px;background:rgba(5,11,20,.82);border:1px solid rgba(52,214,244,.25);padding:6px 8px;border-radius:5px}
+#chat.on .cl{background:none;padding:1px 2px}
+#say{margin-top:5px}
+#ci{background:rgba(5,11,20,.92);border-color:rgba(52,214,244,.45);font-size:13.5px;padding:7px 10px}
+body.hud-hidden #chat:not(.on){display:none!important}
+@media(max-width:760px){body:not(.touch) #chat{width:min(280px,52vw)}}
+`;
+    document.head.append(css);
+  }
+  const i = $('#ci'); i.addEventListener('input', key); i.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); send(); } else if (e.key === 'Escape') { e.preventDefault(); close(); } }); i.addEventListener('blur', () => setTimeout(() => { if (isOpen() && document.activeElement !== i) close(); }, 150)); $('#cs').addEventListener('pointerdown', e => { e.preventDefault(); send(); });
+}

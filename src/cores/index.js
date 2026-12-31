@@ -19,6 +19,7 @@ import { cut, fine } from '../carve.js';
 import * as snd from '../audio.js';
 import * as MON from '../monsters.js';
 import * as AR from '../arsenal.js';
+import { rocket as makeRocket, free as freeRocket } from '../riprocket.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, TAU = Math.PI * 2, NECK = G.NECK, KEEP = 3 * 36e5, NOALIENS = typeof location !== 'undefined' && location.search.includes('noaliens');
 // every world with ground to dig keeps its core at its very middle. The Sun and the gas giants cannot be dug, so theirs stay at the end of a way down
 const middle = k => !!bodies[k] && !bodies[k].gas && k !== 'sun';
@@ -201,6 +202,33 @@ const bodyOf = (c, v, out) => out.copy(G.dirBody(c.F, v.x, c.flip ? -v.y : v.y, 
 const worldOf = (c, v, out = new V()) => out.copy(G.toWorld(c.F, v.x, c.yc + (c.flip ? -v.y : v.y), c.flip ? -v.z : v.z, {}));
 const airAt = (c, x, y, z) => { let best = -1e9; for (const s of c.air) { const d = G.inside(s, x, y, z); if (d > best) best = d; } return best; };
 // ---------------------------------------------------------------- the pictures, made when you come near and thrown away when you leave
+// the giant glowing nuke centerpiece inside every planet's core chamber
+const _redC = new THREE.Color('#ff1818'), _fogC = new THREE.Color('#3a0408');
+function addCenterNuke(c, H, U, crimson) {
+  if (crimson) {
+    U.uFog.value.lerp(_fogC, .58);
+    U.uAmb.value.lerp(_redC, .36);
+    U.uHeartC.value.lerp(_redC, .48);
+    U.uHeartI.value = Math.max(U.uHeartI.value, 2.1);
+    U.uDens.value = Math.max(U.uDens.value, .0052);
+  }
+  const len = Math.min(c.R * .62, Math.max(24, c.def.chamber.heart.r * 3.1));
+  const grp = new THREE.Group(), rk = makeRocket();
+  rk.rotation.x = Math.PI / 2; rk.scale.setScalar(len); grp.add(rk);
+  const outer = new THREE.Mesh(new THREE.SphereGeometry(len * .36, 18, 12), A.glowMat('#ff1e1e', .22));
+  const inner = new THREE.Mesh(new THREE.SphereGeometry(len * .21, 16, 10), A.glowMat('#ff9e24', .3));
+  outer.frustumCulled = inner.frustumCulled = false;
+  grp.add(outer, inner);
+  const rings = [];
+  for (let i = 0; i < 3; i++) {
+    const r = len * (.34 + i * .12);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, Math.max(.22, len * .014), 6, 48), A.glowMat(i === 1 ? '#ffae2b' : '#ff1e1e', .72 - i * .14));
+    ring.rotation.set(i * .9 + .3, i * .6, i * .4); ring.frustumCulled = false;
+    grp.add(ring); rings.push(ring);
+  }
+  H.group.add(grp);
+  return { group: grp, rocket: rk, outer, inner, rings };
+}
 function show(c) {
   c.walls = []; c.cut = new Set(); c.cutSv = -1;
   const U = A.lights(c.def.theme), root = new THREE.Group(), fixed = new THREE.Group(), content = new THREE.Group(), def = c.def, th = def.theme, seed = def.key; content.position.y = c.yc; root.add(fixed, content); world.scene.add(root); world.hide.push(root);
@@ -217,7 +245,8 @@ function show(c) {
   const door = A.door(U, NECK, def.seal, th); door.position.set(c.seal.x, c.yc, 0); fixed.add(door);
   for (const q of c.cham) { if (q.porch) { q.mesh = mesh(new THREE.BoxGeometry(16, 1.2, 14), A.mat(U, th.rock, { grain: .6, vein: .3, veinC: th.vein }), content); continue; } if (!q.p) continue; const pl = A.platform(U, q.p, c.R, th); q.mesh = mesh(pl.geo, pl.mat, content); }
   const H = A.heart(U, def.chamber.heart, th); content.add(H.group);
-  c.vis = { U, root, fixed, content, door, heart: H, masonry: null, nodes: [], stage: -1 };
+  const nuke = addCenterNuke(c, H, U, false);
+  c.vis = { U, root, fixed, content, door, heart: H, nuke, masonry: null, nodes: [], stage: -1 };
   dress(c);
 }
 function dress(c) {
@@ -233,7 +262,8 @@ function showMid(c, U, root, fixed, content) {
   cuttable(c, content.add(new THREE.Mesh(A.shell(c.R, 0, th, [], seed), A.mat(U, '#ffffff', { vcol: true, grain: .9, side: THREE.DoubleSide, vein: .4, veinC: th.vein }))).children.at(-1), true); content.children.at(-1).frustumCulled = false;
   for (const q of c.cham) { if (!q.p) continue; const pl = A.platform(U, q.p, c.R, th), s = q.s; q.mesh = new THREE.Mesh(q.flat ? bend(pl.geo, (x, y, z, o) => { X.from({ e: [1, 0, 0], u: [0, 1, 0], s: [0, 0, 1], r0: s.A.r0 }, x, y, z, o); o.y -= s.A.r0; }) : bend(pl.geo, (x, y, z, o) => { const h = Math.hypot(x, z); X.fromBand(s.A, Math.atan2(z, x) * s.A.rm, y, h - (q.p.r0 + q.p.r1) * c.R / 2, o); }), pl.mat); q.mesh.frustumCulled = false; content.add(q.mesh); }
   const H = A.heart(U, def.chamber.heart, th); content.add(H.group);
-  c.vis = { U, root, fixed, content, door: new THREE.Group(), heart: H, masonry: null, nodes: [], stage: -1 };
+  const nuke = addCenterNuke(c, H, U, true);
+  c.vis = { U, root, fixed, content, door: new THREE.Group(), heart: H, nuke, masonry: null, nodes: [], stage: -1 };
   dress(c);
 }
 // what stood on the floor, hung round the floor's cap
@@ -243,7 +273,7 @@ function around(c, k, floorY, deck) {
   for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M4); M4.decompose(P, Q, Sc); hang(P.x, P.y, P.z, o); const A1 = X.axes(o.x, o.y, o.z); m.setMatrixAt(i, M4.compose(P.set(o.x, o.y, o.z), new THREE.Quaternion().setFromRotationMatrix(mx.makeBasis(t1.set(...A1.e), t2.set(...A1.u), new V(...A1.s))).multiply(Q), Sc)); } m.instanceMatrix.needsUpdate = true;
   for (const s of k.solids) { hang(s.x, top, s.z, o); c.propSolids.push({ s: X.cap({ ...s, y: 0 }, o.x, o.y, o.z), y: 0, z: 0 }); }
 }
-function hide(c) { if (!c.vis) return; const i = world.hide.indexOf(c.vis.root); if (i >= 0) world.hide.splice(i, 1); A.free(c.vis.root); c.vis = null; c.walls = []; c.twists.length = 0; c.targets.length = 0; c.propSolids = null; c.vault.length = 0; c.was = null; c.cham = c.cham.filter(q => !q.own); for (const q of c.cham) q.mesh = null; for (const q of c.plugs) q.mesh = null; c.static = c.static.filter(s => s.tag !== 'pylon'); if (c.U) c.U = null; }
+function hide(c) { if (!c.vis) return; if (c.vis.nuke?.rocket) freeRocket(c.vis.nuke.rocket); const i = world.hide.indexOf(c.vis.root); if (i >= 0) world.hide.splice(i, 1); A.free(c.vis.root); c.vis = null; c.walls = []; c.twists.length = 0; c.targets.length = 0; c.propSolids = null; c.vault.length = 0; c.was = null; c.cham = c.cham.filter(q => !q.own); for (const q of c.cham) q.mesh = null; for (const q of c.plugs) q.mesh = null; c.static = c.static.filter(s => s.tag !== 'pylon'); if (c.U) c.U = null; }
 function vaultPlaces(c) {
   const v = c.def.vault, n = v.count, out = [];
   for (let i = 0; i < n; i++) {
@@ -438,6 +468,7 @@ function draw(c, l, under, walking, dt) {
   c.flare = Math.max(0, c.flare - dt * 1.5); U.uPulse.value = c.pulse + c.flare; U.uTime.value = S.time % 1000; U.uFill.value = (S.torchOn ? .3 : .55) * (c.def.theme.fill ?? 1);
   for (const t of c.targets) if (t.pos) worldOf(c, t.pos, t.p);
   const H = v.heart; H.spin.rotation.y = x.t * (def.chamber.heart.spin || 0); H.rings.forEach((r, i) => { r.rotation.x += dt * (.11 + i * .07) * (i % 2 ? -1 : 1); r.rotation.y += dt * .05 * (i + 1); });
+  const nk = v.nuke; if (nk) { const pulse = 1 + .14 * Math.sin(x.t * 3.4); nk.group.rotation.y = x.t * .38; nk.outer.scale.setScalar(pulse); nk.outer.material.opacity = .18 + .1 * Math.sin(x.t * 4.2); nk.inner.scale.setScalar(1 + .2 * Math.sin(x.t * 5.6 + 1)); for (const f of nk.rocket.userData.fl) f.material.uniforms.uT.value = x.t; for (let i = 0; i < nk.rings.length; i++) { const r = nk.rings[i]; r.rotation.x += dt * (.55 + i * .28) * (i % 2 ? -1 : 1); r.rotation.z += dt * (.35 + i * .2); } }
   // the door, giving way
   const t = c.openT === null ? 0 : clamp((S.time - c.openT) / (def.seal.open === 'collapse' ? 2.6 : 1.8), 0, 1), D = v.door, k = t * t; D.visible = t < 1;
   if (def.seal.open === 'iris') D.scale.set(1, 1 - k, 1 - k); else if (def.seal.open === 'collapse') { D.position.set(c.seal.x - k * 2, c.yc - k * NECK * 2.2, 0); D.rotation.set(k * .5, 0, k * .9); D.scale.set(1, 1 - k * .7, 1 + k * .2); if (t > 0 && t < 1 && Math.random() < dt * 9) M.gun.S.smoke(G.toWorld(c.F, c.seal.x + 2, c.yc - NECK + Math.random() * 5, (Math.random() - .5) * 9, new V()), 6, 1.4, .5); }

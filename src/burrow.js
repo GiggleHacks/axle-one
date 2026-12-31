@@ -1,7 +1,7 @@
 // burrow.js v1.0 - burrowing with the digging gun. Hold it against the ground and you go where you look, as deep as you like and out the other side of the world.
 // Here: the drill, the trail back, the map of it, the jetpack out and the dark. What lives down there is in deep.js, the holes themselves are dig.js's.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S } from './main.js'; import * as DG from './dig.js'; import * as WD from './deep.js'; import * as FK from './folk.js'; import { axis } from './input.js'; import * as DB from './debris.js'; import { label } from './cmd.js'; import { paceAt, sizeAt } from './law.js'; import * as FL from './flow.js'; import * as JT from './jet.js'; import * as DH from './drillhook.js'; import * as AR from './arsenal.js'; import { mp } from './mp.js'; import * as snd from './audio.js';
+import * as M from './main.js'; import { S } from './main.js'; import * as DG from './dig.js'; import * as WD from './deep.js'; import * as FK from './folk.js'; import { axis } from './input.js'; import * as DB from './debris.js'; import { label } from './cmd.js'; import { paceAt, sizeAt } from './law.js'; import * as FL from './flow.js'; import * as JT from './jet.js'; import * as DH from './drillhook.js'; import * as AR from './arsenal.js'; import { mp } from './mp.js'; import * as snd from './audio.js'; import { layersFor, layerColors, layerAt } from './layers.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp, ex = (dt, k) => 1 - Math.exp(-dt * k), R = Math.random;
 const t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V();
 export const SAW = 5, SNAP = 1.1;                             // the gun that burrows. SNAP: look steeper than this and the drill goes dead straight, so "down" really goes to the middle of the world
@@ -139,7 +139,7 @@ export function update(dt) {
     (B.last ||= new V()).copy(m.pos); if (!B.rope) track(m, under);
     if (B.trail.length) { if (B.depth > B.deepest) { B.deepest = B.depth; if (B.depth > B.best + 1) { B.best = B.depth; B.dirty = 1; } } if (B.depth > b.R * 300) B.passed = true; }
   }
-  const radius = b?.R * 1000 || 1, z = zoneOf(B.depth, m.pos.length() * 1000, radius); if (B.trail.length && z !== B.zone) { if (z > B.zone && B.depth > 10) { note(ZONES[z][1]); WD.entered(z); if (B.drill) FL.breakthrough(z, ZONES[z][1]); } B.zone = z; }
+  const radius = b?.R * 1000 || 1, z = zoneOf(B.depth, m.pos.length() * 1000, radius); if (B.trail.length && z !== B.zone) { if (z > B.zone && B.depth > 10) { const lc = layerAt(b?.key, FL.depthFrac(B.depth)); note(`L${lc.idx + 1} · ${lc.short}`); WD.entered(z); if (B.drill) FL.breakthrough(z, `L${lc.idx + 1} · ${lc.short}`); } B.zone = z; }
   dark(dt, z); effects(dt, z);
   WD.update(dt, frame(z)); FK.update(dt); FL.update(dt); if (B.drill && (B.mark = (B.mark || 0) - dt) < 0) { B.mark = 5; JT.remember(b.key, m.pos, B.depth); }
   if (B.note && (B.note.t -= dt) <= 0) B.note = null; if (B.done && (B.done.t -= dt) <= 0) B.done = null;
@@ -182,80 +182,152 @@ function arrow(to) {                                           // which way on y
   const m = S.man, up = t1.copy(m.pos).normalize(), d = to.clone().sub(m.pos).normalize(), right = t2.crossVectors(m.h, up), f = t3.copy(m.h).multiplyScalar(Math.cos(m.pitch)).addScaledVector(up, Math.sin(m.pitch)), top = t4.crossVectors(right, f), x = d.dot(right), y = d.dot(top), ahead = d.dot(f);
   return ahead > .9 ? { a: 0, t: 'AHEAD' } : ahead < -.85 ? { a: 180, t: 'BEHIND' } : { a: Math.atan2(x, y) * 180 / Math.PI, t: '' };
 }
-let lowT, lowO = null, raceSig = '', raceTimeSig = '';
+let lowT, lowO = null, raceSig = '', raceTimeSig = '', cachedKey = '', cachedCols = null, cachedLayers = null;
+function planetLayers(key) {
+  const k = key || 'earth';
+  if (k !== cachedKey) {
+    cachedKey = k;
+    cachedCols = layerColors(k);
+    cachedLayers = layersFor(k);
+    if (ui?.rBar) {
+      const stops = cachedCols.map((c, i) => `${c} ${i * 10}%, ${c} ${(i + 1) * 10}%`).join(',');
+      ui.rBar.style.background = `linear-gradient(180deg,${stops})`;
+    }
+  }
+  return cachedCols;
+}
+const rgbCache = new Map();
+function tintHex(hex, k) {
+  const ck = hex + '|' + k; let v = rgbCache.get(ck); if (v) return v;
+  const n = parseInt(hex.slice(1), 16), r = clamp(((n >> 16) & 255) * k | 0, 0, 255), g = clamp(((n >> 8) & 255) * k | 0, 0, 255), b = clamp((n & 255) * k | 0, 0, 255);
+  v = `rgb(${r},${g},${b})`; rgbCache.set(ck, v); return v;
+}
 function panel(dt, z) {
-  if (!S.ui) { ui.map.classList.add('off'); ui.race.classList.add('off'); ui.rope.classList.add('off'); return; }
-  const show = live() && (B.depth > 8 || (B.rope && B.deepest > 8)), done = B.done; ui.map.classList.toggle('off', !(show || done)); ui.race.classList.toggle('off', !(live() && B.depth > 6)); const out = canRope(), low = !out && (lowT = (lowT ?? 0) - dt) < 0 ? (lowT = .5, lowO = JT.lowest()) : out ? lowO = null : lowO; ui.rope.classList.toggle('off', !low || !!B.rope); document.body.classList.toggle('burrow', out);
-  if (low) { const k = label('impulse 9', '9'), t = `DIVE BACK DOWN ${metres(low.d)}`; if (ui.key.textContent !== k) ui.key.textContent = k; const w = ui.rope.lastElementChild; if (w.textContent !== t) w.textContent = t; }
+  if (!S.ui || document.body.classList.contains('hud-hidden')) { ui.map.classList.add('off'); ui.race.classList.add('off'); ui.rope.classList.add('off'); return; }
+  const show = live() && (B.depth > 8 || (B.rope && B.deepest > 8)), done = B.done; ui.map.classList.toggle('off', !(show || done)); ui.race.classList.toggle('off', !(live() && B.depth > 6 && !document.body.classList.contains('hud-minimal'))); const out = canRope(), low = !out && (lowT = (lowT ?? 0) - dt) < 0 ? (lowT = .5, lowO = JT.lowest()) : out ? lowO = null : lowO; ui.rope.classList.toggle('off', !low || !!B.rope); document.body.classList.toggle('burrow', out);
+  if (low) { const k = label('impulse 9', '9'), t = `DIVE ${metres(low.d)}`; if (ui.key.textContent !== k) ui.key.textContent = k; const w = ui.rope.lastElementChild; if (w.textContent !== t) w.textContent = t; }
   if (ui.map.classList.contains('off') || (mapT -= dt) > 0) return; mapT = .08;
-  const m = S.man, n = B.note, locked = B.drill && m.pitch < -SNAP; ui.head.textContent = n ? n.text : locked ? '▼ CENTER LOCKED' : ZONES[z][1]; ui.map.classList.toggle('flash', !!n);
-  if (!show) { ui.depth.textContent = metres(done.km * 1000); ui.speed.textContent = 'of rock'; ui.way.textContent = `Out the other side of ${done.name}`; draw(done.pts, done.R, true, null); return; }
+  const m = S.man, n = B.note, locked = B.drill && m.pitch < -SNAP, key = S.F.b?.key || 'earth';
+  planetLayers(key);
+  const frac = FL.depthFrac(B.depth), Lcur = layerAt(key, frac), layerTag = `L${Lcur.idx + 1} · ${Lcur.short}`;
+  ui.head.textContent = n ? n.text : locked ? '▼ CENTER LOCKED' : layerTag;
+  ui.head.style.color = n ? '#ffce54' : Lcur.idx === 9 ? '#ff5a5a' : '#eaf6ff';
+  ui.map.classList.toggle('flash', !!n);
+  if (!show) { ui.depth.textContent = metres(done.km * 1000); ui.speed.textContent = ''; ui.way.textContent = done.name; draw(done.pts, done.R, true, null, null, key, 9); return; }
   ui.depth.textContent = '▼ ' + metres(B.depth); ui.speed.textContent = B.drill ? `${metres(B.drill.speed)}/s` : '';
   const L = B.trail; let back = 0; for (let i = 1; i < L.length; i++) back += L[i].p.distanceTo(L[i - 1].p); if (L.length) back += L.at(-1).p.distanceTo(m.pos);
-  const to = L[Math.max(0, L.length - 4)]?.p; if (to) { const a = arrow(to); ui.way.innerHTML = `<i style="transform:rotate(${a.a | 0}deg)">↑</i> WAY OUT ${metres(back * 1000)} ${a.t}`; } else ui.way.textContent = '';
+  const to = L[Math.max(0, L.length - 4)]?.p; if (to) { const a = arrow(to); ui.way.innerHTML = `<i style="transform:rotate(${a.a | 0}deg)">↑</i> ${metres(back * 1000)}`; } else ui.way.textContent = '';
   const R0 = S.F.b.R, inner = L.length && L[0].p.dot(m.pos) < 0, far = inner ? B.depth : m.pos.length() * 1000;
-  const wait = FL.eta(), when = !inner && FL.reach(S.F.b) && B.drill && Number.isFinite(wait) ? ` · ${wait > 90 ? Math.round(wait / 60) + 'm' : Math.round(wait) + 's'}` : ''; ui.goal.textContent = B.deepest > 60 ? `${inner ? 'OTHER SIDE' : 'CORE'} ${metres(far)}${when}` : `BEST ${metres(B.best)}`;
-  const pct = clamp(inner ? 100 - B.depth / (R0 * 1000) * 50 : FL.depthFrac(B.depth) * 100, 0, 100);
+  const wait = FL.eta(), when = !inner && FL.reach(S.F.b) && B.drill && Number.isFinite(wait) ? ` · ${wait > 90 ? Math.round(wait / 60) + 'm' : Math.round(wait) + 's'}` : ''; ui.goal.textContent = B.deepest > 60 ? `${inner ? 'EXIT' : 'CORE'} ${metres(far)}${when}` : `BEST ${metres(B.best)}`;
+  const pct = clamp(inner ? 100 - B.depth / (R0 * 1000) * 50 : frac * 100, 0, 100);
   ui.bar.style.width = pct + '%';
-  const T = WD.tierFor(FL.depthFrac(B.depth));
-  ui.loot.textContent = `${T.mk} · ◆ ${WD.score.gems}` + (WD.score.worms ? ` · § ${WD.score.worms}` : '');
-  // live depth race strip: surface (0%) to core (100%) with other deep drillers + timer/PB (dirty-checked, zero localStorage thrash)
+  const T = WD.tierFor(frac);
+  ui.loot.textContent = `${T.mk} · ◆${WD.score.gems}` + (WD.score.worms ? ` · §${WD.score.worms}` : '');
+  // live depth race strip: surface (0%) to core (100%) on the RIGHT edge below #bmap (never blocks chat)
   if (!ui.race.classList.contains('off')) {
-    const D0 = Math.max(1, R0 * 1000 - FL.reach(S.F.b)), myPct = Math.round(clamp(B.depth / D0 * 100, 0, 100)), pb = FL.FL.pb;
-    let sig = `${myPct}`, dots = `<i class="me" style="top:${myPct}%"><span>${myPct}%</span></i>`;
+    const myPct = Math.round(clamp(frac * 100, 0, 100)), pb = FL.FL.pb, D0 = Math.max(1, R0 * 1000 - FL.reach(S.F.b));
+    let sig = `${myPct}`, dots = `<i class="me" style="top:${myPct}%"><span>L${Lcur.idx + 1} ${myPct}%</span></i>`;
     for (const o of mp.others.values()) if (o.s && !o.away && o.body === S.F.b && o.mode === 2 && o.deep > 6) {
       const op = Math.round(clamp(o.deep / D0 * 100, 0, 100)); sig += `,${o.id}:${op}`;
-      dots += `<i class="ot" style="top:${op}%;background:${o.c}"><span>${o.name.slice(0, 8)}</span></i>`;
+      dots += `<i class="ot" style="top:${op}%;background:${o.c}"><span>${o.name.slice(0, 6)}</span></i>`;
     }
     if (sig !== raceSig) { raceSig = sig; ui.rBar.innerHTML = dots; }
-    const ts = FL.fmtTime(FL.FL.diveT) + (pb ? ` / PB ${FL.fmtTime(pb)}` : '');
+    const ts = FL.fmtTime(FL.FL.diveT) + (pb ? `/${FL.fmtTime(pb)}` : '');
     if (ts !== raceTimeSig) { raceTimeSig = ts; ui.rTime.textContent = ts; }
   }
-  draw(L.map(x => x.p).concat(m.pos), R0, B.deepest > R0 * 1000 * .02, m, L.map(x => x.d).concat(B.depth));
+  draw(L.map(x => x.p).concat(m.pos), R0, B.deepest > R0 * 1000 * .02, m, L.map(x => x.d).concat(B.depth), key, Lcur.idx);
 }
-// the map: seen from the side, depth downwards. Once the tunnel counts against the size of the world, the whole world, cut open
-function draw(P, R0, whole, you, depth) {
+// the map: renders ALL 10 unique planet layers (from layers.js) in BOTH whole-planet cross-section (10 concentric rings + crimson nuke core) and zoomed-in view (10 stacked horizontal strata bands + nuke dot)
+function draw(P, R0, whole, you, depth, bodyKey = S.F.b?.key, curIdx = 0) {
   const c = ui.cv, g = ui.g, w = c.width, h = c.height; g.clearRect(0, 0, w, h); if (P.length < 1) return;
-  const u = P[0].clone().normalize(), e = new V(); let far = 0; for (const p of P) { t1.copy(p).addScaledVector(u, -p.dot(u)); if (t1.lengthSq() > far) { far = t1.lengthSq(); e.copy(t1); } } if (far < 1e-10) e.set(0, 1, 0).cross(u); e.normalize();
-  let xy;
+  const cols = planetLayers(bodyKey);
+  const u = P[0].clone().normalize(), e = t2; let far = 0; for (const p of P) { t1.copy(p).addScaledVector(u, -p.dot(u)); if (t1.lengthSq() > far) { far = t1.lengthSq(); e.copy(t1); } } if (far < 1e-10) e.set(0, 1, 0).cross(u); e.normalize();
+  const pulse = 0.5 + 0.5 * Math.sin(clock * 7.5);
+  let xy, nx = w / 2, ny = h / 2;
   if (whole) {
-    const r = Math.min(w, h) / 2 - 16, cx = w / 2, cy = h / 2, k = r / R0; xy = p => [cx + p.dot(e) * k, cy - p.dot(u) * k];
-    const G = g.createRadialGradient(cx, cy, 0, cx, cy, r); G.addColorStop(0, '#ffe08a'); G.addColorStop(.16, '#d2641c'); G.addColorStop(.5, '#4a2416'); G.addColorStop(1, '#2b2420'); g.fillStyle = G; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.strokeStyle = '#8fb0c4'; g.lineWidth = 2; g.stroke();
-    g.setLineDash([3, 7]); g.strokeStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.moveTo(cx, cy - r); g.lineTo(cx, cy + r); g.stroke(); g.setLineDash([]);
+    const r = Math.min(w, h) / 2 - 14, cx = w / 2, cy = h / 2, k = r / R0; xy = p => [cx + p.dot(e) * k, cy - p.dot(u) * k];
+    nx = cx; ny = cy;
+    // 10 crisp concentric colored layer rings (outer crust i=0 -> crimson red center i=9)
+    for (let i = 0; i < 10; i++) {
+      const ri = r * (1 - i * 0.088);
+      const isCur = i === curIdx, isCore = i === 9;
+      g.fillStyle = isCore ? '#8e0014' : tintHex(cols[i], isCur ? 1.0 : 0.44);
+      g.beginPath(); g.arc(cx, cy, ri, 0, 7); g.fill();
+      g.strokeStyle = isCur ? '#ffffff' : isCore ? '#ff3838' : 'rgba(255,255,255,0.20)';
+      g.lineWidth = isCur ? 3.0 : isCore ? 2.2 : 1.0;
+      g.stroke();
+    }
+    // Inner glowing crimson core halo
+    const cg = g.createRadialGradient(cx, cy, 0, cx, cy, r * 0.22);
+    cg.addColorStop(0, `rgba(255,40,40,${0.85 + pulse * 0.15})`);
+    cg.addColorStop(0.55, 'rgba(210,8,20,0.45)');
+    cg.addColorStop(1, 'rgba(120,0,10,0)');
+    g.fillStyle = cg; g.beginPath(); g.arc(cx, cy, r * 0.22, 0, 7); g.fill();
+    g.strokeStyle = '#9ac6df'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
+    g.setLineDash([3, 7]); g.strokeStyle = 'rgba(255,255,255,.26)'; g.beginPath(); g.moveTo(cx, cy - r); g.lineTo(cx, cy + r); g.stroke(); g.setLineDash([]);
   } else {
-    const x = P.map(p => Math.atan2(p.dot(e), p.dot(u)) * p.length() * 1000), y = depth.map(d => Math.max(0, d)), lo = Math.min(0, ...x), hi = Math.max(0, ...x), deep = Math.max(14, ...y) * 1.12, k = Math.min((h - 44) / deep, (w - 36) / Math.max(14, hi - lo)), cx = w / 2 - (lo + hi) / 2 * k, top = 22;
-    for (let i = 0; i < 6; i++) { const at = top + ZONES[i][0] * k; if (at > h) break; const col = ZONES[i][3].map(v => v * 62 | 0); g.fillStyle = `rgb(${col.map(v => v + 12)})`; g.fillRect(0, at, w, h - at); }
+    const x = P.map(p => Math.atan2(p.dot(e), p.dot(u)) * p.length() * 1000), y = depth.map(d => Math.max(0, d));
+    const lo = Math.min(0, ...x), hi = Math.max(0, ...x), deep = Math.max(14, ...y) * 1.15;
+    const top = 18, bot = h - 8, bandH = (bot - top) / 10;
+    // 10 stacked horizontal strata bands matching the planet's 10 unique colors
+    for (let i = 0; i < 10; i++) {
+      const by = top + i * bandH, isCur = i === curIdx, isCore = i === 9;
+      g.fillStyle = isCore ? '#8e0014' : tintHex(cols[i], isCur ? 0.96 : 0.42);
+      g.fillRect(0, by, w, bandH + 0.5);
+      if (isCur) {
+        g.strokeStyle = '#ffffff'; g.lineWidth = 2;
+        g.strokeRect(1, by + 1, w - 2, bandH - 2);
+      } else {
+        g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(0, by, w, 1);
+      }
+      // Subtle L1..L10 tick label on left edge
+      g.fillStyle = isCur ? '#ffffff' : 'rgba(255,255,255,0.52)';
+      g.font = '800 11px monospace'; g.textAlign = 'left';
+      g.fillText(`L${i + 1}`, 6, by + bandH * 0.68);
+    }
+    // Glowing crimson bar wash over Layer 10
+    const cg = g.createLinearGradient(0, bot - bandH * 1.4, 0, bot);
+    cg.addColorStop(0, 'rgba(255,20,20,0)'); cg.addColorStop(1, `rgba(255,30,30,${0.55 + pulse * 0.25})`);
+    g.fillStyle = cg; g.fillRect(0, bot - bandH * 1.4, w, bandH * 1.4);
     g.strokeStyle = '#7fd68a'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, top); g.lineTo(w, top); g.stroke();
+    nx = w / 2; ny = bot - bandH * 0.5;
+    const k = Math.min((bot - top) / deep, (w - 56) / Math.max(14, hi - lo)), cx = w / 2 + 12 - (lo + hi) / 2 * k;
     let i = 0; xy = () => { const j = i++; return [cx + x[j] * k, top + y[j] * k]; };
   }
   const Q = P.map(xy), stroke = (col, width, dash, off = 0) => { g.strokeStyle = col; g.lineWidth = width; g.setLineDash(dash); g.lineDashOffset = off; g.beginPath(); Q.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.stroke(); g.setLineDash([]); };
-  g.lineCap = g.lineJoin = 'round'; stroke('rgba(0,0,0,.75)', 13, []); stroke('#f26822', 7, []); if (you) stroke('#eafff0', 3, [5, 13], clock * 46 % 18);          // the dashes run toward the way out
+  g.lineCap = g.lineJoin = 'round'; stroke('rgba(0,0,0,.75)', 11, []); stroke('#f26822', 6, []); if (you) stroke('#eafff0', 2.5, [5, 13], clock * 46 % 18);          // the dashes run toward the way out
   const dot = (q, r, f) => { g.fillStyle = f; g.beginPath(); g.arc(q[0], q[1], r, 0, 7); g.fill(); };
-  dot(Q[0], 9, '#56f09a'); g.fillStyle = '#04140b'; g.font = '800 12px monospace'; g.textAlign = 'center'; g.fillText('⌂', Q[0][0], Q[0][1] + 4);
-  if (you) { const q = Q.at(-1); if (whole) for (const p of WD.blips()) dot(xy(p), 4, '#ff3a6a'); dot(q, 8 + Math.sin(clock * 7) * 1.5, '#fff'); dot(q, 4.5, '#f26822'); } else dot(Q.at(-1), 9, '#ffce54');
+  // Glowing nuke dot dead in the center of Layer 10
+  dot([nx, ny], 11 + pulse * 4, `rgba(255,35,35,${0.28 + pulse * 0.2})`);
+  dot([nx, ny], 6.5, '#ff2020');
+  dot([nx, ny], 3, '#ffdf6e');
+  dot(Q[0], 8, '#56f09a'); g.fillStyle = '#04140b'; g.font = '800 11px monospace'; g.textAlign = 'center'; g.fillText('⌂', Q[0][0], Q[0][1] + 4);
+  if (you) { const q = Q.at(-1); if (whole) for (const p of WD.blips()) dot(xy(p), 3.5, '#ff3a6a'); dot(q, 7 + Math.sin(clock * 7) * 1.4, '#fff'); dot(q, 4, '#f26822'); } else dot(Q.at(-1), 8, '#ffce54');
 }
 // ----------------------------------------------------------------
 export function init(w) {
   world = w; try { B.best = +localStorage.getItem(BEST) || 0; } catch { }
   const css = document.createElement('style'); css.textContent = `#bdark{position:fixed;inset:0;pointer-events:none;opacity:0;--edge:24,12,4;background:radial-gradient(ellipse 72% 66% at 50% 52%,rgba(var(--edge),0) 28%,rgba(var(--edge),.72) 72%,rgba(var(--edge),.97) 100%)}
-body:has(#bmap:not(.off)) #axes{visibility:hidden}#bmap{position:fixed;right:var(--pad);top:14px;width:236px;z-index:3;pointer-events:none;background:rgba(5,11,20,.82);border:1px solid var(--line2);border-radius:6px;padding:8px 9px 9px;font:500 10px/1.5 "JetBrains Mono",monospace;color:#bcd7e8}
-#bmap header{font-weight:800;letter-spacing:.2em;color:#9dbdd0;white-space:nowrap}#bmap.flash header{color:#ffce54;animation:bflash .34s steps(2,end) 4}@keyframes bflash{50%{opacity:.15}}
-#bmap .d{display:flex;justify-content:space-between;align-items:baseline;margin:1px 0 4px}#bmap .d b{font-size:25px;line-height:1.15;color:#eaf6ff;font-weight:800;font-variant-numeric:tabular-nums}#bmap .d span{color:#f9a46a}
-#bmap canvas{display:block;width:216px;height:176px;border-radius:4px;background:#0a1b2b}#bmap .w{margin-top:6px;color:#56f09a;font-weight:800;min-height:15px}#bmap .w i{display:inline-block;font-style:normal;font-size:14px;line-height:12px}
-#bmap u{display:block;height:4px;margin:5px 0 3px;background:#16344d;border-radius:2px;text-decoration:none}#bmap u i{display:block;height:100%;width:0;border-radius:2px;background:linear-gradient(90deg,#34d6f4,#f26822,#ffce54)}#bmap .f{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;color:#9dbdd0;white-space:nowrap}#bmap .f span+span{color:#ffce54}
-#drace{position:fixed;left:var(--pad,14px);top:50%;transform:translateY(-50%);z-index:3;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:6px;font:800 9.5px "JetBrains Mono",monospace;color:#cfe4f1;text-shadow:0 1px 4px #000}
-#drace .trk{position:relative;width:8px;height:186px;border-radius:4px;background:linear-gradient(180deg,#56f09a 0%,#34d6f4 25%,#f26822 70%,#ffce54 100%);opacity:.9;box-shadow:0 0 10px rgba(0,0,0,.6)}
-#drace .trk::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(180deg,transparent 0 45px,rgba(0,0,0,.55) 45px 46.5px);border-radius:4px}
-#drace .trk i{position:absolute;left:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;border:2px solid #04101a;box-shadow:0 0 8px rgba(0,0,0,.8)}
-#drace .trk i.me{width:14px;height:14px;margin:-7px 0 0 -7px;background:#ff4fa3;border-color:#fff;z-index:2}
-#drace .trk i span{position:absolute;left:16px;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:9px;color:#eaf6ff}
-#drace .tm{font-size:10px;color:#ffce54;font-variant-numeric:tabular-nums;white-space:nowrap}
-#rope{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:9px;padding:9px 16px;font:800 12px "JetBrains Mono",monospace;letter-spacing:.16em;color:#fff;background:rgba(242,104,34,.9);border:1px solid #ffb079;border-radius:6px;box-shadow:0 3px 0 #8a3509,0 6px 18px rgba(0,0,0,.5);cursor:pointer;white-space:nowrap}#rope kbd{font:inherit;letter-spacing:0;min-width:22px;text-align:center;background:rgba(0,0,0,.3);border-radius:3px;padding:0 5px}
-body:not(.touch):has(#rope:not(.off)) #under-hint{bottom:34px}.touch #rope{bottom:auto;top:96px}.touch #rope kbd{display:none}.touch #bmap{top:auto;bottom:auto;top:138px;right:auto;left:10px;width:158px;padding:6px}.touch #bmap canvas{width:144px;height:104px}.touch #bmap .d b{font-size:18px}.touch #bmap .f{display:none}.touch #drace{display:none}
-@media(max-height:620px){#bmap canvas{height:118px}}`; document.head.append(css);
+body:has(#bmap:not(.off)) #axes{visibility:hidden}
+#bmap{position:fixed;right:var(--pad);top:12px;width:204px;z-index:3;pointer-events:none;background:rgba(5,11,20,.84);border:1px solid var(--line2);border-radius:6px;padding:7px 8px 8px;font:600 9.5px/1.35 "JetBrains Mono",monospace;color:#bcd7e8}
+#bmap header{font-weight:800;letter-spacing:.12em;color:#eaf6ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px}#bmap.flash header{color:#ffce54;animation:bflash .34s steps(2,end) 4}@keyframes bflash{50%{opacity:.15}}
+#bmap .d{display:flex;justify-content:space-between;align-items:baseline;margin:1px 0 4px}#bmap .d b{font-size:20px;line-height:1.1;color:#eaf6ff;font-weight:800;font-variant-numeric:tabular-nums}#bmap .d span{color:#f9a46a;font-size:10px}
+#bmap canvas{display:block;width:186px;height:150px;border-radius:4px;background:#0a1b2b}#bmap .w{margin-top:4px;color:#56f09a;font-weight:800;min-height:13px;font-size:10px}#bmap .w i{display:inline-block;font-style:normal;font-size:13px;line-height:11px}
+#bmap u{display:block;height:4px;margin:4px 0 3px;background:#16344d;border-radius:2px;text-decoration:none}#bmap u i{display:block;height:100%;width:0;border-radius:2px;background:linear-gradient(90deg,#34d6f4,#f26822,#ff1e1e)}#bmap .f{display:flex;flex-wrap:nowrap;justify-content:space-between;gap:0 6px;color:#9dbdd0;white-space:nowrap;font-size:9px}#bmap .f span+span{color:#ffce54}
+#drace{position:fixed;right:var(--pad,14px);top:284px;left:auto;transform:none;z-index:3;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:4px;font:800 9px "JetBrains Mono",monospace;color:#cfe4f1;text-shadow:0 1px 4px #000}
+#drace .trk{position:relative;width:8px;height:146px;border-radius:4px;background:linear-gradient(180deg,#56f09a 0%,#34d6f4 25%,#f26822 70%,#ff1e1e 100%);opacity:.95;border:1px solid rgba(255,255,255,.22);box-shadow:0 0 10px rgba(0,0,0,.65)}
+#drace .trk::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(180deg,transparent 0 13.6px,rgba(0,0,0,.55) 13.6px 14.6px);border-radius:3px}
+#drace .trk i{position:absolute;left:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;border:2px solid #04101a;box-shadow:0 0 6px rgba(0,0,0,.85)}
+#drace .trk i.me{width:13px;height:13px;margin:-6.5px 0 0 -6.5px;background:#ff4fa3;border-color:#fff;z-index:2}
+#drace .trk i span{position:absolute;right:15px;left:auto;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:8.5px;color:#eaf6ff;background:rgba(4,10,18,.68);padding:0 4px;border-radius:3px}
+#drace .tm{font-size:9px;color:#ffce54;font-variant-numeric:tabular-nums;white-space:nowrap;background:rgba(4,10,18,.55);padding:1px 4px;border-radius:3px}
+#rope{position:fixed;left:50%;bottom:68px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:8px;padding:7px 14px;font:800 11px "JetBrains Mono",monospace;letter-spacing:.14em;color:#fff;background:rgba(242,104,34,.92);border:1px solid #ffb079;border-radius:6px;box-shadow:0 3px 0 #8a3509,0 6px 18px rgba(0,0,0,.5);cursor:pointer;white-space:nowrap}#rope kbd{font:inherit;letter-spacing:0;min-width:20px;text-align:center;background:rgba(0,0,0,.3);border-radius:3px;padding:0 4px}
+body.hud-minimal #drace,body.hud-hidden #bmap,body.hud-hidden #drace,body.hud-hidden #rope{display:none!important}
+body:not(.touch):has(#rope:not(.off)) #under-hint{bottom:30px}.touch #rope{bottom:auto;top:96px}.touch #rope kbd{display:none}.touch #bmap{top:138px;right:auto;left:10px;width:152px;padding:5px}.touch #bmap canvas{width:140px;height:100px}.touch #bmap .d b{font-size:16px}.touch #bmap .f{display:none}.touch #drace{display:none}
+@media(max-height:660px){#bmap canvas{height:112px}#drace{top:246px}#drace .trk{height:110px}}`; document.head.append(css);
   const dk = Object.assign(document.createElement('div'), { id: 'bdark' }); document.querySelector('#gl').after(dk);
-  const el = Object.assign(document.createElement('div'), { id: 'bmap', className: 'off' }); el.innerHTML = '<header></header><div class="d"><b></b><span></span></div><canvas width="432" height="352"></canvas><div class="w"></div><u><i></i></u><div class="f"><span></span><span></span></div>';
-  const rc = Object.assign(document.createElement('div'), { id: 'drace', className: 'off' }); rc.innerHTML = '<span>SURF</span><div class="trk"></div><span>CORE</span><div class="tm">00:00</div>';
+  const el = Object.assign(document.createElement('div'), { id: 'bmap', className: 'off' }); el.innerHTML = '<header></header><div class="d"><b></b><span></span></div><canvas width="372" height="300"></canvas><div class="w"></div><u><i></i></u><div class="f"><span></span><span></span></div>';
+  const rc = Object.assign(document.createElement('div'), { id: 'drace', className: 'off' }); rc.innerHTML = '<span>L1</span><div class="trk"></div><span>NUKE</span><div class="tm">00:00</div>';
   const rp = Object.assign(document.createElement('button'), { id: 'rope', className: 'off' }); rp.innerHTML = '<kbd>9</kbd><span>DIVE BACK DOWN</span>'; rp.dataset.a = 'rope'; rp.addEventListener('pointerdown', e => e.stopPropagation()); document.body.append(el, rc, rp);
   const q = s => el.querySelector(s), f = el.querySelectorAll('.f span'); ui = { dark: dk, map: el, race: rc, rBar: rc.querySelector('.trk'), rTime: rc.querySelector('.tm'), rope: rp, key: rp.querySelector('kbd'), head: q('header'), depth: q('.d b'), speed: q('.d span'), cv: q('canvas'), g: q('canvas').getContext('2d'), way: q('.w'), bar: q('u i'), goal: f[0], loot: f[1] };
   WD.init(w); FK.init(w); FL.init(w); JT.init(M.hud); DH.init(w.scene, w.hide, () => window.AX?.action('hooktap'));
