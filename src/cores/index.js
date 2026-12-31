@@ -399,7 +399,7 @@ export function update(dt) {
   treasure(c, dt); panelFor(c, l, under && walking);
 }
 function deepDown(dt, b, def, P, walking, me) {
-  if (mark) mark.style.display = 'none'; const W = DG.field(b); if (!W) return away();
+  const W = DG.field(b); if (!W) return away();
   let c = CO.cores.get(def.key); if (!c) CO.cores.set(def.key, c = plan(def, b, P));
   if (c.added !== W.F) { for (const s of c.shapes) W.F.add(s); W.sv++; c.added = W.F; }
   if (CO.cur && CO.cur !== c) hide(CO.cur); CO.cur = c;
@@ -409,9 +409,21 @@ function deepDown(dt, b, def, P, walking, me) {
   // falling in at full speed you would go past the heart and out the other side: the middle takes the speed off
   if (walking && S.man.air && far < c.R * 2.5) { const m = S.man, most = 9 + Math.max(0, far - c.R) * .3; if (m.vz < -most * 32) m.vz = -most * 32; const h = m.v.length(); if (h > most * 32) m.v.multiplyScalar(most * 32 / h); }
   place(c);
+  if (walking && !c.inside) centerMarker(def, b, far, top); else if (mark) mark.style.display = 'none';
   if (walking) { ambient(c, l, near, dt); if (near) creatures(c, l, dt); if (!said.has(def.key + 'below') && top < 3 && S.ui !== false) { said.add(def.key + 'below'); hud.toast(`${def.name}: at the heart of ${b.name}`, 'Dig straight down, anywhere. Its core is at the very middle of the world.'); } } else quiet();
   gouge(c); if (c.vis) draw(c, l, near, walking, dt);
   treasure(c, dt); panelFor(c, l, walking && top > 4);
+}
+function centerMarker(def, b, far, top) {
+  if (!mark) return; if (S.ui === false || S.navAlt > 120) return void (mark.style.display = 'none');
+  const dist = Math.max(0, far - def.chamber.R), D = Math.max(1, b.R * 1000 - def.chamber.R), pct = clamp(Math.round((1 - dist / D) * 100), 0, 100);
+  const v = toW(t1.copy(M.camF).negate(), new V()).multiplyScalar(1000), q = v.clone().applyMatrix4(M.cam.matrixWorldInverse), behind = q.z > -.1;
+  v.project(M.cam);
+  let x = behind ? (q.x < 0 ? -0.9 : 0.9) : clamp(v.x, -.9, .9), y = behind ? -.78 : clamp(v.y, -.82, .78);
+  mark.style.display = 'block'; mark.style.left = clamp((x + 1) * 50, 8, 92) + '%'; mark.style.top = (1 - y) * 50 + '%';
+  mark.style.color = def.chamber.heart?.color || '#ffce54';
+  const txt = top > 4 ? `◆ CORE ${length(dist)} (${pct}%)` : `▼ CORE ${length(dist)} · DIG DOWN`;
+  if (mark.textContent !== txt) mark.textContent = txt;
 }
 const length = m => m < 2000 ? `${Math.round(m)} m` : m < 1e5 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000).toLocaleString('en-US')} km`;
 function draw(c, l, under, walking, dt) {

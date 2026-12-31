@@ -7,6 +7,41 @@ const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, R = Math.random, t1 = ne
 export const score = { gems: 0, worms: 0 }; try { Object.assign(score, JSON.parse(localStorage.getItem('axle.loot')) || {}); } catch { }
 export const loot = n => { score.gems += n; save(); };
 const save = () => { try { localStorage.setItem('axle.loot', JSON.stringify(score)); } catch { } };
+// ---------------------------------------------------------------- permanent gem upgrades & automatic depth tiers (Mk.I - Mk.V)
+export const UPGRADES = [
+  { id: 'speed', name: 'TURBO BIT', desc: '+18% drill speed', costs: [15, 35, 70, 120, 200] },
+  { id: 'width', name: 'WIDE BORE', desc: '+16% tunnel width', costs: [15, 35, 70, 120, 200] },
+  { id: 'cool', name: 'CRYO JACKET', desc: 'cooler & longer boost', costs: [12, 30, 60, 100, 175] },
+  { id: 'magnet', name: 'ORE MAGNET', desc: '+28% ore grab reach', costs: [12, 30, 60, 100, 175] },
+  { id: 'luck', name: 'RELIC RADAR', desc: 'faster relic & geode drops', costs: [20, 45, 85, 140, 220] },
+];
+export const upgrades = { speed: 0, width: 0, cool: 0, magnet: 0, luck: 0 };
+try { Object.assign(upgrades, JSON.parse(localStorage.getItem('axle.upgrades')) || {}); } catch { }
+const saveUp = () => { try { localStorage.setItem('axle.upgrades', JSON.stringify(upgrades)); } catch { } };
+export const upCost = id => { const u = UPGRADES.find(x => x.id === id), l = upgrades[id] || 0; return u && l < u.costs.length ? u.costs[l] : Infinity; };
+export const canAffordAny = () => UPGRADES.some(u => score.gems >= upCost(u.id));
+export function buyUpgrade(id) {
+  const c = upCost(id); if (!Number.isFinite(c) || score.gems < c) return { ok: false, cost: c, level: upgrades[id] || 0 };
+  score.gems -= c; upgrades[id] = (upgrades[id] || 0) + 1; save(); saveUp(); SFX.gem(score.gems + 5);
+  return { ok: true, level: upgrades[id], cost: upCost(id) };
+}
+export const upStats = () => ({
+  speedMul: 1 + (upgrades.speed || 0) * .18,
+  widthMul: 1 + (upgrades.width || 0) * .16,
+  heatMul: Math.max(.35, 1 - (upgrades.cool || 0) * .14),
+  coolMul: 1 + (upgrades.cool || 0) * .25,
+  magnetMul: 1 + (upgrades.magnet || 0) * .28,
+  luckMul: 1 + (upgrades.luck || 0) * .22,
+});
+export const TIERS = [
+  { idx: 0, mk: 'MK.I', at: 0, name: 'STOCK DRILL', speed: 1, width: 1, cool: 1, magnet: 1 },
+  { idx: 1, mk: 'MK.II', at: .10, name: 'OVERCLOCKED BIT', speed: 1.22, width: 1.08, cool: 1.2, magnet: 1.1 },
+  { idx: 2, mk: 'MK.III', at: .30, name: 'MAGMA AUGER', speed: 1.48, width: 1.18, cool: 1.35, magnet: 1.25 },
+  { idx: 3, mk: 'MK.IV', at: .55, name: 'CORE RIPPER', speed: 1.80, width: 1.28, cool: 1.5, magnet: 1.45 },
+  { idx: 4, mk: 'MK.V', at: .80, name: 'PLANET SPLITTER', speed: 2.20, width: 1.40, cool: 1.7, magnet: 1.75 },
+];
+export const tierFor = frac => { let t = TIERS[0]; for (const x of TIERS) if (frac >= x.at) t = x; return t; };
+export const veinMult = frac => frac >= .65 ? 10 : frac >= .35 ? 5 : frac >= .10 ? 2 : 1;
 let grp, world, spores, T = [], body = null, clock = 0, drilled = 0, next = { gem: 3, deco: 2, worm: 14, eyes: 9, curio: 30, big: 160 }, idle = 3, beat = 2, drip = 4;
 const HUE = [[0xffb45a, 0xc58f55], [0x8fb8ff, 0x9aa7c8], [0x38e8ff, 0x7df3ff], [0xff4fc4, 0xff8fd8], [0xa76bff, 0xc4a0ff], [0xff7a1a, 0xffa050], [0xffd860, 0xffe89a]];          // per zone: crystals, spores
 export function init(w) {

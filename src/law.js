@@ -1,8 +1,8 @@
 // law.js v1.1 - how long it takes to dig to the middle of a world, in numbers only: no page needed, so it can be tested (test/law.test.mjs)
 // The drill goes V0 metres a second at the top and faster the deeper it is, and slows down again for the last stretch, so that nobody shoots past a chamber of a hundred metres at a thousand metres a second.
-// How much faster is worked out for each world, so that the way down takes SLOW minutes if you only hold the trigger. Whoever keeps the flow up (flow.js: ore, overdrive, relics) goes two to three times as fast, with a friend beside them: 30 to 40 minutes. Played through in real time by test/play/fulldig.mjs
-export const V0 = 3.6, SLOW = 104, SMALL = .7, NEAR = .055;     // m/s, minutes, what part of that a tiny moon takes, how the last stretch is taken (metres a second per metre left)
-// how many holes of a world are kept. One person makes some 3300 on the way to a core: with 4000 two friends lost the way in, and out, behind them. This is enough for four. The server and the game must agree
+// How much faster is worked out for each world, so that the way down takes SLOW minutes if you only hold the trigger. Whoever keeps the flow up (flow.js: ore, overdrive, surge, upgrades, relics) goes 2-3x as fast: ~2-3 minutes to the core!
+export const V0 = 8.5, SLOW = 6.0, SMALL = .65, NEAR = .18;     // m/s, minutes, what part of that a tiny moon takes, how the last stretch is taken (metres a second per metre left)
+// how many holes of a world are kept. One person makes a few hundred on the way to a core; this easily holds dozens of players and huge caverns. The server and the game must agree
 export const HOLES = b => b === 'gnosis' ? 4000 : 20000;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), made = new Map();
 export const minutes = R => SLOW * (SMALL + (1 - SMALL) * clamp((Math.log10(Math.max(1, R)) - 1) / 2.3, 0, 1));          // R km: up to 10 km the shortest, from 2000 km on the longest
@@ -17,4 +17,4 @@ export const paceAt = (R, under, to = Infinity) => V0 + Math.min(law(R) * Math.m
 export const sizeAt = (R, under, to) => clamp(1.7 + 1.6 * (paceAt(R, under, to) - V0), 1.7, 60000) / 1000;          // km: the radius of the tunnel. Wider as it gets faster, so that the walls always go by at the same rate
 // the guns. How big a hole one makes on the way to the middle of a world, metres. w: how it compares with a rocket, since: seconds since the last one. Steady rockets go down about as fast as the drill does by itself
 export const WEIGHT = { 2: 1, 26: 1, 12: 2, 24: 2, 9: 1.2, 8: .5, 17: .4, 30: 3.4 };
-export function bite(R, k, under, to, since) { const w = WEIGHT[k] || 1, small = Math.min(9, 3.4 * w); if (under < 25) return small; const v = paceAt(R, under, to); return Math.max(.9, Math.min(v * .8 * clamp(since, .1, 2.6) * Math.min(1.9, w), Math.max(small, sizeAt(R, under, to) * 1700 * w), 8 + Math.max(0, to) * .35)); }
+export function bite(R, k, under, to, since) { const w = WEIGHT[k] || 1, small = Math.min(9, 3.4 * w); if (under < 25) return small; const v = paceAt(R, under, to); return Math.max(.9, Math.min(v * .9 * clamp(since, .1, 2.6) * Math.min(2.1, w), Math.max(small, sizeAt(R, under, to) * 1850 * w), 8 + Math.max(0, to) * .35)); }

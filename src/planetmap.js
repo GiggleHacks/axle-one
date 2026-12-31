@@ -6,6 +6,9 @@ import { dirOf } from './ephem.js';
 import * as F from './fmt.js';
 import * as FI from './find.js';
 import { mp } from './mp.js';
+import * as WD from './deep.js';
+import * as FLOW from './flow.js';
+import { WORLDS } from './cores/worlds/index.js';
 const Y = new THREE.Vector3(0, 1, 0), tq = new THREE.Quaternion();
 
 const V = THREE.Vector3, QU = THREE.Quaternion;
@@ -125,6 +128,23 @@ export class PlanetMap3D {
     const shaftLine = new THREE.Line(shaftGeo, new THREE.LineBasicMaterial({ color: 0xd088ff, transparent: true, opacity: 0.7 }));
     this.coreGrp.add(coreSolid, coreMesh, shaftLine);
     this.root.add(this.coreGrp);
+
+    // Planet core beacon (visible on EVERY solid world with a core, not just Gnosis)
+    this.anyCoreGrp = new THREE.Group();
+    this.anyCoreMat = new THREE.MeshBasicMaterial({ color: 0xffc845, transparent: true, opacity: 0.72, depthTest: false, depthWrite: false });
+    this.anyCoreMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), this.anyCoreMat);
+    this.anyCoreMesh.renderOrder = 8;
+    this.anyCoreRingMat = new THREE.MeshBasicMaterial({ color: 0xffe59a, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false });
+    this.anyCoreRing = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.62, 36), this.anyCoreRingMat);
+    this.anyCoreRing.renderOrder = 9;
+    this.anyCoreGrp.add(this.anyCoreMesh, this.anyCoreRing);
+    this.root.add(this.anyCoreGrp);
+
+    // Direct guide line from player straight down to the planet's center (CORE)
+    this.coreLineGeo = new THREE.BufferGeometry().setFromPoints([new V(), new V()]);
+    this.coreLine = new THREE.Line(this.coreLineGeo, new THREE.LineDashedMaterial({ color: 0xffce54, dashSize: 0.03, gapSize: 0.02, transparent: true, opacity: 0.85, depthTest: false }));
+    this.coreLine.renderOrder = 7;
+    this.root.add(this.coreLine);
 
     // Global X / Y / Z axes through center (in body-local frame, rotated to match universe in frame)
     this.axesGrp = new THREE.Group();
@@ -275,15 +295,21 @@ export class PlanetMap3D {
     const b = S.F.b || S.nav;
     if (b && b.key !== this.bodyKey) {
       this.bodyKey = b.key;
-      this.R = b.R || 1;
+      this.R = Math.max(0.01, b.R || 1);
       this.tunnelSig = '';
     }
     this.coreGrp.visible = b?.key === 'gnosis';
+    const def = b && WORLDS[b.key];
+    this.anyCoreGrp.visible = !!b && b.key !== 'gnosis' && !b.gas && b.type !== 'star' && (!!def || b.type === 'planet' || b.type === 'moon');
+    const cCol = def?.chamber?.heart?.color || '#ffc845';
+    this.anyCoreMat.color.set(cCol);
+    this.anyCoreRingMat.color.set(cCol);
     if (b) {
       const col = b.d?.color ? new THREE.Color(...b.d.color) : new THREE.Color(0x1f5f82);
       this.shellMat.color.copy(col);
     }
     this.applyXray();
+    this.mountShop();
     if (S.under > 2) this.centerOnMe();
     else this.wholePlanet();
     this.dist = this.distT * 1.15;
@@ -292,6 +318,37 @@ export class PlanetMap3D {
 
   close() {
     this.active = false;
+    if (this.shop) this.shop.classList.add('off');
+  }
+
+  mountShop() {
+    if (!document.body) return;
+    if (!this.shop) {
+      const css = document.createElement('style');
+      css.textContent = `#dshop{position:fixed;right:24px;bottom:84px;z-index:55;width:248px;background:rgba(6,13,22,.92);border:1px solid #28597f;border-radius:8px;padding:10px;font:600 10.5px/1.35 "JetBrains Mono",monospace;color:#d6e9f6;box-shadow:0 12px 34px rgba(0,0,0,.65);pointer-events:auto}#dshop.off{display:none}#dshop header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #16344d}#dshop header b{font-size:11.5px;color:#fff;letter-spacing:.12em}#dshop header span{color:#ffce54;font-weight:800}#dshop button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:5px;padding:6px 8px;border:1px solid #1f4a6b;border-radius:5px;background:#0a1929;color:#cfe4f1;font:inherit;cursor:pointer;text-align:left}#dshop button:hover:not(:disabled){border-color:#56f09a;background:#10293d;color:#fff}#dshop button:disabled{opacity:.48;cursor:default}#dshop button small{display:block;font-size:9.5px;color:#7fa3ba;font-weight:500}#dshop button em{font-style:normal;font-weight:800;color:#ffce54;white-space:nowrap}`;
+      document.head.append(css);
+      const el = Object.assign(document.createElement('div'), { id: 'dshop' });
+      el.addEventListener('pointerdown', e => e.stopPropagation());
+      el.addEventListener('wheel', e => e.stopPropagation());
+      document.body.append(el);
+      this.shop = el;
+    }
+    this.shop.classList.remove('off');
+    this.renderShop();
+  }
+
+  renderShop() {
+    if (!this.shop) return;
+    const T = WD.tierFor(FLOW.depthFrac(S.under));
+    this.shop.innerHTML = `<header><b>DRILL SHOP · ${T.mk}</b><span>◆ ${WD.score.gems}</span></header>` +
+      WD.UPGRADES.map(u => {
+        const lv = WD.upgrades[u.id] || 0, c = WD.upCost(u.id), max = !Number.isFinite(c), ok = !max && WD.score.gems >= c;
+        return `<button data-up="${u.id}" ${ok ? '' : 'disabled'}><div><b>${u.name}</b> <span style="color:#56f09a">Lv.${lv}/${u.costs.length}</span><small>${u.desc}</small></div><em>${max ? 'MAX' : `◆ ${c}`}</em></button>`;
+      }).join('');
+    this.shop.querySelectorAll('[data-up]').forEach(btn => btn.addEventListener('click', () => {
+      const r = WD.buyUpgrade(btn.dataset.up);
+      if (r.ok) this.renderShop();
+    }));
   }
 
   rebuildTunnels(b) {
@@ -407,6 +464,21 @@ export class PlanetMap3D {
     this.plumbGeo.setFromPoints([pn.clone(), top.clone()]);
     this.plumbLine.computeLineDistances();
 
+    // Direct dashed line from player straight to core center (0,0,0) + pulsing core marker
+    this.coreLine.visible = this.anyCoreGrp.visible || this.coreGrp.visible;
+    if (this.coreLine.visible) {
+      this.coreLineGeo.setFromPoints([pn.clone(), new V(0, 0, 0)]);
+      this.coreLine.computeLineDistances();
+    }
+    if (this.anyCoreGrp.visible) {
+      const cr = Math.max((WORLDS[b.key]?.chamber?.R || 60) / 1000 / this.R, this.dist * 0.022);
+      const beat = 1 + 0.14 * Math.sin(time * 4.5);
+      this.anyCoreMesh.scale.setScalar(cr * beat);
+      this.anyCoreRing.quaternion.copy(this.cam.quaternion);
+      this.anyCoreRing.scale.setScalar(cr * (1.25 + ((time * 0.6) % 1) * 1.1));
+      this.anyCoreRingMat.opacity = (1 - ((time * 0.6) % 1)) * 0.9;
+    }
+
     // Align global axes inside planet map with universe X/Y/Z
     if (b.qInv) this.axesGrp.quaternion.copy(b.qInv);
     else this.axesGrp.quaternion.identity();
@@ -459,6 +531,10 @@ export class PlanetMap3D {
     if (b.key === 'gnosis') {
       tag(dirOf(80, 20, new V()).multiplyScalar(1.04), 'CORE SHAFT', '#d088ff');
       tag(new V(0, 0, 0), 'HOLLOW CORE', '#b47aff');
+    } else if (this.anyCoreGrp.visible) {
+      const chR = WORLDS[b.key]?.chamber?.R || 0;
+      const toCore = Math.max(0, p.length() * 1000 - chR);
+      tag(new V(0, 0, 0), `CORE · ${F.dist(toCore / 1000)}`, WORLDS[b.key]?.chamber?.heart?.color || '#ffce54', 1, -8);
     }
 
     // everybody else on this world, now: a dot that rings when you hear its beep, a name, how deep. Holes with somebody in them have a stake over them
