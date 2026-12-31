@@ -182,9 +182,10 @@ function arrow(to) {                                           // which way on y
   const m = S.man, up = t1.copy(m.pos).normalize(), d = to.clone().sub(m.pos).normalize(), right = t2.crossVectors(m.h, up), f = t3.copy(m.h).multiplyScalar(Math.cos(m.pitch)).addScaledVector(up, Math.sin(m.pitch)), top = t4.crossVectors(right, f), x = d.dot(right), y = d.dot(top), ahead = d.dot(f);
   return ahead > .9 ? { a: 0, t: 'AHEAD' } : ahead < -.85 ? { a: 180, t: 'BEHIND' } : { a: Math.atan2(x, y) * 180 / Math.PI, t: '' };
 }
-let lowT, lowO = null;
+let lowT, lowO = null, raceSig = '', raceTimeSig = '';
 function panel(dt, z) {
-  const show = live() && (B.depth > 8 || (B.rope && B.deepest > 8)), done = B.done; ui.map.classList.toggle('off', !(show || done) || !S.ui); ui.race.classList.toggle('off', !(live() && B.depth > 6 && S.ui)); const out = canRope(), low = !out && (lowT = (lowT ?? 0) - dt) < 0 ? (lowT = .5, lowO = JT.lowest()) : out ? lowO = null : lowO; ui.rope.classList.toggle('off', !low || !!B.rope || !S.ui); document.body.classList.toggle('burrow', out);
+  if (!S.ui) { ui.map.classList.add('off'); ui.race.classList.add('off'); ui.rope.classList.add('off'); return; }
+  const show = live() && (B.depth > 8 || (B.rope && B.deepest > 8)), done = B.done; ui.map.classList.toggle('off', !(show || done)); ui.race.classList.toggle('off', !(live() && B.depth > 6)); const out = canRope(), low = !out && (lowT = (lowT ?? 0) - dt) < 0 ? (lowT = .5, lowO = JT.lowest()) : out ? lowO = null : lowO; ui.rope.classList.toggle('off', !low || !!B.rope); document.body.classList.toggle('burrow', out);
   if (low) { const k = label('impulse 9', '9'), t = `DIVE BACK DOWN ${metres(low.d)}`; if (ui.key.textContent !== k) ui.key.textContent = k; const w = ui.rope.lastElementChild; if (w.textContent !== t) w.textContent = t; }
   if (ui.map.classList.contains('off') || (mapT -= dt) > 0) return; mapT = .08;
   const m = S.man, n = B.note, locked = B.drill && m.pitch < -SNAP; ui.head.textContent = n ? n.text : locked ? '▼ CENTER LOCKED' : ZONES[z][1]; ui.map.classList.toggle('flash', !!n);
@@ -198,16 +199,17 @@ function panel(dt, z) {
   ui.bar.style.width = pct + '%';
   const T = WD.tierFor(FL.depthFrac(B.depth));
   ui.loot.textContent = `${T.mk} · ◆ ${WD.score.gems}` + (WD.score.worms ? ` · § ${WD.score.worms}` : '');
-  // live depth race strip: surface (0%) to core (100%) with other deep drillers + timer/PB
+  // live depth race strip: surface (0%) to core (100%) with other deep drillers + timer/PB (dirty-checked, zero localStorage thrash)
   if (!ui.race.classList.contains('off')) {
-    const D0 = Math.max(1, R0 * 1000 - FL.reach(S.F.b)), myPct = clamp(B.depth / D0 * 100, 0, 100), pb = FL.getPb(S.F.b.key);
-    let dots = `<i class="me" style="top:${myPct}%"><span>${Math.round(myPct)}%</span></i>`;
+    const D0 = Math.max(1, R0 * 1000 - FL.reach(S.F.b)), myPct = Math.round(clamp(B.depth / D0 * 100, 0, 100)), pb = FL.FL.pb;
+    let sig = `${myPct}`, dots = `<i class="me" style="top:${myPct}%"><span>${myPct}%</span></i>`;
     for (const o of mp.others.values()) if (o.s && !o.away && o.body === S.F.b && o.mode === 2 && o.deep > 6) {
-      const op = clamp(o.deep / D0 * 100, 0, 100);
+      const op = Math.round(clamp(o.deep / D0 * 100, 0, 100)); sig += `,${o.id}:${op}`;
       dots += `<i class="ot" style="top:${op}%;background:${o.c}"><span>${o.name.slice(0, 8)}</span></i>`;
     }
-    ui.rBar.innerHTML = dots;
-    ui.rTime.textContent = FL.fmtTime(FL.FL.diveT) + (pb ? ` / PB ${FL.fmtTime(pb)}` : '');
+    if (sig !== raceSig) { raceSig = sig; ui.rBar.innerHTML = dots; }
+    const ts = FL.fmtTime(FL.FL.diveT) + (pb ? ` / PB ${FL.fmtTime(pb)}` : '');
+    if (ts !== raceTimeSig) { raceTimeSig = ts; ui.rTime.textContent = ts; }
   }
   draw(L.map(x => x.p).concat(m.pos), R0, B.deepest > R0 * 1000 * .02, m, L.map(x => x.d).concat(B.depth));
 }

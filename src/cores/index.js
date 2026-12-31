@@ -417,7 +417,7 @@ function deepDown(dt, b, def, P, walking, me) {
 function centerMarker(def, b, far, top) {
   if (!mark) return; if (S.ui === false || S.navAlt > 120) return void (mark.style.display = 'none');
   const dist = Math.max(0, far - def.chamber.R), D = Math.max(1, b.R * 1000 - def.chamber.R), pct = clamp(Math.round((1 - dist / D) * 100), 0, 100);
-  const v = toW(t1.copy(M.camF).negate(), new V()).multiplyScalar(1000), q = v.clone().applyMatrix4(M.cam.matrixWorldInverse), behind = q.z > -.1;
+  const v = toW(t1.copy(M.camF).negate(), t2).multiplyScalar(1000), q = t1.copy(v).applyMatrix4(M.cam.matrixWorldInverse), behind = q.z > -.1;
   v.project(M.cam);
   let x = behind ? (q.x < 0 ? -0.9 : 0.9) : clamp(v.x, -.9, .9), y = behind ? -.78 : clamp(v.y, -.82, .78);
   mark.style.display = 'block'; mark.style.left = clamp((x + 1) * 50, 8, 92) + '%'; mark.style.top = (1 - y) * 50 + '%';

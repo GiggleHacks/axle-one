@@ -163,15 +163,22 @@ export class PlanetMap3D {
     this.tunnelWireMat = new THREE.MeshBasicMaterial({ color: 0xffd07a, wireframe: true, transparent: true, opacity: 0.48, depthWrite: false });
 
     // Player trail lines (surface = cyan, underground = glowing amber)
+    this.trailSurfBuf = new Float32Array(MAX_TRAIL * 6);
     this.trailSurfGeo = new THREE.BufferGeometry();
+    const sAttr = new THREE.BufferAttribute(this.trailSurfBuf, 3); sAttr.setUsage(THREE.DynamicDrawUsage);
+    this.trailSurfGeo.setAttribute('position', sAttr); this.trailSurfGeo.setDrawRange(0, 0);
     this.trailSurfLine = new THREE.LineSegments(this.trailSurfGeo, new THREE.LineBasicMaterial({ color: 0x34d6f4, transparent: true, opacity: 0.85, depthTest: false }));
-    this.trailSurfLine.renderOrder = 6;
+    this.trailSurfLine.frustumCulled = false; this.trailSurfLine.renderOrder = 6;
     this.root.add(this.trailSurfLine);
 
+    this.trailUnderBuf = new Float32Array(MAX_TRAIL * 6);
     this.trailUnderGeo = new THREE.BufferGeometry();
+    const uAttr = new THREE.BufferAttribute(this.trailUnderBuf, 3); uAttr.setUsage(THREE.DynamicDrawUsage);
+    this.trailUnderGeo.setAttribute('position', uAttr); this.trailUnderGeo.setDrawRange(0, 0);
     this.trailUnderLine = new THREE.LineSegments(this.trailUnderGeo, new THREE.LineBasicMaterial({ color: 0xffc845, transparent: true, opacity: 0.96, depthTest: false }));
-    this.trailUnderLine.renderOrder = 7;
+    this.trailUnderLine.frustumCulled = false; this.trailUnderLine.renderOrder = 7;
     this.root.add(this.trailUnderLine);
+    this.trailSig = ''; this._pn = new V(); this._dir = new V(); this._top = new V(); this._hd = new V(); this._zero = new V(); this._axQ = new QU(); this._qTmp = new QU();
 
     // Plumb line from player straight up to planet surface overhead
     this.plumbGeo = new THREE.BufferGeometry().setFromPoints([new V(), new V()]);
@@ -297,6 +304,7 @@ export class PlanetMap3D {
       this.bodyKey = b.key;
       this.R = Math.max(0.01, b.R || 1);
       this.tunnelSig = '';
+      this.trailSig = '';
     }
     this.coreGrp.visible = b?.key === 'gnosis';
     const def = b && WORLDS[b.key];
@@ -318,7 +326,7 @@ export class PlanetMap3D {
 
   close() {
     this.active = false;
-    if (this.shop) this.shop.classList.add('off');
+    if (this.shop) { this.shop.querySelector(':focus')?.blur?.(); this.shop.classList.add('off'); }
   }
 
   mountShop() {
@@ -394,17 +402,25 @@ export class PlanetMap3D {
   }
 
   rebuildTrail(b) {
-    const arr = trails.get(b.key) || [];
-    const R = b.R || 1;
-    const surf = [], under = [];
-    for (let i = 1; i < arr.length; i++) {
+    const arr = trails.get(b.key) || [], n = arr.length, last = arr[n - 1];
+    const sig = `${b.key}:${n}:${last ? last.x.toFixed(4) + ',' + last.y.toFixed(4) + ',' + last.z.toFixed(4) : ''}`;
+    if (sig === this.trailSig) return n;
+    this.trailSig = sig;
+    const R = b.R || 1, sb = this.trailSurfBuf, ub = this.trailUnderBuf;
+    let si = 0, ui = 0;
+    for (let i = 1; i < n; i++) {
       const a = arr[i - 1], c = arr[i];
-      const target = (a.u || c.u) ? under : surf;
-      target.push(a.x / R, a.y / R, a.z / R, c.x / R, c.y / R, c.z / R);
+      if (a.u || c.u) {
+        if (ui + 6 <= ub.length) { ub[ui++] = a.x / R; ub[ui++] = a.y / R; ub[ui++] = a.z / R; ub[ui++] = c.x / R; ub[ui++] = c.y / R; ub[ui++] = c.z / R; }
+      } else {
+        if (si + 6 <= sb.length) { sb[si++] = a.x / R; sb[si++] = a.y / R; sb[si++] = a.z / R; sb[si++] = c.x / R; sb[si++] = c.y / R; sb[si++] = c.z / R; }
+      }
     }
-    this.trailSurfGeo.setAttribute('position', new THREE.Float32BufferAttribute(surf, 3));
-    this.trailUnderGeo.setAttribute('position', new THREE.Float32BufferAttribute(under, 3));
-    return arr.length;
+    this.trailSurfGeo.attributes.position.needsUpdate = true;
+    this.trailSurfGeo.setDrawRange(0, si / 3);
+    this.trailUnderGeo.attributes.position.needsUpdate = true;
+    this.trailUnderGeo.setDrawRange(0, ui / 3);
+    return n;
   }
 
   frame(dt, time, renderer) {
@@ -413,7 +429,7 @@ export class PlanetMap3D {
     if (!b) return;
     const c = this.cv, box = c.getBoundingClientRect(), w = box.width, h = box.height;
     if (w < 10) return;
-    const pr = Math.min(2, devicePixelRatio || 1);
+    const pr = Math.min(1.25, devicePixelRatio || 1);
     if (this.w !== w || this.h !== h) {
       this.w = w; this.h = h;
       renderer.setPixelRatio(pr);
@@ -424,10 +440,10 @@ export class PlanetMap3D {
       this.lb.height = h * pr;
     }
 
-    this.R = b.R || 1;
+    this.R = Math.max(0.01, b.R || 1);
     const p = (S.mode === 'WALK' || S.mode === 'EVA') ? S.man.pos : S.pos;
-    const pn = p.clone().divideScalar(this.R);
-    if (this.followMe) this.targetT.copy(pn).multiplyScalar(1 + Math.max(0, S.under) / 2000 / p.length());
+    const pn = this._pn.copy(p).divideScalar(this.R);
+    if (this.followMe) this.targetT.copy(pn).multiplyScalar(1 + Math.max(0, S.under) / 2000 / Math.max(1e-6, p.length()));
     const ease = 1 - Math.exp(-dt * 7);
     this.dist += (this.distT - this.dist) * ease;
     this.target.lerp(this.targetT, ease);
@@ -444,7 +460,7 @@ export class PlanetMap3D {
 
     const nTrail = this.rebuildTrail(b);
 
-    // Update player marker, heading arrow & surface plumb line
+    // Update player marker, heading arrow & surface plumb line (zero allocations)
     const pulse = 1 + 0.14 * Math.sin(time * 5);
     const mScale = this.dist * 0.0085;
     this.meMesh.position.copy(pn);
@@ -456,18 +472,25 @@ export class PlanetMap3D {
     this.meRing.material.opacity = 1 - ((time * 0.8) % 1);
 
     // Heading arrow
-    const hd = (S.mode === 'WALK' ? S.man.h : new V(0, 0, -1).applyQuaternion(S.q)).clone().normalize();
-    this.headGeo.setFromPoints([pn.clone(), pn.clone().addScaledVector(hd, mScale * 3.8)]);
+    const hd = (S.mode === 'WALK' ? this._hd.copy(S.man.h) : this._hd.set(0, 0, -1).applyQuaternion(S.q)).normalize();
+    const ha = this.headGeo.attributes.position.array;
+    ha[0] = pn.x; ha[1] = pn.y; ha[2] = pn.z;
+    ha[3] = pn.x + hd.x * mScale * 3.8; ha[4] = pn.y + hd.y * mScale * 3.8; ha[5] = pn.z + hd.z * mScale * 3.8;
+    this.headGeo.attributes.position.needsUpdate = true;
 
     // Radial plumb line from player up to surface (r = 1.0)
-    const dir = pn.clone().normalize(), top = dir.clone().multiplyScalar(pn.length() + Math.max(0, S.under) / 1000 / this.R);
-    this.plumbGeo.setFromPoints([pn.clone(), top.clone()]);
+    const dir = this._dir.copy(pn).normalize(), top = this._top.copy(dir).multiplyScalar(pn.length() + Math.max(0, S.under) / 1000 / this.R);
+    const pa = this.plumbGeo.attributes.position.array;
+    pa[0] = pn.x; pa[1] = pn.y; pa[2] = pn.z; pa[3] = top.x; pa[4] = top.y; pa[5] = top.z;
+    this.plumbGeo.attributes.position.needsUpdate = true;
     this.plumbLine.computeLineDistances();
 
     // Direct dashed line from player straight to core center (0,0,0) + pulsing core marker
     this.coreLine.visible = this.anyCoreGrp.visible || this.coreGrp.visible;
     if (this.coreLine.visible) {
-      this.coreLineGeo.setFromPoints([pn.clone(), new V(0, 0, 0)]);
+      const ca = this.coreLineGeo.attributes.position.array;
+      ca[0] = pn.x; ca[1] = pn.y; ca[2] = pn.z; ca[3] = 0; ca[4] = 0; ca[5] = 0;
+      this.coreLineGeo.attributes.position.needsUpdate = true;
       this.coreLine.computeLineDistances();
     }
     if (this.anyCoreGrp.visible) {

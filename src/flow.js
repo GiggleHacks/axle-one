@@ -63,9 +63,9 @@ function lay(p, r, kind) {
   const k = KIND[kind], g = new THREE.Group(), s = r * 1000, gem = new THREE.Mesh(kind === 'gas' ? G.gas : G.ore, MAT[kind]), glow = new THREE.Sprite(MAT[kind + 'G']), ring = new THREE.Mesh(G.ring, MAT[kind + 'R']); gem.scale.setScalar(s * .2); glow.scale.setScalar(s * 1.5); ring.scale.setScalar(s * .42); for (const o of [gem, glow, ring]) { o.frustumCulled = false; o.renderOrder = 9; g.add(o); } grp.add(g); FL.ores.push({ p, r, kind, g, gem, ring, t: 0, c: k.c });
 }
 const drop = o => { o.g.removeFromParent(); const i = FL.ores.indexOf(o); if (i >= 0) FL.ores.splice(i, 1); };
-function igniteSurge() {
+function igniteSurge(keepPop = false) {
   FL.surge = 0; FL.surgeT = SURGE_TIME; FL.stuck = 0; FL.heat = 0;
-  BW.note('COREBREAKER SURGE!', 3.2); pop('COREBREAKER SURGE!', '#ff7af0');
+  BW.note('COREBREAKER SURGE!', 3.2); if (!keepPop) pop('COREBREAKER SURGE!', '#ff7af0');
   snd.play('ui_zone', .95, 1.35); S.shake = Math.max(S.shake, 2.5);
 }
 function take(o) {
@@ -75,10 +75,11 @@ function take(o) {
   FL.chain++; FL.hits++; FL.last = clock; FL.best = Math.max(FL.best, FL.chain); FL.heat = Math.max(0, FL.heat - (o.kind === 'cool' ? .6 : .15)); if (o.kind === 'cool' && FL.stuck) FL.stuck = .01; S.shake = Math.max(S.shake, .5);
   const step = [0, 2, 4, 7, 9][FL.chain % 5] + 12 * Math.min(1, Math.floor(FL.chain / 5) * .5); snd.play('ui_combo', .5, 2 ** (step / 12));
   const gain = (o.kind === 'lode' ? 5 : 1) * vm; WD.loot(gain); if (o.kind === 'cool') snd.play('ui_vein', .5, 1.2);
-  if (o.kind === 'gas') { pop('SMASHED +' + gain, '#ff9df4'); }
-  else if (o.kind === 'lode') { FL.rush = 7; snd.play('ui_vein', .9, .8); S.shake = Math.max(S.shake, 1.6); BW.B.note = { text: 'MOTHER LODE', t: 3 }; pop(`MOTHER LODE +${gain}`, '#ff9df4'); }
-  else pop(FL.chain > 1 ? `x${FL.chain} (+${gain})` : `+${gain}`, o.kind === 'cool' ? '#7df1ff' : '#ffd36a');
-  if (FL.surgeT <= 0) { FL.surge = Math.min(1, FL.surge + (o.kind === 'lode' ? .45 : .14)); if (FL.surge >= 1) igniteSurge(); }
+  const willSurge = FL.surgeT <= 0 && FL.surge + (o.kind === 'lode' ? .45 : .14) >= 1;
+  if (o.kind === 'gas') pop(willSurge ? `SMASHED +${gain} → SURGE!` : 'SMASHED +' + gain, '#ff9df4');
+  else if (o.kind === 'lode') { FL.rush = 7; snd.play('ui_vein', .9, .8); S.shake = Math.max(S.shake, 1.6); BW.B.note = { text: 'MOTHER LODE', t: 3 }; pop(willSurge ? `MOTHER LODE +${gain} → SURGE!` : `MOTHER LODE +${gain}`, '#ff9df4'); }
+  else if (!willSurge) pop(FL.chain > 1 ? `x${FL.chain} (+${gain})` : `+${gain}`, o.kind === 'cool' ? '#7df1ff' : '#ffd36a');
+  if (FL.surgeT <= 0) { FL.surge = Math.min(1, FL.surge + (o.kind === 'lode' ? .45 : .14)); if (FL.surge >= 1) { igniteSurge(o.kind === 'lode' || o.kind === 'gas'); } }
 }
 function miss(o) { drop(o); if (o.kind === 'gas') { FL.hits++; return; } if (FL.chain > 1) FL.chain = Math.max(0, FL.chain - Math.max(1, Math.round(FL.chain * .25))); }
 // ---------------------------------------------------------------- the box: a hollow in the rock ahead with something huge in it. Its light comes through the rock from far off, growing; then the wall gives way and there it is. The longer without one the sooner it comes, and the first comes early
@@ -122,8 +123,8 @@ export function update(dt) {
   if (b !== FL.diveBody) { FL.diveBody = b; resetDive(); }
   if (!on) { if (FL.ores.length) for (const o of [...FL.ores]) drop(o); if (S.dead || !BW.B.depth) { FL.chain = 0; FL.box = null; FL.rush = 0; FL.surge = 0; FL.surgeT = 0; if (!BW.B.depth) resetDive(); } }
   else if (D || FL.diveT > 0) FL.diveT += dt;
-  // gentle one-time nudge when permanent gem upgrades are affordable
-  if (on && !FL.affordTip && WD.canAffordAny()) { FL.affordTip = true; BW.note(`M: DRILL SHOP (${WD.score.gems} GEMS)`, 3.2); }
+  // gentle one-time nudge when permanent gem upgrades are affordable (wait until player is digging so it doesn't interrupt entry)
+  if (on && FL.dug > 6 && !FL.affordTip && WD.canAffordAny()) { FL.affordTip = true; BW.note(`M: DRILL SHOP (${WD.score.gems} GEMS)`, 3.2); }
   // whoever digs down beside you makes you faster, and whoever is ahead of you pulls you along until you are level: friends arrive together
   FL.crew = 0; let pull = 0; if (on) for (const o of mp.others.values()) if (o.s && !o.away && o.body === b && o.mode === 2 && o.deep > 8 && o.man.distanceTo(S.man.pos) < Math.max(2, BW.size(BW.B.depth) * 60, BW.B.depth / 2000)) { FL.crew++; pull = Math.max(pull, clamp((o.deep - BW.B.depth) / (40 + BW.B.depth * .12), 0, 1)); } FL.draft += (pull - FL.draft) * (1 - Math.exp(-dt * 1.5));
   if (!D) { FL.od = 0; FL.heat = Math.max(0, FL.heat - dt / 5); FL.stuck = Math.max(0, FL.stuck - dt); FL.surgeT = Math.max(0, FL.surgeT - dt); if (FL.chain && clock - FL.last > 9) { FL.chain--; FL.last = clock - 7.5; } } else { FL.dug += dt; FL.since += dt; if (FL.dug < 45 && FL.hint < 1) FL.hint = 1; }

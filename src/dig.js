@@ -104,7 +104,7 @@ void main(){
   if(uRing > 0.){ float g = log(max(dep,1.))*55. + b.w*1.4; o += uRingC*uRing*pow(max(0.,sin(g)),24.)*(.75+.25*sin(uTime*5.-g*2.))*(1.-smoothstep(.25,.9,fwidth(g))); }          // bands of light round a burrow, closer together the higher up: you see how fast you go
   float fd = dm*uFogD; o = mix(uFogC, o, exp(-fd*fd));
   if(uHaze > 0.) for(int i = 0; i < ${NG}; i++){ float R = uGlowP[i].w; if(R <= 0.) break; vec3 P = uGlowP[i].xyz; float q = dot(P,rd), g = 1./sqrt(max(dot(P,P)-q*q, R*R*.004)); o += uGlowC[i]*uHaze*R*g*(atan((dm-q)*g)+atan(q*g))*.026*exp(-length(P)*.18/R)*mix(.2,1.,smoothstep(.35,1.5,length(P)/R)); }          // and the haze round each: how much of its light the dust on the way to the eye throws back
-  for(int i = 0; i < 4; i++){ float far = uFloodP[i].w; if(far <= 0.) continue; vec3 k = uFloodP[i].xyz - vR; float ld = length(k), x = ld/far; if(x >= 1.7) continue; o += (col+.03)*vec3(.85,.92,1.)*(max(dot(N,k/max(ld,.01)),0.)*.85+.3)*(1.7/(1.+x*x*2.6))*(1.-smoothstep(1.,1.7,x))*uExp; }          // floodlights: after the fog, which they cut through
+  if(uFloodP[0].w > 0. || uFloodP[1].w > 0. || uFloodP[2].w > 0. || uFloodP[3].w > 0.) for(int i = 0; i < 4; i++){ float far = uFloodP[i].w; if(far <= 0.) continue; vec3 k = uFloodP[i].xyz - vR; float ld = length(k), x = ld/far; if(x >= 1.7) continue; o += (col+.03)*vec3(.85,.92,1.)*(max(dot(N,k/max(ld,.01)),0.)*.85+.3)*(1.7/(1.+x*x*2.6))*(1.-smoothstep(1.,1.7,x))*uExp; }          // floodlights: after the fog, which they cut through
   gl_FragColor = vec4(o,1.);
 }` });
 }
@@ -199,7 +199,7 @@ const keep = (b, p, pad = 0) => !!D.keep?.(b, p) || (b.key === 'earth' ? kept(p)
 const ok = (b, e) => Array.isArray(e) && e.length === 6 && e.every(Number.isFinite) && !(e[5] & 1 && keep(b, { x: e[0], y: e[1], z: e[2] }, e[4] >= ROUND ? e[3] * .62 : 0)) && e[3] > .3 && e[3] <= Math.max(e[4] >= ROUND ? ballOf(900) + 5 : 65, 1000 * sizeAt(24, b.R + 12 - Math.hypot(e[0], e[1], e[2])) * 2.5);          // a stranger cannot take half a planet away with one message
 export const fresh = () => D.asked.clear();                  // joined again: ask again
 // ---------------------------------------------------------------- every picture, after the planets are drawn
-export function init(h, w) { hud = h; world = w; TEX = low ? 128 : 256; grp = new THREE.Group(); grp.visible = false; mat = shader(); D.mat = mat.uniforms; { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('normal', g.attributes.position.clone()); const m = new THREE.Mesh(g, mat); m.visible = false; grp.add(m); } w.scene.add(grp);          // never seen: it is there so warm.js learns the rock shader before the first hole
+export function init(h, w) { hud = h; world = w; TEX = 128; grp = new THREE.Group(); grp.visible = false; mat = shader(); D.mat = mat.uniforms; { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('normal', g.attributes.position.clone()); const m = new THREE.Mesh(g, mat); m.visible = false; grp.add(m); } w.scene.add(grp);          // never seen: it is there so warm.js learns the rock shader before the first hole
   w.hide.push(grp); RU.init(h, w); }
 let seen = 0, turn = 0, wasUnder = 0, blind = false;          // blind: the camera is in a hole whose wall is not there yet
 export function update(dt) {

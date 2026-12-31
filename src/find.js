@@ -10,10 +10,12 @@ function makeXray(id, c) {
   const body = new THREE.Mesh(xBodyGeo, mat), head = new THREE.Mesh(xHeadGeo, coreMat), ring = new THREE.Mesh(xRingGeo, ringMat), cone = new THREE.Mesh(xConeGeo, coneMat);
   head.position.y = .85; cone.rotation.x = -Math.PI / 2; cone.position.z = -1.1; ring.rotation.x = Math.PI / 2;
   for (const m of [body, head, ring, cone]) { m.renderOrder = 22; m.frustumCulled = false; root.add(m); }
-  const tGeo = new THREE.BufferGeometry(), tMat = new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: .65, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending });
+  const tBuf = new Float32Array(42 * 3), tGeo = new THREE.BufferGeometry(), tAttr = new THREE.BufferAttribute(tBuf, 3);
+  tAttr.setUsage(THREE.DynamicDrawUsage); tGeo.setAttribute('position', tAttr); tGeo.setDrawRange(0, 0);
+  const tMat = new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: .65, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending });
   const trail = new THREE.Line(tGeo, tMat); trail.renderOrder = 21; trail.frustumCulled = false;
   root.frustumCulled = false; grp.add(root, trail);
-  const x = { id, root, body, head, ring, cone, trail, pts: [], mat, coreMat, ringMat, coneMat, tMat, bodyKey: null };
+  const x = { id, root, body, head, ring, cone, trail, tBuf, pts: [], mat, coreMat, ringMat, coneMat, tMat, bodyKey: null };
   FI.xrays.set(id, x); return x;
 }
 function dropXray(id) {
@@ -65,14 +67,16 @@ export function update(dt) {
     x.root.scale.setScalar(sc);
     x.ring.scale.setScalar(1.3 + ((S.time * 1.2 + o.id * .3) % 1) * 1.7);
     x.ringMat.opacity = (1 - ((S.time * 1.2 + o.id * .3) % 1)) * .85;
-    x.cone.rotation.z += dt * 14; x.cone.scale.setScalar(pulse);
+    x.cone.rotation.y += dt * 14; x.cone.scale.setScalar(pulse);
     x.root.visible = true;
     const last = x.pts.at(-1);
+    if (last && last.distanceToSquared(o.man) > 1) x.pts.length = 0;          // teleported: start a fresh trail
     if (!last || last.distanceToSquared(o.man) > (.003) ** 2) { x.pts.push(o.man.clone()); if (x.pts.length > 42) x.pts.shift(); }
     if (x.pts.length > 1) {
-      const arr = new Float32Array(x.pts.length * 3);
+      const arr = x.tBuf;
       for (let i = 0; i < x.pts.length; i++) { toW(t2.copy(x.pts[i]).sub(M.camF), t2).multiplyScalar(1000); arr[i * 3] = t2.x; arr[i * 3 + 1] = t2.y; arr[i * 3 + 2] = t2.z; }
-      x.trail.geometry.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      x.trail.geometry.attributes.position.needsUpdate = true;
+      x.trail.geometry.setDrawRange(0, x.pts.length);
       x.trail.visible = true;
     } else x.trail.visible = false;
   }
