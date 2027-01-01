@@ -57,9 +57,9 @@ const MAX_HOLES = 32;
 const MAX_DIGS = 24;
 const MAX_COLLAPSE = 16;
 const PACK_SIZE = 1024;
-const maxActivePacks = () => low ? 5 : 9;
-const packLoadDist = () => low ? 2200 : 3400;
-const packDropDist = () => low ? 3400 : 4800;
+const maxActivePacks = () => low ? 3 : 9;
+const packLoadDist = () => low ? 1300 : 3400;
+const packDropDist = () => low ? 1700 : 4800;
 
 let basis = null;
 let planet = null;
@@ -239,7 +239,7 @@ function initMaterials(P) {
     uNycSouth: { value: new V(basis.sUnit[0], basis.sUnit[1], basis.sUnit[2]) },
   };
 
-  const def = { ...P.def };
+  const def = { ...P.def, ...(low ? { LITE: 1 } : {}) };
 
   // 1. Aerial Ground Relief Shader (coastline-masked, rich daylight calibration, dig craters)
   groundMat = new THREE.ShaderMaterial({
@@ -314,7 +314,7 @@ void main(){
   float ndl = max(dot(N, uSun), 0.0);
   vec3 lit = sT * ndl * 1.45 + vec3(0.42, 0.62, 0.92) * day * 0.34 + vec3(0.03, 0.04, 0.065) * (1.0 - day);
   float dk = (1.0 - smoothstep(-0.12, 0.08, s)) * uNite.y;
-  vec3 o = alb * lit + alb * (vec3(0.32, 0.22, 0.11) + streetL(vRel / uInv, N, up) * 0.55) * dk;
+  vec3 o = alb * lit + alb * (dk > 0.001 ? (vec3(0.32, 0.22, 0.11) + streetL(vRel / uInv, N, up) * 0.55) * dk : vec3(0.0));
   vec3 T, Sc = scatter(uCam, rd, dist, 0.5, T);
   float nf = uNite.y * (1.0 - smoothstep(-0.12, 0.08, s));
   T = mix(T, vec3(dot(T, vec3(0.3333))), nf * 0.82);
@@ -532,9 +532,11 @@ void main(){
     float mLum = max(0.05, dot(matTex, vec3(0.2126, 0.7152, 0.0722)));
     vec3 texturedWall = basePaint * mix(vec3(1.0), clamp(matTex * 2.0, vec3(0.35), vec3(1.65)), 0.86 * texDetail);
     // Subtle micro-normal perturbation from texture luminance for crisp sunlit brick & stone joints!
+    #ifndef LITE
     float bumpX = dFdx(mLum) * 16.0 * texDetail;
     float bumpY = dFdy(mLum) * 16.0 * texDetail;
     N = normalize(N + vec3(bumpX, bumpY, 0.0) * 0.07);
+    #endif
     basePaint = texturedWall;
   }
 
@@ -590,7 +592,13 @@ void main(){
         : (isGlassTower > 0.5 ? floor(7.0 + mod(rnd * 6.0, 6.0)) : floor(mod(rnd * 15.0, 15.0)));
 
       vec3 roomCol = vec3(0.09, 0.11, 0.13);
-      if(uSheetsReady > 0.5 && dm < 1400.0){
+      #ifdef LITE
+      const float roomD = 160.0;          // further off a room is a few pixels
+      roomCol *= 0.6 + 2.2 * h21(vec2(rnd * 91.0, 3.0));
+      #else
+      const float roomD = 1400.0;
+      #endif
+      if(uSheetsReady > 0.5 && dm < roomD){
         roomCol = sampleRoom(uRooms0, roomIdx, parallaxUv);
       }
 
@@ -609,7 +617,11 @@ void main(){
       vec3 skyHor = mix(vec3(0.07, 0.09, 0.16), vec3(0.68, 0.80, 0.94), day);
       // Reflected city skyline band near horizon
       float cityBand = smoothstep(0.18, -0.06, rUp);
+      #ifdef LITE
+      float bldgSil = 0.78;
+      #else
       float bldgSil = 0.55 + 0.45 * h21(floor(vec2(atan(R.z, R.x) * 18.0, seed * 11.0)));
+      #endif
       vec3 cityRefl = mix(vec3(0.05, 0.06, 0.09), vec3(0.24, 0.30, 0.38), day) * bldgSil;
       vec3 envRefl = mix(mix(skyHor, skyZen, pow(clamp(rUp, 0.0, 1.0), 0.6)), cityRefl, cityBand * 0.72);
       // Subtle curtain-wall glass tint (cool blue-teal on modern glass towers, neutral on historic windows)
@@ -783,7 +795,7 @@ void main(){
   }
 
   vec3 lit = sT * vec3(1.04, 1.00, 0.94) * max(dot(N, uSun), 0.0) * 1.38 + vec3(0.42, 0.62, 0.90) * day * 0.36 + vec3(0.035, 0.045, 0.07) * (1.0 - day);
-  vec3 o = alb * lit + alb * (vec3(0.28, 0.20, 0.10) + streetL(vRel / uInv, N, up) * 0.6) * dk;
+  vec3 o = alb * lit + alb * (dk > 0.001 ? (vec3(0.28, 0.20, 0.10) + streetL(vRel / uInv, N, up) * 0.6) * dk : vec3(0.0));
   vec3 X = vec3(0.0);
   if(uLamp.w > 0.0){
     vec3 lv = uLamp.xyz - vRel / uInv; float ld = length(lv);
@@ -1232,7 +1244,7 @@ function tuneRoofRGB(r, g, b) {
 }
 
 // Push buildings + rooftop mechanical penthouses & iconic Manhattan wooden water towers into one BufferGeometry
-function buildBlocksGeometry(blockList, detailed = false) {
+function buildBlocksGeometry(blockList, detailed = false, cutAt = -1) {
   const pos = [], nor = [], nyc = [], paint = [], bays = [], kindA = [], idx = [];
   let nv = 0;
   const pOut = [0, 0, 0], nOut = [0, 0, 0];
@@ -1249,6 +1261,7 @@ function buildBlocksGeometry(blockList, detailed = false) {
     return nv++;
   };
 
+  let cut = 0;
   const addBox = (cx, cz, hw, hd, y0, y1, rgb, seed, matTile) => {
     const pts = [[cx - hw, cz - hd], [cx + hw, cz - hd], [cx + hw, cz + hd], [cx - hw, cz + hd]];
     const [r, g, b] = rgb;
@@ -1271,6 +1284,7 @@ function buildBlocksGeometry(blockList, detailed = false) {
 
   for (let bi = 0; bi < blockList.length; bi++) {
     const b = blockList[bi];
+    if (bi === cutAt) cut = idx.length;
     const ring = b.ring;
     const n = ring.length >> 1;
     if (n < 3) continue;
@@ -1382,8 +1396,28 @@ function buildBlocksGeometry(blockList, detailed = false) {
   geo.setAttribute('aKind', new THREE.Float32BufferAttribute(kindA, 2));
   geo.setIndex(idx.length > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
   geo.computeBoundingSphere();
+  if (cutAt >= 0) geo.userData = { all: idx.length, cut: [0, cutAt < blockList.length ? cut : idx.length], mid: midOf(nyc) };
   return geo;
 }
+
+// ------------------------------------------------------------------ Weak graphics cards: less of everything that is far away
+// The same corners, but all those in one cell of so many metres fall together, and the triangles that are left with nothing go. Kept behind the full list in the index, drawRange picks one
+function thinned(index, nyc, nor, cell) {
+  const seat = new Map(), to = new Uint32Array(nyc.length / 3), out = [];
+  for (let i = 0; i < to.length; i++) {
+    const k = i * 3, ax = Math.abs(nor[k]), ay = Math.abs(nor[k + 1]), az = Math.abs(nor[k + 2]), side = ay > ax && ay > az ? 0 : ax > az ? 1 : 2;
+    const key = ((Math.floor(nyc[k] / cell) + 4096) * 8192 + Math.floor(nyc[k + 2] / cell) + 4096) * 1024 + (Math.floor(nyc[k + 1] / cell) & 255) * 4 + side, at = seat.get(key);
+    if (at === undefined) { seat.set(key, i); to[i] = i; } else to[i] = at;
+  }
+  for (let i = 0; i < index.length; i += 3) { const a = to[index[i]], b = to[index[i + 1]], c = to[index[i + 2]]; if (a !== b && b !== c && a !== c) out.push(a, b, c); }
+  return out;
+}
+const LOD = { lm: 700, far: 2600, tall: 40 };          // metres: landmarks are coarse from here on, of a far chunk only the houses over 40 m stay from here on
+function thinOut(camNyc) {
+  const go = (m, from) => { const u = m.userData; if (!u.cut) return; const d = Math.hypot(camNyc[0] - u.mid[0], camNyc[1] - u.mid[1], camNyc[2] - u.mid[2]) - u.mid[3]; const far = d > from * (u.far ? 1 : 1.1); if (far !== !!u.far) { u.far = far; m.geometry.setDrawRange(...(far ? u.cut : [0, u.all])); } };
+  for (const m of lmGroup?.children || []) go(m, LOD.lm); for (const c of farChunks.values()) go(c.mesh, LOD.far);
+}
+function midOf(nyc) { const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (let i = 0; i < nyc.length; i++) { const k = i % 3; if (nyc[i] < a[k]) a[k] = nyc[i]; if (nyc[i] > b[k]) b[k] = nyc[i]; } return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, Math.hypot(b[0] - a[0], b[2] - a[2]) / 2]; }
 
 // ------------------------------------------------------------------ Hand-crafted landmarks builder (far__landmarks.bin.gz)
 function buildLandmarkSquare(sq) {
@@ -1442,10 +1476,13 @@ function buildLandmarkSquare(sq) {
   geo.setAttribute('aPaint', new THREE.BufferAttribute(paint, 4));
   geo.setAttribute('aBays', new THREE.BufferAttribute(bays, 4));
   geo.setAttribute('aKind', new THREE.BufferAttribute(kindA, 2));
-  geo.setIndex(new THREE.BufferAttribute(indexArr, 1));
+  let less = null;
+  if (low && ni > 9000) { const T = thinned(indexArr, nyc, nor, 5); if (T.length < ni * 0.8) { less = new Uint32Array(ni + T.length); less.set(indexArr); less.set(T, ni); } }
+  geo.setIndex(new THREE.BufferAttribute(less || indexArr, 1));
   geo.computeBoundingSphere();
 
   const mesh = new THREE.Mesh(geo, lmMat);
+  if (less) { geo.setDrawRange(0, ni); mesh.userData = { all: ni, cut: [ni, less.length - ni], mid: midOf(nyc) }; }
   mesh.renderOrder = 1.4;
   still(mesh);
   return mesh;
@@ -1547,7 +1584,7 @@ function getTreeGeos() {
 
 function buildCanopyTrees(canopy) {
   if (!canopy || !canopy.count) return;
-  const maxTrees = low ? 6000 : 18000;
+  const maxTrees = low ? 2500 : 18000;
   const stride = Math.max(1, Math.ceil(canopy.count / maxTrees));
   const n = Math.ceil(canopy.count / stride);
   const [leafGeo, trunkGeo] = getTreeGeos();
@@ -2127,9 +2164,11 @@ async function loadFarBuildings() {
         if (!packLoaded) collider.addBlock(rec, `far:${ck}`);
         if (!replacesSet.has(rec.id)) visList.push(rec);
       }
-      const geo = buildBlocksGeometry(visList, false);
+      let at = -1; if (low) { visList.sort((a, b) => b.top - b.base - a.top + a.base); at = visList.findIndex(b => b.top - b.base < LOD.tall); if (at < 0) at = visList.length; }
+      const geo = buildBlocksGeometry(visList, false, at);
       if (geo) {
         const mesh = new THREE.Mesh(geo, bldgMat);
+        if (low) mesh.userData = geo.userData;
         mesh.renderOrder = 1.35;
         mesh.visible = !packLoaded;
         still(mesh);
@@ -2277,6 +2316,7 @@ function syncShaderUniforms(camFixed) {
   if (!sharedU || !basis) return;
   const camNyc = earthToNyc(camFixed.x, camFixed.y, camFixed.z, basis, [0, 0, 0]);
   const nowSec = S.time || 0;
+  if (low) thinOut(camNyc);
 
   if (holeDirty || collider.holes.length > 0) {
     holeDirty = false;

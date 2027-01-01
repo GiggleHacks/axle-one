@@ -1,0 +1,2 @@
+# weak.sh v1.0 - bench.mjs on the graphics built into the processor, every scene in a browser of its own: a small card can lose its picture in one scene and take the next ones with it. sh test/play/weak.sh "scenes" [flags for bench.mjs]
+cd "$(dirname "$0")/../.."; L=${1:-"orbit low street run fight town"}; shift; for k in $L; do timeout 150 node test/play/bench.mjs $k --weak --t 4000 "$@" 2>&1 | grep -vE "^scene|^no page|^$|Program Info|^Material" | cut -c1-200; done

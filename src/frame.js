@@ -1,5 +1,5 @@
 // frame.js v1.0 - what every frame costs, kept small: depth, drawing order, positions, lamps
-import * as THREE from 'three';
+import * as THREE from 'three'; import { cv } from './cvar.js';
 export const FAR = '\n#ifdef USE_REVERSED_DEPTH_BUFFER\ngl_Position.z = 0.;\n#else\ngl_Position.z = gl_Position.w*.9999998;\n#endif\n';          // for the sky: behind everything, on either kind of depth buffer
 // Depth. From 5 cm to a galaxy needs either a logarithm in every pixel, which stops the graphics card from skipping what is hidden, or a reversed float depth buffer, which does not. The second where there is one
 export const GPU = { R: null }; export function renderer(canvas, old) {
@@ -24,15 +24,16 @@ const N = 4, p = new THREE.Vector3(); export class Lamps {
     if (L.length > N) L.sort((a, b) => b[0] - a[0]); this.real.forEach((r, i) => { const q = L[i]; if (!q) { r.intensity = 0; return; } const l = q[1]; r.intensity = l.intensity; r.color.copy(l.color); r.distance = l.distance; r.decay = l.decay; r.position.set(q[2], q[3], q[4]); });
   }
 }
-// Sharpness. The picture is as sharp as the graphics card can draw it without dropping below 60 frames a second. Its own stopwatch tells how long a frame takes it, so a slow processor or a 50 Hz screen is not mistaken for a slow card. A long time alone means nothing: a card with little to do slows itself down
+// Sharpness. The picture is as sharp as the graphics card can draw it without dropping below the frames a second you aim for (r_fps, 60 as it comes). Its own stopwatch tells how long a frame takes it, so a slow processor or a 50 Hz screen is not mistaken for a slow card. A long time alone means nothing: a card with little to do slows itself down
 const BUSY = 10, LEAST = 8.5, AIM = 10.5; export class Pace {
-  constructor(R) { const gl = this.gl = R.getContext(); this.x = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.q = null; this.open = false; this.n = 0; this.gpu = 0; this.avg = 16.7; this.bad = this.good = 0; this.wait = 5; this.since = 99; }
+  constructor(R) { const gl = this.gl = R.getContext(); this.x = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.q = null; this.open = false; this.n = 0; this.gpu = 0; this.avg = 16.7; this.bad = this.good = 0; this.wait = 5; this.since = 99; this.quick = false; }
   begin() { if (!this.x || this.q || this.n++ % 6) return; this.q = this.gl.createQuery(); this.gl.beginQuery(this.x.TIME_ELAPSED_EXT, this.q); this.open = true; }
   end() { const gl = this.gl; if (this.open) { gl.endQuery(this.x.TIME_ELAPSED_EXT); this.open = false; return; } if (!this.q || !gl.getQueryParameter(this.q, gl.QUERY_RESULT_AVAILABLE)) return; if (!gl.getParameter(this.x.GPU_DISJOINT_EXT)) { const ms = Math.min(60, gl.getQueryParameter(this.q, gl.QUERY_RESULT) / 1e6); this.gpu = this.gpu ? this.gpu + (ms - this.gpu) * .2 : ms; } gl.deleteQuery(this.q); this.q = null; }
   tick(raw, dt, env, low) {                                  // raw: ms since the last frame
-    this.avg += (Math.min(100, raw) - this.avg) * .06; this.since += dt; const t = this.x, g = this.gpu, slow = this.avg > 17.6 && (!t || g > BUSY), fine = t ? g > 0 && g < LEAST : this.avg < 17.3; this.bad = slow ? this.bad + dt : Math.max(0, this.bad - dt); this.good = fine ? this.good + dt : 0; const set = v => { env.pr = Math.min(env.prMax, Math.max(.55, v)); this.bad = -.5; this.good = this.gpu = 0; };
-    if (this.bad > .65 && env.pr > .56) { if (this.since < 8) this.wait = Math.min(60, this.wait * 2); this.since = 99; set(env.pr * (t ? Math.min(.92, Math.max(.7, Math.sqrt(AIM / Math.max(1, g)))) : .85)); if (env.pr < .92) { env.bloom.enabled = false; if (env.shade) env.shade.enabled = false; } }          // sharper did not work out: drop bloom too on struggling laptops
-    else if (this.good > this.wait && env.pr < env.prMax - .01) { this.since = 0; set(env.pr * (t ? Math.min(1.15, Math.sqrt(AIM / g)) : 1.1)); }
+    this.avg += (Math.min(100, raw) - this.avg) * .06; this.since += dt; if (this.avg < 15.5) this.quick = true;          // a screen that shows more than 60. Until one is seen, 60 is all there can be, and a soft picture would not help
+    const t = this.x, g = this.gpu, k = 60 / (cv.r_fps || 60), ms = this.quick ? 1000 / (cv.r_fps || 60) : Math.max(16.67, 1000 / (cv.r_fps || 60)), slow = this.avg > ms * 1.056 && (!t || g > BUSY * k), fine = t ? g > 0 && g < LEAST * k : this.avg < ms * 1.038, least = Math.min(env.prMax, k < 1 ? .36 : .55); this.bad = slow ? this.bad + dt : Math.max(0, this.bad - dt); this.good = fine ? this.good + dt : 0; const set = v => { env.pr = Math.min(env.prMax, Math.max(least, v)); this.bad = -.5; this.good = this.gpu = 0; };
+    if (this.bad > .65 && env.pr > least + .01) { if (this.since < 8) this.wait = Math.min(60, this.wait * 2); this.since = 99; set(env.pr * (t ? Math.min(.92, Math.max(.7, Math.sqrt(AIM * k / Math.max(1, g)))) : .85)); if (env.pr < .92) env.soft = true; }          // sharper did not work out: drop bloom too on struggling laptops
+    else if (this.good > this.wait && env.pr < env.prMax - .01) { this.since = 0; set(env.pr * (t ? Math.min(1.15, Math.sqrt(AIM * k / g)) : 1.1)); }
   }
 }
 // One big picture made of n x n small ones, each put on the graphics card by itself as it arrives. Sending it all at once held the game up

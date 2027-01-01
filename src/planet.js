@@ -96,12 +96,19 @@ const mercLat = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) / D, mercY = la
 const col = c => new V(...c);
 
 const tmpS = new THREE.Vector3();
+// how much of the sun the air takes away at the ground under the camera: the same sum as sunTau in glsl.js, for the light shaders (LITE)
+function sunTau(u) {
+  const A = u.uAtm.value, c = u.uCam.value, l = c.length() || 1, r = Math.max(1.00005, Math.min(l, 1.0005)), h = r - 1, m = c.dot(u.uSun.value) / l, O = u.uOzCol.value; if (!u.uSunI.value) return;
+  const chap = (x, c) => { const k = Math.sqrt(Math.PI / 2 * x); if (c >= 0) return k / ((k - 1) * c + 1); const s = Math.sqrt(Math.max(0, 1 - c * c)); return Math.min(2 * k * Math.sqrt(s) * Math.exp(Math.min(60, x - x * s)) - k / ((k - 1) * -c + 1), 1e6); };
+  const a = Math.exp(-h / A.y) * A.y * chap(r / A.y, m), b = Math.exp(-h / A.z) * A.z * chap(r / A.z, m), o = O.y * Math.min(1, Math.max(0, (O.x + O.y - h) / (2 * O.y))) * Math.min(chap(r / A.y, m), 40);
+  u.uSTau.value.copy(u.uBR.value).multiplyScalar(a).addScaledVector(u.uBM.value, 1.1 * b).addScaledVector(u.uBO.value, o);
+}
 export class Planet {
   constructor(b) {
     this.b = b; const d = b.d, k = b.key; this.group = new THREE.Group(); this.group.matrixAutoUpdate = true; this.kind = b.type === 'star' ? 'sun' : d.gas ? 'gas' : 'rock';
     const a = ATM[k], R = b.R; this.atm = a; const inv = v => col(v).multiplyScalar(R);
     this.u = {
-      uSun: { value: new V(1, 0, 0) }, uCam: { value: new V() }, uInv: { value: 1 }, uMap: { value: d.tex ? tex(this.kind === 'sun' ? 'sun' : d.tex) : white() }, uNight: { value: k === 'earth' ? tex('earth_night') : white() }, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 0 }, uTileTint: { value: col(IMG[k]?.tint || [1, 1, 1]) },
+      uSun: { value: new V(1, 0, 0) }, uSTau: { value: new V() }, uCam: { value: new V() }, uInv: { value: 1 }, uMap: { value: d.tex ? tex(this.kind === 'sun' ? 'sun' : d.tex) : white() }, uNight: { value: k === 'earth' ? tex('earth_night') : white() }, uTile: { value: white() }, uTileT: { value: new THREE.Vector4(0, 0, 1, 1) }, uTileOn: { value: 0 }, uTileB: { value: white() }, uTileBT: { value: new THREE.Vector4(0, 0, 1, 1) }, uMatch: { value: 0 }, uMatchL: { value: 0 }, uTileTint: { value: col(IMG[k]?.tint || [1, 1, 1]) },
       uDetT: { value: detTex }, uDetA: { value: 0 }, uBump: { value: k === 'earth' ? .35 : 1 }, uTime: { value: 0 }, uAmb: { value: .012 }, uShine: { value: new THREE.Vector4(0, 1, 0, 0) }, uSea: { value: k === 'earth' ? 1 : 0 }, uGas: { value: 0 }, uFade: { value: 1 }, uTint: { value: col((d.color || d.look || [1, 1, 1]).map(x => d.color ? x ** 2.2 * .3 : x)) }, uNorth: { value: new V(0, 1, 0) },
       uRing: { value: new THREE.Vector4(1, 2, 0, 0) }, uRingT: { value: null }, uThin: { value: 0 }, uCol: { value: col(rich(b.T)) }, uSunSoft: { value: 0 }, uSite: { value: new THREE.Matrix4() }, uSiteS: { value: new THREE.Vector2() }, uLamp: { value: new THREE.Vector4() }, ...TORCH, uNite: { value: new THREE.Vector2(1, 0) }, uExp: { value: k === 'earth' ? .92 : 1 },
       uBR: { value: a ? inv(a.r) : new V() }, uBM: { value: a ? inv(a.m) : new V() }, uBO: { value: a?.o ? inv(a.o) : new V() }, uAtm: { value: new THREE.Vector4(a ? 1 + a.top / R : 1, a ? a.H / R : 1, a ? a.HM / R : 1, a ? a.g : 0) }, uSunI: { value: a ? a.I : 0 }, uOz: { value: 0 }, uHz: { value: col(a?.hz || [1, 1, 1]) }, uOzCol: { value: new V(25 / R, 15 / R, 0) },
@@ -235,7 +242,7 @@ export class Planet {
   sag(n, a, b) { const c = n.w / N; return c * c * (a * (1 - a) + b * (1 - b)) / 2 / this.b.R; }        // flat triangles sit slightly below the true sphere
   update(rel, s, sunDir, camFixed, alt, see, now, time, opt) {
     const b = this.b, R = b.R, u = this.u, g = this.group; g.position.copy(rel).multiplyScalar(1000 * s); g.scale.setScalar(1000 * s); g.quaternion.copy(b.q);
-    u.uCam.value.copy(rel).multiplyScalar(-1 / R); u.uInv.value = 1 / (R * 1000 * s); u.uSun.value.copy(sunDir); u.uTime.value = time; u.uNorth.value.set(0, 1, 0).applyQuaternion(b.q); u.uOz.value = opt.oz && b.key === 'earth' ? 1 : (b.key === 'earth' ? .012 : 0);
+    u.uCam.value.copy(rel).multiplyScalar(-1 / R); u.uInv.value = 1 / (R * 1000 * s); u.uSun.value.copy(sunDir); if (Q.steps < 10) sunTau(u); u.uTime.value = time; u.uNorth.value.set(0, 1, 0).applyQuaternion(b.q); u.uOz.value = opt.oz && b.key === 'earth' ? 1 : (b.key === 'earth' ? .012 : 0);
     u.uDetA.value = this.kind === 'sun' ? THREE.MathUtils.smoothstep(-alt, -6000, -30) : THREE.MathUtils.smoothstep(-alt, -60, -4) * (b.key === 'earth' ? .55 : .9);
     if (this.kind === 'sun') { const k = THREE.MathUtils.smoothstep(-alt, -3000, -20); u.uDetA.value = k; }
     if (this.def.BARE && b.parent && b.type === 'moon') { const e = tmpS.copy(b.parent.loc).sub(b.loc), d = e.length(); e.divideScalar(d); u.uShine.value.set(e.x, e.y, e.z, Math.min(.07, .026 * Math.sqrt((b.parent.R / d) ** 2 / 2.75e-4)) * (1 - e.dot(sunDir)) / 2); }          // light from the planet it goes round

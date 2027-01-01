@@ -10,7 +10,7 @@ onmessage = async e => {
       const w = t.w / k, h = t.h / k, d = new Uint8Array(w * h * 4 * t.n); let at = 0; if (t.n) for (const [f, n] of t.files) { const im = await createImageBitmap(await (await get('town/' + f + V)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), c = new OffscreenCanvas(w, h * n), x = c.getContext('2d', { willReadFrequently: true }); for (let i = 0; i < n; i++) x.drawImage(im, 0, i * t.h, t.w, t.h, 0, i * h, w, h); im.close(); d.set(x.getImageData(0, 0, w, h * n).data, at); at += w * h * 4 * n; }
       tex.push({ w, h, n: t.n, d });
     }
-    const props = furniture(head, a), o = { key, head, a: { ...a }, tex, light: lb, props }; for (const n of ['ppos', 'puv', 'pidx']) delete o.a[n];
+    const props = furniture(head, a), o = { key, low, head, a: { ...a }, tex, light: lb, props }; for (const n of ['ppos', 'puv', 'pidx']) delete o.a[n];
     for (const n in o.a) o.a[n] = o.a[n].slice(); postMessage(o, [lb, ...tex.map(t => t.d.buffer), ...Object.values(o.a).map(v => v.buffer), ...props.flatMap(p => Object.values(p.a).map(v => v.buffer))]);
   } catch (err) { postMessage({ key, err: String(err) }); }
 };

@@ -11,6 +11,16 @@ vec3 sunTau(vec3 p){ float r = length(p), h = max(r-1.,0.), c = dot(p,uSun)/r;
   float a = exp(-h/uAtm.y)*uAtm.y*chap(r/uAtm.y,c), b = exp(-h/uAtm.z)*uAtm.z*chap(r/uAtm.z,c);
   float o = uOzCol.y*clamp((uOzCol.x+uOzCol.y-h)/(2.*uOzCol.y),0.,1.)*min(chap(r/uAtm.y,c),40.);
   return uBR*a + uBM*1.1*b + uBO*o; }
+#ifdef LITE
+// the same for a weak graphics card, close to the ground: how strong the sun is down there is worked out once a picture (uSTau, planet.js), and the haze on the way in one go instead of step by step
+uniform vec3 uSTau;
+#define sunTau(p) uSTau
+float way(float a, float b, float H, float l){ float d = b-a; return abs(d) < H*.01 ? exp(-a/H)*l : H*(exp(-a/H)-exp(-b/H))*l/d; }
+vec3 scatter(vec3 ro, vec3 rd, float tMax, float jit, out vec3 T){
+  float a = max(length(ro)-1.,0.), b = max(length(ro+rd*tMax)-1.,0.), dr = way(a,b,uAtm.y,tMax), dm = way(a,b,uAtm.z,tMax); vec3 tau = uBR*dr + uBM*1.1*dm, at = exp(-tau*.5-uSTau); T = exp(-tau);
+  float mu = dot(rd,uSun), g = uAtm.w, g2 = g*g, pr = .0596831*(1.+mu*mu), pm = .1193662*(1.-g2)*(1.+mu*mu)/((2.+g2)*pow(max(1e-3,1.+g2-2.*g*mu),1.5));
+  return uSunI*at*(dr*uBR*(pr+.02) + dm*uBM*uHz*(pm+.012)); }
+#else
 // The nearer the end point, the fewer steps it takes. Returns in-scattered light, T = transmittance to the end point
 vec3 scatter(vec3 ro, vec3 rd, float tMax, float jit, out vec3 T){
   T = vec3(1.); float b = dot(ro,rd), c = dot(ro,ro) - uAtm.x*uAtm.x, d = b*b - c; if(d <= 0.) return vec3(0.);
@@ -22,6 +32,7 @@ vec3 scatter(vec3 ro, vec3 rd, float tMax, float jit, out vec3 T){
   T = exp(-tau); float mu = dot(rd,uSun), g = uAtm.w, g2 = g*g;
   float pr = .0596831*(1.+mu*mu), pm = .1193662*(1.-g2)*(1.+mu*mu)/((2.+g2)*pow(max(1e-3,1.+g2-2.*g*mu),1.5));
   return uSunI*(R*uBR*(pr+.02) + M*uBM*uHz*(pm+.012)) + O*uOz*vec3(.35,1.5,1.9)*22.; }
+#endif
 #else
 vec3 sunTau(vec3 p){ return vec3(0.); }
 vec3 scatter(vec3 ro, vec3 rd, float tMax, float jit, out vec3 T){ T = vec3(1.); return vec3(0.); }

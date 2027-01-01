@@ -36,7 +36,11 @@ const FRAG = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
 precision highp sampler2DArray;
-uniform vec4 uDig[${DIGS}]; uniform int uDigN; uniform sampler2DArray uTex; uniform sampler2D uLight; uniform float uInv, uTime; uniform vec4 uLamp, uTorchP[4]; uniform vec3 uTorchD[4]; uniform vec2 uNite;
+uniform vec4 uDig[${DIGS}]; uniform int uDigN; uniform sampler2DArray uTex; 
+#ifdef TWO
+uniform sampler2DArray uTex2;
+#endif
+uniform sampler2D uLight; uniform float uInv, uTime; uniform vec4 uLamp, uTorchP[4]; uniform vec3 uTorchD[4]; uniform vec2 uNite;
 varying vec3 vRel, vN, vM; varying vec2 vUv; varying float vSky; flat varying vec3 vT;
 #ifdef PROP
 varying vec3 vC;
@@ -44,6 +48,13 @@ varying vec3 vC;
 varying vec2 vL;
 #endif
 ${LAMPS}${GA.GLSL}${ATM_U}${ATM}
+vec4 pic(float l){          // the pictures of one size lie in one pile, or in two (TWO: how many are in the first)
+  #ifdef TWO
+  vec2 a = dFdx(vUv), b = dFdy(vUv); return l < TWO-.5 ? textureGrad(uTex, vec3(vUv,l), a, b) : textureGrad(uTex2, vec3(vUv,l-TWO), a, b);
+  #else
+  return texture(uTex, vec3(vUv, l));
+  #endif
+}
 void main(){
   #include <logdepthbuf_fragment>
   float scar = 0.;
@@ -51,7 +62,7 @@ void main(){
   #ifdef HOLES
   for(int i = 0; i < uHoleN; i++){ vec3 q = vM - uHoles[i].xyz; float l = length(q), k = l - bump(q/max(l,1e-3), uHoles[i])*uHoles[i].w; if(vM.z > uHoleZ[i]+.6){ if(k < 0.) discard; scar = max(scar, 1.-smoothstep(0.,5.+uHoles[i].w*.16,k)); } }
   #endif
-  vec4 t = texture(uTex, vec3(vUv, vT.x)); 
+  vec4 t = pic(vT.x); 
   #ifdef CUT
   if(t.a < .5) discard;
   #endif
@@ -70,7 +81,7 @@ void main(){
   float dk = (1.-smoothstep(-.12,.06,s))*uNite.y; o += alb*(vec3(.15,.19,.27)*.34+vec3(.10,.066,.034))*(.5+.4*max(dot(N,up),0.))*dk*sky; o += alb*streetL(vRel/uInv, N, up)*.42*dk*mix(.25,1.,sky);                                  // moonlight
   vec3 X = vec3(0.); if(uLamp.w > 0.){ vec3 lv = uLamp.xyz - vRel/uInv; float ld = length(lv); X += vec3(1.,.95,.86)*uLamp.w*max(dot(N,lv/ld)*.8+.2,0.)*pow(max(0.,1.-ld/70.),2.)/(1.+ld*ld*.006); }
   for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 lv = uTorchP[i].xyz - vRel/uInv; float hi = step(6., uTorchP[i].w), ld = length(lv)/(1.+hi*2.); if(ld > 110.) continue; vec3 l = normalize(lv); X += vec3(1.,.94,.82)*(uTorchP[i].w-hi*6.)*smoothstep(.885-hi*.09,.975,dot(-l,uTorchD[i]))*max(dot(N,l)*.65+.35,0.)*(1.-smoothstep(55.,110.,ld))/(1.+ld*ld*.0017); }
-  o += alb*X*.3; if(vT.y > .5){ vec3 g = texture(uTex, vec3(vUv, vT.y-1.)).rgb; o += g*mix(1.1,2.2,dk); }
+  o += alb*X*.3; if(vT.y > .5){ vec3 g = pic(vT.y-1.).rgb; o += g*mix(1.1,2.2,dk); }
   vec3 T, S = scatter(uCam, rd, dist, .5, T); { float n = uNite.y*(1.-smoothstep(-.12,.06,s)); T = mix(T, vec3(dot(T,vec3(.3333))), n*.85); S += vec3(.010,.016,.030)*(1.-T)*n; }
   gl_FragColor = vec4(o*T + S, vT.z);
 }`;
@@ -133,13 +144,14 @@ class Site {
   build(d) {
     const h = d.head, a = d.a, bl = this.bl; this.cars = h.cars || []; this.H = hull(d, 0); this.M = hull(d, 1); this.top = h.box[5] + 60; this.bot = h.box[2]; GA.hook(this); this.head = h; const P = this.P;
     const light = new THREE.Texture(d.light); light.flipY = false; light.generateMipmaps = false; light.minFilter = light.magFilter = THREE.LinearFilter; light.needsUpdate = true; this.free0 = [light];
-    const T = d.tex.map(t => { if (!t.n) return null; const x = new THREE.DataArrayTexture(t.d, t.w, t.h, t.n); x.colorSpace = THREE.SRGBColorSpace; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.minFilter = THREE.LinearMipmapLinearFilter; x.magFilter = THREE.LinearFilter; x.generateMipmaps = true; x.anisotropy = 4; x.needsUpdate = true; x.onUpdate = () => { x.image.data = null; x.onUpdate = null; }; this.free0.push(x); return x; });
-    const mat = (tex, kind, prop, holes) => { const m = new THREE.ShaderMaterial({ defines: { STEPS: Math.min(8, P.def.STEPS), ATMO: 1, ...(kind === 1 ? { CUT: 1 } : {}), ...(prop ? { PROP: 1 } : {}), ...(holes ? { HOLES: GA.MAX } : {}), ...(this.falls.length ? { FALLS: this.falls.length, FALLZ: (bl.zg + 3).toFixed(1) } : {}) }, uniforms: { ...P.u, ...this.dug, ...(this.falls.length ? { uSink: this.uSink } : {}), ...(holes ? { uHoles: { value: GA.zero() }, uHoleZ: { value: new Float32Array(GA.MAX) }, uHoleN: { value: 0 } } : {}), uTex: { value: T[tex] }, uLight: { value: light } }, vertexShader: VERT, fragmentShader: FRAG, side: kind || prop ? THREE.DoubleSide : THREE.FrontSide, transparent: kind === 2, depthWrite: kind !== 2 }); this.free0.push(m); return m; }, mats = {};
+    // a pile of 16 MB or more brings some AMD drivers down (a division by zero in there, and the picture is gone): on a weak card it is cut in two
+    const pile = (t, from, n) => { const k = t.w * t.h * 4, x = new THREE.DataArrayTexture(t.d.subarray(from * k, (from + n) * k), t.w, t.h, n); x.colorSpace = THREE.SRGBColorSpace; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.minFilter = THREE.LinearMipmapLinearFilter; x.magFilter = THREE.LinearFilter; x.generateMipmaps = true; x.anisotropy = 4; x.needsUpdate = true; x.onUpdate = () => { x.image.data = null; x.onUpdate = null; }; this.free0.push(x); return x; }, T = d.tex.map(t => { if (!t.n) return null; const m = d.low ? Math.floor((2 ** 24 - 1) / (t.w * t.h * 4)) : t.n; return t.n <= m ? [pile(t, 0, t.n)] : [pile(t, 0, m), pile(t, m, t.n - m)]; });
+    const mat = (tex, kind, prop, holes) => { const m = new THREE.ShaderMaterial({ defines: { STEPS: Math.min(8, P.def.STEPS), ATMO: 1, ...(Q.steps < 10 ? { LITE: 1 } : {}), ...(T[tex][1] ? { TWO: T[tex][0].image.depth + '.' } : {}), ...(kind === 1 ? { CUT: 1 } : {}), ...(prop ? { PROP: 1 } : {}), ...(holes ? { HOLES: GA.MAX } : {}), ...(this.falls.length ? { FALLS: this.falls.length, FALLZ: (bl.zg + 3).toFixed(1) } : {}) }, uniforms: { ...P.u, ...this.dug, ...(this.falls.length ? { uSink: this.uSink } : {}), ...(holes ? { uHoles: { value: GA.zero() }, uHoleZ: { value: new Float32Array(GA.MAX) }, uHoleN: { value: 0 } } : {}), uTex: { value: T[tex][0] }, uTex2: { value: T[tex][1] || null }, uLight: { value: light } }, vertexShader: VERT, fragmentShader: FRAG, side: kind || prop ? THREE.DoubleSide : THREE.FrontSide, transparent: kind === 2, depthWrite: kind !== 2 }); this.free0.push(m); return m; }, mats = {};
     const mesh = (g, m, b, o) => { if (b) { g.boundingSphere = new THREE.Sphere(new V((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2), Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2); } else g.computeBoundingSphere(); const x = new THREE.Mesh(g, m); x.matrixAutoUpdate = false; x.renderOrder = o; this.free0.push(g); return x; }, gone = b => { b.onUpload(function () { this.array = null; }); return b; }, B = (x, n, norm) => gone(new THREE.BufferAttribute(x, n, norm));
     for (const c of h.chunks) { const g = new THREE.BufferGeometry(), [v, n] = c.v, [i, k] = c.i, s = (x, w) => x.slice(v * w, (v + n) * w); g.setAttribute('position', B(s(a.pos, 3), 3)); g.setAttribute('uv', B(s(a.uv, 2), 2)); g.setAttribute('aL', B(s(a.lm, 2), 2, true)); g.setAttribute('aT', B(s(a.tex, 2), 2)); g.setAttribute('aN', B(s(a.nor, 4), 4, true)); g.setIndex(B(bl ? rid(a, a.idx.slice(i, i + k), v, bl) : a.idx.slice(i, i + k), 1)); { const F = belongs(a, c, this.falls); if (F) g.setAttribute('aF', B(F, 1)); } const x = mesh(g, mats[c.kind * 100 + c.tex] ??= mat(c.tex, c.kind), c.box, c.kind === 2 ? 3 : 1); x.userData = { box: c.box, kind: c.kind, tex: c.tex }; this.g.add(x); }
     if (bl) { this.holed = (tex, kind) => mats['h' + (kind * 100 + tex)] ??= mat(tex, kind, 0, 1); for (const c of h.chunks) this.holed(c.tex, c.kind); this.g.add(mesh(patch(bl), this.con = mat(bl.con[0], 0, 1), null, 1)); { const f = this.falls; this.falls = []; this.heapMat = mat(bl.con[0], 0, 1); this.falls = f; } /* the rubble itself does not sink */ this.warmUp = [0, 1, 2].map(k => { const c = h.chunks.find(c => c.kind === k); if (!c) return null; const g = new THREE.BufferGeometry(), z = (n, w) => new THREE.BufferAttribute(new Float32Array(3 * w), w); for (const [n, w] of [['position', 3], ['uv', 2], ['aL', 2], ['aT', 2], ['aN', 4]]) g.setAttribute(n, z(n, w)); const x = mesh(g, this.holed(c.tex, k), null, 1); this.g.add(x); return x; }).filter(Boolean); { const g = new THREE.BufferGeometry(); for (const [n, w] of [['position', 3], ['uv', 2], ['aC', 4], ['aT', 2], ['aN', 4]]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * w), w)); const x = mesh(g, this.heapMat, null, 1); this.g.add(x); this.warmUp.push(x); } }
     this.props = new THREE.Group(); this.g.add(this.props); for (const p of d.props) { const g = new THREE.BufferGeometry(); if (this.falls.length) { const n = p.a.pos.length / 3, F = new Uint8Array(n); for (let i = 0; i < n; i++) F[i] = this.falls.findIndex(f => f.has(p.a.pos[i * 3], p.a.pos[i * 3 + 1], 14)) + 1; g.setAttribute('aF', B(F, 1)); } g.setAttribute('position', B(p.a.pos, 3)); g.setAttribute('uv', B(p.a.uv, 2)); g.setAttribute('aC', B(p.a.col, 4, true)); g.setAttribute('aT', B(p.a.aT, 2)); g.setAttribute('aN', B(p.a.nor, 4, true)); const ix = new THREE.BufferAttribute(p.a.idx, 1); g.setIndex(ix); if (bl) for (const [x, y, z, i, n] of p.r) if (z > bl.zg - 8 && bl.open(x, y)) ix.array.fill(0, i, i + n); const o = mesh(g, mat(p.tex, p.cut, 1), null, 1); o.userData.r = p.r; this.props.add(o); }
-    this.todo = [light, ...T.filter(Boolean)];
+    this.todo = [light, ...T.flat().filter(Boolean)];
   }
   // one picture a frame goes to the graphics card, then the shaders are made on the side, then the place appears: no jolt at the first look
   step() { const t = this.todo; if (!t) return; if (t.length) return R.initTexture(t.shift()); this.todo = null; const w = this.w, show = () => { if (this.w !== w || this.st !== 1) return; this.g.traverse(o => { o.matrixWorldNeedsUpdate = true; }); for (const x of this.warmUp || []) x.removeFromParent(); this.P.group.add(this.g); this.st = 2; GA.ready(this); this.changed?.(); }; const old = R.getRenderTarget(); R.setRenderTarget(TO); const p = R.compileAsync(this.g, cam, world.scene); R.setRenderTarget(old); p.then(show, show); }
