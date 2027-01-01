@@ -1,7 +1,7 @@
 // near.js v1.1 - what you see at your feet: rocks, grass, trees, footprints, shadows. Placement is seeded, so a place always looks the same.
 import * as THREE from 'three';
 import { dirOf, latOf, lonOf } from './ephem.js';
-import { tex } from './planet.js'; import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'; import * as NYC from './nyc.js';
+import { tex } from './planet.js'; import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'; import * as NYC from './nyc.js'; import { stone } from './finish.js';
 const V = THREE.Vector3, D = Math.PI / 180, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new V(), up = new V(), s3 = new V(), Y = new V(0, 1, 0), c3 = new THREE.Color();
 const hash = (a, b, c) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 2147483629); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 const samp = {}; export function albedo(b, lat, lon) {      // ground colour from the global map
@@ -14,7 +14,7 @@ function tuftGeo() { const pos = [], nor = [], col = []; for (let i = 0; i < 9; 
 export class Near {
   constructor(scene, low) {
     this.g = new THREE.Group(); scene.add(this.g); this.low = low; this.A = new V(); const inst = (g, m, n) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.count = 0; o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); this.g.add(o); return o; }; this.n = low ? 13 : 20;
-    this.rocks = inst(rockGeo(), new THREE.MeshStandardMaterial({ roughness: .95, envMapIntensity: .25 }), (this.n * 2 + 1) ** 2); this.rocks.castShadow = this.rocks.receiveShadow = true; this.trees = inst(treeGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, flatShading: true, envMapIntensity: .25 }), 625); this.trees.castShadow = true; this.tufts = inst(tuftGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide, envMapIntensity: .25 }), (low ? 25 : 45) ** 2);
+    this.rocks = inst(rockGeo(), stone(new THREE.MeshStandardMaterial({ roughness: .95, envMapIntensity: .25 })), (this.n * 2 + 1) ** 2); this.rocks.castShadow = this.rocks.receiveShadow = true; this.trees = inst(treeGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, flatShading: true, envMapIntensity: .25 }), 625); this.trees.castShadow = true; this.tufts = inst(tuftGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide, envMapIntensity: .25 }), (low ? 25 : 45) ** 2);
     const N = 24; this.N = N; this.patch = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, N, N), new THREE.ShadowMaterial({ opacity: .62, depthWrite: false })); this.patch.receiveShadow = true; this.patch.frustumCulled = false; this.patch.renderOrder = 5; this.g.add(this.patch);
     this.steps = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .5, depthWrite: false }), 260); this.steps.frustumCulled = false; this.steps.count = 0; this.steps.renderOrder = 5; scene.add(this.steps); this.fp = []; this.key = ''; this.solid = []; this.hits = []; this.gone = new Set();
   }

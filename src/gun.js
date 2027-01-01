@@ -497,6 +497,7 @@ export class Gun {
   rock(t, n, o, i, s, a) {
     if (!t.c && !(t = near.hits.find((u) => u.key === t.key))) return;
     if (t.street) return SR.hit(t, n, i, s, a);
+    if (t.stack) return mpx.stack(t, n, o, i, s, a);
     if (t.hp <= 0 || (t.hp -= n, t.hp > 0)) return;
     let r = this.vol(t.c);
     if (near.crush(t), t.tree) return this.timber(t, r);

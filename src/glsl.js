@@ -183,7 +183,16 @@ void main(){
     #else
     float dm = dist/uInv; vec4 fw = vec4(1.-smoothstep(5e3,3e4,dm),1.-smoothstep(1.2e3,8e3,dm),1.-smoothstep(200.,1500.,dm),1.-smoothstep(30.,260.,dm)); vec3 a = mix(vec3(.5),det(vDet/2048.+.31*det(vDet.yx/7300.).rg),fw.x), b = mix(vec3(.5),det(vDet/256.+.2*a.rg),fw.y), c = mix(vec3(.5),(det(vDet.yx/31.3)+det(vec2(.8*vDet.x-.6*vDet.y,.6*vDet.x+.8*vDet.y)/19.7+b.rg*.1)-1.)*.8+.5,fw.z), d = mix(vec3(.5),(det(vDet/4.1)+det(vec2(.6*vDet.x+.8*vDet.y,.6*vDet.y-.8*vDet.x)/2.9)-1.)*.8+.5,fw.w); 
     if(wet > .3){ vec3 w1 = det(vDet/64.+vec2(uTime*.011,uTime*.007)), w2 = det(vDet.yx/23.27-vec2(uTime*.02,-uTime*.013)); N = normalize(up + (e*(w1.r+w2.r-1.)+n*(w1.g+w2.g-1.))*.16*near); }
-    else { float s = (a.b-.5)*.5+(b.b-.5)*.6+(c.b-.5)*.6+(d.b-.5)*.5; float da = uDetA*(1.-.82*road)*(uMatch > 0. ? mix(1.25,.35,smoothstep(12.,220.,dm)) : 1.); col *= 1.+s*da; vec2 q = ((b.rg-.5)*.8+(c.rg-.5)*1.1+(d.rg-.5)*.9)*da*uBump; N = normalize(N + e*q.x + n*q.y); }
+    else { float s = (a.b-.5)*.5+(b.b-.5)*.6+(c.b-.5)*.6+(d.b-.5)*.5; float da = uDetA*(1.-.82*road)*(uMatch > 0. ? mix(1.25,.35,smoothstep(12.,220.,dm)) : 1.); col *= 1.+s*da; vec2 q = ((b.rg-.5)*.8+(c.rg-.5)*1.1+(d.rg-.5)*.9)*da*uBump; N = normalize(N + e*q.x + n*q.y);
+      #ifndef GAS
+      float cl = (1.-smoothstep(16.,60.,dm))*uDetA*step(uMatch,0.)*(1.-road);          // at your feet: sand with grains in it, gravel, and bare stone with layers where it is steep
+      if(cl > .01){ float steep = smoothstep(.05,.2,1.-max(dot(N,up),0.)); vec2 r1 = mat2(.8,.6,-.6,.8)*vDet, r2 = mat2(.28,.96,-.96,.28)*vDet; vec3 g1 = .5*(det(r1/2.37+b.rg*.15)+det(r2/1.61)), g2 = .5*(det(r2/.83)+det(r1/.57)); float fine = 1.-smoothstep(3.,14.,dm); col *= 1.+cl*((g1.b-.5)*.5+(g2.b-.5)*.55*fine); N = normalize(N + (e*((g1.r-.5)+(g2.r-.5)*fine)+n*((g1.g-.5)+(g2.g-.5)*fine))*cl*.5);
+        col *= 1.+cl*steep*(det(vec2(vH*900.+b.b*1.6, a.b)).b-.5)*1.1; float bed = smoothstep(.42,.66,c.b*.6+b.b*.4);
+        for(int k = 0; k < 3; k++){ float s = k == 0 ? .62 : k == 1 ? .27 : .115; float fa = cl*(1.-smoothstep(s*45.,s*130.,dm)); if(fa < .01) continue; vec2 w = (k == 1 ? r1 : r2)/s + float(k)*7.3, id = mod(floor(w),1024.), f = fract(w); vec3 r = fract(sin(vec3(dot(id,vec2(12.99,78.23)),dot(id,vec2(39.35,11.14)),dot(id,vec2(73.16,52.24))))*43758.5); if(r.x > (k == 0 ? .1 : .16)+.45*bed) continue;
+          float rad = .1+.17*r.y*r.y+.05*r.z; vec2 o = f-(.5+(r.zy-.5)*(.9-2.*rad)), su = vec2(dot(uSun,e),dot(uSun,n)); float an = atan(o.y,o.x), rr = rad*(1.+.13*sin(an*3.+r.z*9.)+.08*sin(an*5.+r.x*40.)), l = length(o), in1 = 1.-smoothstep(rr-.03,rr,l); vec2 oo = o+su*rad*.55/max(.35,dot(uSun,up)); float sh = (1.-smoothstep(rr*.75,rr*1.15,length(oo)))*(1.-in1); col *= 1.-.68*sh*fa; float h = sqrt(max(0.,1.-l*l/(rr*rr)));
+          col = mix(col, mix(vec3(dot(col,vec3(.33))),col,.7)*(.42+.5*r.z)*(.55+.5*h)*(.8+.4*g2.b), in1*fa); N = normalize(mix(N, normalize(up*(.35+h)+(e*o.x+n*o.y)/rad*.85), in1*fa*.85)); } }
+      #endif
+    }
     #endif
   }
   if(burn > 0.){ vec3 e = normalize(cross(uNorth, up)), n = cross(up, e); vec2 q = det(vDet/1.9).rg-.5; N = normalize(N + (e*q.x+n*q.y)*burn*1.3); col = mix(col, col*(.22+.5*det(vDet/1.3).b)+vec3(.012,.009,.007), burn*.9); wet *= 1.-burn; }

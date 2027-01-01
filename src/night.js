@@ -11,7 +11,7 @@ let pass = null, btn = null, on = false, shown = null, lifted = null, base = 0;
 function lift(P) { if (lifted === P) return; if (lifted) lifted.u.uAmb.value = base; lifted = P; if (P) { base = P.u.uAmb.value; P.u.uAmb.value = base * AMB; } }
 function set(v) {
   if (v === on) return; on = v; snd.play(v ? 'nvg_on' : 'nvg_off', .8);
-  if (v && !pass) { pass = new ShaderPass(PIC); env.comp.insertPass(pass, env.comp.passes.length - 1); }          // made the first time it is wanted, ahead of the output pass
+  if (v && !pass) { pass = new ShaderPass(PIC); env.comp.insertPass(pass, env.comp.passes.length - 2); }          // made the first time it is wanted, ahead of the output pass
   if (pass) pass.enabled = v; TORCH.uNV.value = v ? 1 : 0; if (!v) lift(null); if (btn) btn.classList.toggle('on', v);
 }
 export function toggle() { if (on) set(false); else if (S.dark > .5 || S.under > 3) set(true); }          // there is nothing to see with it by daylight
