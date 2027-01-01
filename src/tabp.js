@@ -41,7 +41,7 @@ function refresh() {
   Dke.textContent = `${o} PILOT${o === 1 ? "" : "S"}`, Wue.textContent = i ? "ONLINE \xB7 LIVE" : "SOLO / CONNECTING", Wue.className = i ? "tp-on" : "tp-off";
   let s = e?.name || mp.me?.name || getName() || "You", a = e?.where || (e?.body?.name ? `at ${e.body.name}` : "flying"), r = [`<div class="tp-row me"><i style="background:${ww(e?.c || "#f26822")}"></i><b>${ww(s)} <em>YOU</em></b><span>${ww(a)}</span><u>${n.pts || 0} pts</u></div>`, ...t.map((l) => {
     let c = l.d < 1e30 ? ` \xB7 ${dist(l.d)}` : "", u = n.isMuted?.(l.name);
-    return `<div class="tp-row"><i style="background:${ww(l.c || "#6fd3ff")}"></i><b>${ww(l.name)}</b><span>${ww(l.where || "")}${ww(c)}</span><u>${l.pts || 0} pts</u><button class="tp-m${u ? " on" : ""}" data-tpmute="${ww(l.name)}">${u ? "UNMUTE" : "MUTE"}</button></div>`;
+    return `<div class="tp-row"><i style="background:${ww(l.c || "#6fd3ff")}"></i><b>${ww(l.name)}</b><span>${ww(l.where || "")}${ww(c)}</span><u>${l.pts || 0} pts</u><button class="tp-m" data-tpfollow="${+l.id}">FOLLOW</button><button class="tp-m${u ? " on" : ""}" data-tpmute="${ww(l.name)}">${u ? "UNMUTE" : "MUTE"}</button></div>`;
   })];
   t.length || r.push(`<div class="tp-empty">${i ? "No other pilots online right now \u2014 share the link to fly together!" : "Playing solo (multiplayer reconnects automatically)."}</div>`), Fke.innerHTML = r.join("");
 }
@@ -60,7 +60,7 @@ function init(e) {
 #tab-players .tp-off{font-size:9.5px;color:#ffce54;letter-spacing:.1em}
 #tab-players .tp-hint{margin-left:auto;font-size:9px;color:#7fa3ba;letter-spacing:.08em}
 #tab-players .tp-list{max-height:42dvh;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
-#tab-players .tp-row{display:grid;grid-template-columns:10px minmax(90px,1.2fr) minmax(90px,1.4fr) auto auto;align-items:center;gap:8px;padding:5px 8px;border-radius:5px;background:rgba(10,25,41,.68);border:1px solid rgba(31,74,107,.45)}
+#tab-players .tp-row{display:grid;grid-template-columns:10px minmax(90px,1.2fr) minmax(90px,1.4fr) auto auto auto;align-items:center;gap:8px;padding:5px 8px;border-radius:5px;background:rgba(10,25,41,.68);border:1px solid rgba(31,74,107,.45)}
 #tab-players .tp-row.me{background:rgba(20,48,74,.82);border-color:rgba(52,214,244,.55)}
 #tab-players .tp-row i{display:block;width:8px;height:8px;border-radius:50%}
 #tab-players .tp-row b{color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -77,7 +77,9 @@ function init(e) {
 #tab-players .tp-foot button{background:#34d6f4;color:#03101a;font:800 10px "JetBrains Mono",monospace;letter-spacing:.1em;padding:5px 11px;border-radius:4px;cursor:pointer;white-space:nowrap}
 #tab-players .tp-foot button:hover{background:#7be9ff}
 #tab-players .tp-msg{font-size:9.5px;margin-top:4px;min-height:13px;letter-spacing:.08em}
-`, document.head.append(t), Df = Object.assign(document.createElement("div"), { id: "tab-players", className: "off" }), Df.innerHTML = '<div class="tp-head"><b id="tp-count">1 PILOT</b><span id="tp-status" class="tp-off">SOLO</span><span class="tp-hint">TAB HIDE \xB7 F3 RENAME \xB7 KEEP PLAYING</span></div><div class="tp-list"></div><div class="tp-foot"><label for="tp-name">YOUR NAME</label><input id="tp-name" maxlength="16" autocomplete="off" placeholder="Pilot name"><button id="tp-save" type="button">SAVE</button></div><div class="tp-msg"></div>', document.body.append(Df), Dke = Df.querySelector("#tp-count"), Wue = Df.querySelector("#tp-status"), Fke = Df.querySelector(".tp-list"), N0 = Df.querySelector("#tp-name"), Lue = Df.querySelector("#tp-save"), J3 = Df.querySelector(".tp-msg"), Df.addEventListener("click", (n) => {
+`, document.head.append(t), Df = Object.assign(document.createElement("div"), { id: "tab-players", className: "off" }), Df.innerHTML = '<div class="tp-head"><b id="tp-count">1 PILOT</b><span id="tp-status" class="tp-off">SOLO</span><span class="tp-hint">TAB MAP \xB7 F3 RENAME \xB7 KEEP PLAYING</span></div><div class="tp-list"></div><div class="tp-foot"><label for="tp-name">YOUR NAME</label><input id="tp-name" maxlength="16" autocomplete="off" placeholder="Pilot name"><button id="tp-save" type="button">SAVE</button></div><div class="tp-msg"></div>', document.body.append(Df), Dke = Df.querySelector("#tp-count"), Wue = Df.querySelector("#tp-status"), Fke = Df.querySelector(".tp-list"), N0 = Df.querySelector("#tp-name"), Lue = Df.querySelector("#tp-save"), J3 = Df.querySelector(".tp-msg"), Df.addEventListener("click", (n) => {
+    let fo = n.target.closest("[data-tpfollow]");
+    if (fo) return n.stopPropagation(), toggle(false), LA.follow?.(+fo.dataset.tpfollow);
     let o = n.target.closest("[data-tpmute]");
     o && (n.stopPropagation(), LA.mute?.(o.dataset.tpmute), refresh());
   }), N0.addEventListener("pointerdown", (n) => n.stopPropagation()), N0.addEventListener("keydown", (n) => {

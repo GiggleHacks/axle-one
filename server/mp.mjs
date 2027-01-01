@@ -2,7 +2,7 @@
 // STORE (a folder, none: nothing is saved), PORT (default 8946), HOST (127.0.0.1), ORIGINS (comma list of allowed sites). nginx passes /mp here. FAST=1 makes drones come quickly, for tests.
 import * as CR from '../src/crater.js'; import { Repair, cellOf, small, WALLS, SMALL } from '../src/repair.js'; import { Front, flagAt, inCity } from '../src/front.js'; import http from 'http'; import fs from 'fs'; import path from 'path'; import { WebSocketServer } from 'ws'; import { HOT, HOT_MS, hotAt, RACES } from '../src/spots.js'; import { isBase, BASE } from '../src/poi.js'; import * as X from '../src/ripped.js'; import { HOLES } from '../src/law.js';
 const PORT = +process.env.PORT || 8946, HOST = process.env.HOST || '127.0.0.1', ORIGINS = (process.env.ORIGINS || 'https://galaxy.larrywew.fun').split(','), FAST = !!process.env.FAST;
-const TICK = 25, MID = 8, FAR = 24, CLOSE = 60, MAX = 80, PER_IP = 10, MAX_MSG = 2600, RATE = 160, IDLE = 180e3;   // ms per snapshot. People within CLOSE km get every report, the rest of the same world the newest one every MID ticks, other worlds every FAR ticks. Then the limits
+const CROWD = 12, TICK = 25, MID = 8, FAR = 24, CLOSE = 60, MAX = 80, PER_IP = 10, MAX_MSG = 2600, RATE = 160, IDLE = 180e3;   // ms per snapshot. People within CLOSE km get every report, the rest of the same world the newest one every MID ticks, other worlds every FAR ticks. Then the limits
 const COLORS = ['#ff9a63', '#6fd3ff', '#8dffb0', '#ffd75e', '#ff8fb8', '#b7a2ff', '#5ff0de', '#ffb35c', '#a8e05f', '#ff7d7d', '#86b8ff', '#f2a3ff'];
 const P = new Map(); let nid = 1, tick = 0; const num = v => typeof v === 'number' && Number.isFinite(v), D = Math.PI / 180;
 const send = (p, o) => { if (p.ws.readyState === 1 && p.ws.bufferedAmount < 262144) p.ws.send(typeof o === 'string' ? o : JSON.stringify(o)); };
@@ -133,7 +133,8 @@ const DO = {
   digs(p, m, now) { if (typeof m.b !== 'string' || now - (p.askT || 0) < 300) return; p.askT = now; pour(p, m.b, now); },
   s(p, m, now) {
     const s = m.s; if (!okState(s)) return; if (p.swap) { const { a, b, t } = p.swap, q = s.slice(4, 7); if (now > t) p.swap = null; else if (dist(q, a) < dist(q, b)) for (let i = 0; i < 7; i++) s[4 + i] = b[i]; else p.swap = null; }     // still on its way from before the ships were swapped
-    p.s = s; p.js = JSON.stringify(s); p.q.push(p.js); if (p.q.length > 6) p.q.shift(); p.ver++; p.last = now;
+    p.s = s; p.js = JSON.stringify(s); p.ver++; p.last = now; if (P.size > CROWD) { p.q.push(p.js); if (p.q.length > 6) p.q.shift(); return; }          // few people: passed on this very moment, so the wait for the next tick does not make the line uneven. A crowd gets them bundled
+    const t = `{"t":"ss","s":{"${p.id}":${p.js}}}`; for (const q of P.values()) if (q !== p && q.on && q.s && q.s[M.b] === s[M.b] && close(q, p)) post(q, t);
   },
   typ(p, m, now) { if (now < (p.typT || 0) + 2500) return; p.typT = now; all({ t: 'typ', id: p.id }, p); },          // somebody is writing a message: three dots over their head
   say(p, m, now) { const s = words(m.m); if (!s) return; p.talk = Math.min(4, p.talk + (now - p.talkT) / 1600); p.talkT = now; if (p.talk < 1 || (s === p.said && now - p.saidT < 8000)) return send(p, { t: 'slow' }); p.talk--; p.said = s; p.saidT = now; all({ t: 'say', id: p.id, m: s }); },

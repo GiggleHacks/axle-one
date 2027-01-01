@@ -1,6 +1,6 @@
 // net.js v1.0 - turns other people's late and uneven position reports into smooth movement. Knows nothing about the game, so test/net.test.mjs can run it on a pretend network
 // A report is the state array of mp.js: [0] the sender's clock in ms, 4-6 ship km, 7-10 ship attitude, 15-17 person km, 18-21 person attitude, 27 height
-const KEEP = 48, MIN = 55, MAX = 1700, REACH = 160;          // reports remembered to judge the line, least and most ms we play behind, how far past the last report we dare to guess
+const KEEP = 90, MIN = 40, MAX = 1700, REACH = 160;          // reports remembered to judge the line, least and most ms we play behind, how far past the last report we dare to guess
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), V3 = [[4, 'p', 'ep'], [15, 'm', 'em']], Q4 = [[7, 'q', 'eq'], [18, 'mq', 'emq']];
 const pch = (d0, h0, d1, h1) => { if (d0 * d1 <= 0) return 0; const a = 2 * h1 + h0, b = h1 + 2 * h0; return (a + b) / (a / d0 + b / d1); };   // a slope through a point that never overshoots
 export function slerp(o, a, i, b, j, k) {                    // o = from a[i..] to b[j..], the short way round

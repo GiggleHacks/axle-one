@@ -1,4 +1,4 @@
-import * as DEEP from './deep.js'; import * as TABP from './tabp.js';
+import * as DEEP from './deep.js'; import * as FO from './follow.js'; import * as TABP from './tabp.js';
 import { isTyping, blurName, toggle, isOpen, focusName, update, init, refresh } from './tabp.js'; import * as STALKER from './stalker.js'; import { drillProg, DRILLS, selectDrill } from './deep.js';
 // app.js v1.2 - loading, main loop, targeting, info cards, cockpit screens, sound mix
 import { TORCH } from './torchu.js'; import * as NV from './night.js'; import * as M from './main.js'; import { S, THREE, R, cam, toW, relTo, small, isPl, solid, env, touch, low, qs, VERSION } from './main.js';
@@ -16,10 +16,10 @@ function firstLook(e, t) {
   if (e === "f2" && started) return toggleMenu(), true;
   if (menuOpen()) return e === "escape" && toggleMenu(false), true;
   let k = (i) => parts(binds.get(e) || "").includes(i);
-  if (hud.isOpen) return (e === "escape" || e === "m" || k("map")) && hud.close(), true;
+  if (hud.isOpen) return (e === "escape" || e === "m" || e === "tab" || k("map")) && hud.close(), true;
   if (!started) return (e === "enter" || e === "space") && $("#go").click(), true;
-  if (e === "tab" && !chat.isOpen()) return toggle(), true;
-  if (e === "f3" && isOpen()) return focusName(), true;
+  if (e === "tab" && !chat.isOpen()) return action("Tab"), true;
+  if (e === "f3") return isOpen() ? focusName() : toggle(), true;
   if (AR.AR.open) return (e === "escape" || k("borders") || k("arsenal")) && AR.toggleDrawer(false), true;
   let o = $("#help");
   return !o.classList.contains("off") && (e === "escape" || k("help")) ? (o.classList.add("off"), true) : chat.isOpen();
@@ -150,7 +150,12 @@ function action(c) {
     case "map":
       document.exitPointerLock?.(), hud.open(S.under > 2 || S.mode === "WALK" && S.F.rot || S.mode === "WALK" && FI.digging() ? "inside" : void 0), snd.play("map", 0.8), I.k.clear();
       break;
-    case "Tab":
+    case "Tab":          // the map with the players beside it
+      document.exitPointerLock?.(), hud.tab = "pilots", hud.open(S.under > 2 || S.mode === "WALK" && FI.digging() ? "inside" : void 0), snd.play("map", 0.8), I.k.clear();
+      break;
+    case "follow":
+      S.target?.pilot && FO.start(S.target.pilot);
+      break;
     case "players":
       toggle();
       break;
@@ -310,7 +315,7 @@ function cardInfo() {
     if (b.type === 'sat') rows.push(['Altitude', F.num(b.alt) + ' km'], ['Speed', F.num(b.speed * 3600) + ' km/h'], ['Over', overName(b)]); else if (b.type === 'craft') { rows.push(['From the Sun', F.dist(b.loc.length())], ['Signal to Earth', F.light(diff(b, bodies.earth, t2).length())]); } else if (b.type === 'star' || b.type === 'bh') { rows.push(['Surface', b.type === 'bh' ? 'none' : D.temp || F.num(b.T) + ' K'], ['Width', b.pulsar || b.R < 1e4 ? F.num(b.R * 2) + ' km' : `${F.num(b.R / 695700, b.R < 7e6 ? 2 : 0)} x the Sun`]); if (b.key !== 'sun') rows.push(['From the Sun', F.dist(b.gal.length())]); } else { rows.push(['Width', F.num(b.R * 2) + ' km'], ['Gravity', `${F.num(b.g / 9.81, b.g < .3 ? 3 : 2)} of Earth's`], ['Temperature', D.temp]); if (D.day) rows.push(['One spin', F.hours(D.day)]); if (D.year) rows.push([b.type === 'moon' ? 'One orbit' : 'One year', F.days(D.year)]); if (D.moons !== undefined) rows.push(['Moons', D.moons]); }
     if (b === bodies.earth && S.nav === b && !lock) { const q = underCross(b); if (q) { const c = geo.country(q[0], q[1]); rows.length = 0; rows.push(['Pointing at', c ? c.n : geo.sea(q[0], q[1])], ['Local time', geo.localTime(q[0], q[1], S.ms).t], ['Position', F.ll(...q)]); } }
   }
-  const at = M.here(t) || (t.b && S.nav === t.b && !t.place && S.navAlt < t.b.R * 2); let act = ''; if (S.ap && lock) act = `Arriving in about ${eta()}`; else if (S.mode === 'FLY' || S.mode === 'LANDED') { if (lock && !at) act = `<button data-a="go">${touch ? '' : '[G] '}FLY THERE</button>`; else if (!lock && !touch) act = 'Click to select'; } hud.card({ name: t.name, kind }, { dist: at && d < 1e5 ? F.dist(d) + ' away' : F.dist(d) + ' away', light: d > 3e5 && !(at && d < 1e5) ? `Light takes ${F.light(d)}` : '', rows, fact: facts.length ? facts[S.fact % facts.length] : '', act, lock, brief: !!(S.ap && lock) });
+  const at = M.here(t) || (t.b && S.nav === t.b && !t.place && S.navAlt < t.b.R * 2); let act = ''; if (S.ap && lock) act = `Arriving in about ${eta()}`; else if (S.mode === 'FLY' || S.mode === 'LANDED') { if (lock && !at) act = `<button data-a="go">${touch ? '' : '[G] '}FLY THERE</button>${t.pilot ? '<button data-a="follow">FOLLOW</button>' : ''}`; else if (!lock && !touch) act = 'Click to select'; } hud.card({ name: t.name, kind }, { dist: at && d < 1e5 ? F.dist(d) + ' away' : F.dist(d) + ' away', light: d > 3e5 && !(at && d < 1e5) ? `Light takes ${F.light(d)}` : '', rows, fact: facts.length ? facts[S.fact % facts.length] : '', act, lock, brief: !!(S.ap && lock) });
 }
 const overName = b => { t2.copy(b.loc).sub(bodies.earth.loc).applyQuaternion(bodies.earth.qInv); const la = latOf(t2), lo = lonOf(t2), c = geo.country(la, lo); return c ? c.n : geo.sea(la, lo); };
 function eta() { const T = S.ap.t, d = tgD, st = T.pilot ? .05 : T.place ? T.place.alt * .1 : T.outside ? 1e18 : small(T.b) ? .01 : T.b.R * 2.5; const s = Math.max(1, Math.log(Math.max(1.2, d / st)) / .55 + (S.navAlt < 2000 ? 4 : 0)); return s < 60 ? Math.ceil(s) + ' seconds' : (s / 60).toFixed(1) + ' minutes'; }
@@ -350,7 +355,7 @@ let last = 0, scr = 0, wh = 0; const pace = new Pace(R), run = (m, dt) => { try 
   let st = { x: 0, y: 0 };
   S.racing = !!A.A.race;
   let burning = BN.step(dt);
-  S.dead > 0 ? A.deadStep(dt) : burning || OC.step(dt) || (S.mode === "FLY" ? (M.fly(dt), S.mode === "FLY" && S.vis.copy(S.q).multiply(qa.setFromEuler(eu.set((S.pitR || 0) * 0.035, 0, S.bank, "YXZ")))) : S.mode === "LANDED" ? S.bust ? BU.step(dt) : M.landed(dt) : S.mode === "WALK" ? M.walk(dt) : S.mode === "EVA" ? M.eva(dt) : (I.mx = I.my = 0, I.wheel = 0, M.measure(), S.vis.copy(S.q))), ship.fast = Math.abs(S.wr) * (S.mode === "WALK" || S.mode === "EVA" ? 0 : 1), (S.hp < 100 || S.bit || S.held) && S.time - (S.hpT || 0) > 6 && (S.hp = S.srv = 100, S.bit = S.held = 0);
+  S.dead > 0 ? A.deadStep(dt) : FO.step(dt) || burning || OC.step(dt) || (S.mode === "FLY" ? (M.fly(dt), S.mode === "FLY" && S.vis.copy(S.q).multiply(qa.setFromEuler(eu.set((S.pitR || 0) * 0.035, 0, S.bank, "YXZ")))) : S.mode === "LANDED" ? S.bust ? BU.step(dt) : M.landed(dt) : S.mode === "WALK" ? M.walk(dt) : S.mode === "EVA" ? M.eva(dt) : (I.mx = I.my = 0, I.wheel = 0, M.measure(), S.vis.copy(S.q))), ship.fast = Math.abs(S.wr) * (S.mode === "WALK" || S.mode === "EVA" ? 0 : 1), (S.hp < 100 || S.bit || S.held) && S.time - (S.hpT || 0) > 6 && (S.hp = S.srv = 100, S.bit = S.held = 0);
   let w = M.wear();
   st.x = clamp(-(S.yawR || 0) * 0.5, -1, 1), st.y = clamp((S.pitR || 0) * 0.4, -1, 1);
   let out = S.mode === "WALK" || S.mode === "EVA", idle = S.mode === "LANDED" ? 0 : 0.12;
@@ -419,7 +424,7 @@ async function main() {
   for (let S2 of [ship.root]) S2.traverse((x) => {
     x.isMesh && !x.material.transparent && (x.castShadow = true, x.receiveShadow = true);
   });
-  let r2 = { me: () => mode0() ? null : { id: mp.me?.id, name: mp.me?.name || MP.getName() || "You", c: "#f26822", where: S.where?.[0], body: S.F.b, rel: toW(S.mode === "WALK" || S.mode === "EVA" ? S.man.pos : S.pos, new V()), q: ship.root.quaternion, gal: S.F.b.root === bodies.sun ? null : relTo(bodies.sun, S.pos, new V()) }, pilots: MP.pilots, online: () => mp.on, go: (k, x) => A.go(k) || M.go(k, x), mute: chat.mute, play: () => ({ races: A.races(), clock: A.clock, pts: A.A.pts, isMuted: chat.isMuted }), dist: (S2) => Math.max(0, relTo(S2, S.pos, new V()).length() - (small(S2) ? 0 : S2.R)), here: () => {
+  let r2 = { me: () => mode0() ? null : { id: mp.me?.id, name: mp.me?.name || MP.getName() || "You", c: "#f26822", where: S.where?.[0], body: S.F.b, rel: toW(S.mode === "WALK" || S.mode === "EVA" ? S.man.pos : S.pos, new V()), q: ship.root.quaternion, gal: S.F.b.root === bodies.sun ? null : relTo(bodies.sun, S.pos, new V()) }, pilots: MP.pilots, online: () => mp.on, go: (k, x) => A.go(k) || M.go(k, x), follow: id => FO.start(id), rename: n => MP.rename(n), mute: chat.mute, play: () => ({ races: A.races(), clock: A.clock, pts: A.A.pts, isMuted: chat.isMuted }), dist: (S2) => Math.max(0, relTo(S2, S.pos, new V()).length() - (small(S2) ? 0 : S2.R)), here: () => {
     let S2 = relTo(bodies.sun, S.pos, new V());
     return S2.length() < 200 * AU ? S2 : null;
   }, closed: () => {
@@ -498,7 +503,7 @@ const mode0 = () => S.mode === 'TITLE'; function online() {
   o && (o.textContent = mp.open ? n ? `${n} pilot${n > 1 ? "s" : ""} flying right now. Join in.` : "Nobody is flying right now. Be the first." : ""), started && (t.classList.toggle("off", !mp.on), t.textContent = n > 1 ? `${n} pilots online` : "Online, only you so far"), hud?.isOpen && hud.tab === "pilots" && hud.fill(), refresh();
 }
 MP.connect();
-window.AX = { FL: FLOW, WD: DEEP, STALKER, TABP, DH, FI, JT, LA, RIP, AX, PM, WS, SND: snd, SFX, SH, RP, CH, GR, HU, CA, PE, PO, WA, EA, RO, FR, DG, BW, IM, RU, SR, NYC, BU, AP, GO, KY, BN, OC, WX, AN, MY, NE, SI, OP, POI: () => POI, GL: M.R, CR, BD, RD, HO, RN, SG, AR, MON, CO, RM, GN, MP, mp, A, chat,  sky: { GC, NGP, GCD }, S, M, con, cv, step, render, bodies, net, get world() { return world; }, get hud() { return hud; }, get sats() { return sats; }, action, Q, R, I, geo, snd, toggleMenu, jumpToPlanet, jumpToLayer, setHudMode };
+window.AX = { FO, FL: FLOW, WD: DEEP, STALKER, TABP, DH, FI, JT, LA, RIP, AX, PM, WS, SND: snd, SFX, SH, RP, CH, GR, HU, CA, PE, PO, WA, EA, RO, FR, DG, BW, IM, RU, SR, NYC, BU, AP, GO, KY, BN, OC, WX, AN, MY, NE, SI, OP, POI: () => POI, GL: M.R, CR, BD, RD, HO, RN, SG, AR, MON, CO, RM, GN, MP, mp, A, chat,  sky: { GC, NGP, GCD }, S, M, con, cv, step, render, bodies, net, get world() { return world; }, get hud() { return hud; }, get sats() { return sats; }, action, Q, R, I, geo, snd, toggleMenu, jumpToPlanet, jumpToLayer, setHudMode };
 main().catch(e => { console.error(e); $('#go').textContent = 'COULD NOT START'; $('#tk').textContent = 'This browser could not start the 3D engine. Try Chrome, Edge, Safari or Firefox with graphics acceleration turned on.'; });
 
 // ------------------------------------------------------------------ mid-game switcher / menu (#gamemenu)
