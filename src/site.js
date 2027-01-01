@@ -1,6 +1,6 @@
 // site.js v1.1 - a hand made place on the real globe: drawing it, standing in it, bumping into it. City asks it first wherever one stands.
 import * as THREE from 'three';
-import { ATM, ATM_U } from './glsl.js'; import { LAMPS } from './torchu.js'; import { Q } from './planet.js'; import { R, cam, world } from './main.js'; import { baseRadius, dirOf } from './ephem.js'; import { PLACES, MU, hides, blocks } from './sites.js'; import { hull, solid, trace, slide, floorAt, FEET } from './hull.js'; import * as GA from './gash.js'; import * as RU from './ruin.js'; import * as SR from './streets.js';
+import { ATM, ATM_U } from './glsl.js'; import { LAMPS } from './torchu.js'; import { Q } from './planet.js'; import { R, cam, world } from './main.js'; import { baseRadius, dirOf } from './ephem.js'; import { PLACES, MU, hides, blocks } from './sites.js'; import { hull, solid, trace, slide, floorAt, FEET } from './hull.js'; import * as GA from './gash.js'; import * as RU from './ruin.js'; import * as SR from './streets.js'; import { isle } from './jungle.js';
 const V = THREE.Vector3, D = Math.PI / 180, KU = MU / 1000, SP = 1 / MU / 32, t1 = new V(), t2 = new V(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), UP = 39;      // KU: km in a map unit. SP: the player counts 32 units to the metre, the map 39.4. UP: one metre
 const DIGS = 24;          // the holes in the ground a place can show at once: the nearest ones
 const RING = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)]);
@@ -158,8 +158,9 @@ function patch(bl) {
   const pos = [], uv = [], aT = [], aN = [], aC = [], ix = []; for (let j = 0; j < bl.Q; j++) for (let i = 0; i < bl.W; i++) { if (!bl.m[j * bl.W + i]) continue; let e = i; while (e < bl.W && bl.m[j * bl.W + e]) e++; const x0 = bl.x0 + i * bl.S, x1 = bl.x0 + e * bl.S, y0 = bl.y0 + j * bl.S, y1 = y0 + bl.S, n = pos.length / 3; for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) { pos.push(x, y, 5); uv.push(x / 128, y / 128); aT.push(bl.con[1], 63 * 1024); aN.push(0, 0, 127, 127); aC.push(120, 116, 108, 255); } ix.push(n, n + 1, n + 2, n, n + 2, n + 3); i = e; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aT', new THREE.Uint16BufferAttribute(aT, 2)); g.setAttribute('aN', new THREE.Int8BufferAttribute(aN, 4, true)); g.setAttribute('aC', new THREE.Uint8BufferAttribute(aC, 4, true)); g.setIndex(ix); return g;
 }
+let ISLE = null;
 export class Sites {
-  constructor(P, changed) { this.P = P; this.L = PLACES.map(p => Object.assign(new Site(p, P), { changed: () => changed(p) })); this.on = 0; }
+  constructor(P, changed) { this.P = P; this.L = PLACES.map(p => Object.assign(new (p.isle ? ISLE ||= isle(Site) : Site)(p, P), { changed: () => changed(p) })); this.on = 0; }
   // the place that is ready and lies under a position or a direction
   at(p) { if (this.on) for (const s of this.L) if (s.st === 2 && s.has(p)) return s; return null; }
   // the same, but also from just outside: m km
@@ -170,7 +171,7 @@ export class Sites {
   cuts(lat, lon) { return this.L.filter(s => s.p.cut && s.st === 2 && Math.abs(s.p.lat - lat) < .05 && Math.abs(s.p.lon - lon) < .05).map(s => s.p); }
   update(cam, now, low = Q.steps < 10) {
     this.last = now; this.watch ??= setInterval(() => { if (!document.hidden && performance.now() - this.last > 15000) { clearInterval(this.watch); this.watch = null; for (const s of this.L) if (s.st) s.drop(); } }, 5000);      // gone to another world: give the memory back
-    this.on = 0; let hole = null; for (const s of this.L) { s.step(); const d = t1.copy(cam).sub(s.c).length(); if (d < 30 && (!s.st || s.st === 3 && now > s.again)) s.load(low); else if (d > 80 && s.st === 2) s.drop(); if (s.st !== 2) continue; this.on++; s.groundCuts(cam); s.g.visible = d < 14; if (s.props) s.props.visible = d < .7; if (s.p.hole && s.g.visible) hole = s; }
+    this.on = 0; let hole = null; for (const s of this.L) { s.step(); const d = t1.copy(cam).sub(s.c).length(); if (d < 30 && (!s.st || s.st === 3 && now > s.again)) s.load(low); else if (d > 80 && s.st === 2) s.drop(); if (s.st !== 2) continue; this.on++; s.groundCuts(cam); s.g.visible = d < 14; s.tick?.(cam, d, low); if (s.props) s.props.visible = d < .7; if (s.p.hole && s.g.visible) hole = s; }
     const u = this.P.u; if (hole) { m1.makeBasis(hole.e, hole.n, hole.up).transpose(); m2.makeRotationFromQuaternion(this.P.b.qInv); m1.multiply(m2); t1.copy(cam).sub(hole.c).multiplyScalar(1000); m1.setPosition(t1.dot(hole.e), t1.dot(hole.n), t1.dot(hole.up)); u.uSite.value.copy(m1); u.uSiteS.value.set(hole.hw * 1000, hole.hh * 1000); } else u.uSiteS.value.set(0, 0);
   }
 }
