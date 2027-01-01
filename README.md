@@ -65,7 +65,7 @@ Harmless animals graze wherever you land. In the dark, things with red eyes cree
 
 `J` jumps out at any moment. In flight over a world you fall all the way down and the ship comes to you.
 
-When you are killed, your ship blows up where it is and a new one puts you in space beside another world. Your name is picked on the start screen and stays for the visit. `Z` and the FIGHT button ask for a second press before moving you. `Tab` opens the player list, and picking a player flies you up to them. On foot the flashlight comes on by itself when the sun is low; switching it by hand lasts until the light changes.
+When you are killed, your ship blows up where it is and a new one puts you in space beside another world. Your name is picked on the start screen and can be changed any time under PLAY on the star map. `Z` and the FIGHT button ask for a second press before moving you. `Tab` opens the star map with the player list, and picking a player flies you up to them. On foot the flashlight comes on by itself when the sun is low; switching it by hand lasts until the light changes.
 
 What you build can be shot to pieces. Set the ship down on open sea on Earth, or hold `C` while floating, and you are under water: a sea bed made from noise around the place you went in, with fish to shoot. `F` by the ship goes back up. Flying into the Sun burns the ship up unless `F` lands it in time.
 
@@ -157,6 +157,12 @@ A ship that meets a building of the map at 50 m/s or more (`RAM` in `src/crater.
 
 A rocket, a BFG ball, a ship laser or a crashing ship takes a bite out of the ground on every solid world. Holes get bigger the deeper you are, so it is possible to dig right through: about 260 rockets for the Moon. Hold jump in the air for the jetpack. At sea and on stars nothing is dug.
 
+- `src/citylaw.js`, `src/undercity.js`: the cities in the caverns. One hole of 190 m in the dig list holds a whole one; its seed says which layer, its place what the city is like, and every piece that came down is a tiny hole of its own, so the server needs no new message. `rooms.js` opens them.
+- `src/rovers.js`, `src/roverlaw.js`, `src/robots.js`, `src/rovermodels.js`: the moon buggy and Mega Megaman.
+- `src/nuke.js`, `src/nukelaw.js`: the steered rocket of the Ripper.
+- `src/fury.js`, `src/furylaw.js`: streaks, chain reactions, power-ups and bosses in the waves.
+- `src/stacks.js`, `src/stacklaw.js`: rock towers and arches. Each player has their own; `loose()` says what falls.
+- `src/finish.js`: shade from the depth of the picture, smooth edges, and the stone material.
 - `src/hollow.js`: the seven caverns and the hollow heart of Planet Gnosis. Each is one more hole in the same rock (a shell of air all the way round), so digging in, falling through and shooting the roof down need no code of their own. `bite()` there sets how fast one digs on Gnosis: 15 to 20 minutes to the middle with any gun. `src/gnosis-deep.js`: what they look like. `test/play/descent.mjs` digs the whole way, `test/play/caverns.mjs` looks into each one.
 - `src/carve.js`: the shape of a hole and all holes of a world, plain maths. `src/dig.js`: drawing them, walking and flying in them.
 - `src/building.js`: one building made of walls, floors and columns. Each blast cuts parts open, parts with no way down to the ground fall, and a storey that has lost about half its strength brings the building down. `src/ruin.js`: puts it in the city, with the collapse, dust and rubble.

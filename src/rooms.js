@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as M from './main.js';
 import { S, mpx, toW } from './main.js'; import * as DG from './dig.js'; import * as WD from './deep.js'; import * as FL from './flow.js'; import * as BW from './burrow.js'; import * as snd from './audio.js'; import { layersFor } from './layers.js'; import { rocket as makeRocket } from './riprocket.js'; import { capGeo, stemGeo, crystalGeo, fernGeo, vineGeo, spireGeo, archGeo, boulderGeo, quad, bioMat, STEMTOP, haloMat, T } from './gnosis-fx.js'; import { EXTRA } from './lamps.js'; import { waterMat, stoneMat, caveMat, steelMat, lavaMat, basaltMat, flameMat, sparkTex, uTime } from './pbr.js'; import { giantNuke2 } from './armory/relics.js'; import { build } from './armory/index.js'; import { MON, spawnMonster } from './monsters.js'; import { AR, addWeaponToInv } from './arsenal.js'; import { burst } from './debris.js'; import { flash, detonateCore } from './ripper.js';
-import * as UC from './undercity.js'; import * as CL from './citylaw.js'; import { I } from './input.js';
+import * as UC from './undercity.js'; import * as CL from './citylaw.js'; import * as Q1 from './quake.js'; import { I } from './input.js';
 let V = THREE.Vector3;
 let Q = THREE.Quaternion;
 let C = THREE.Color;
@@ -500,6 +500,7 @@ function init(h, w) {
   };
   let w0 = mpx.walls, i0 = mpx.inside, r0 = mpx.wallRay, k0 = mpx.struck; mpx.walls = (m, up, from, hh) => { let n = w0?.(m, up, from, hh); if (S.noclip || BW.B.drill || !inCity(m.pos)) return n; let c = cityLoc(m.pos), o = { x: c.x, y: c.y, z: c.z }, h = CL.pushOut(UC.UC.P, o); if (!h) return n; let len = m.pos.length(); localToBody(o.x, o.y, o.z, m.pos); h.ceil ? m.vz > 0 && (m.vz = 0) : m.pos.setLength(len); return new V().addScaledVector(_east, h.x).addScaledVector(_north, h.z); };
   mpx.inside = p => i0?.(p) || inCity(p) && !!CL.solidAt(UC.UC.P, ...Object.values(cityLoc(p)));
+  mpx.cityLit = () => !!S.man?.pos && inCity(S.man.pos);
   mpx.cityRock = p => inCity(p) && !!CL.solidAt(UC.UC.P, ...Object.values(cityLoc(p)));          // the drill bites into a city as into rock
   let o2 = mpx.drones, i = mpx.dhit, s = mpx.blast;
   mpx.drones = () => {
@@ -547,7 +548,7 @@ function update(dt) {
   if (RM.roomOpen) {
     ensureNuke.copy(_anchor).sub(M.camF), toW(ensureNuke, root.position).multiplyScalar(1e3), root.quaternion.copy(t.q).multiply(_roomQ);
     tot(M.camF, eyeL); ruins(true); for (let p of UC.update(dt, clock, eyeL, innerHeight / 2 / Math.tan((M.cam?.fov || 75) * Math.PI / 360) * (M.R?.getPixelRatio?.() || 1))) { let at = localToBody(p.x, CL.LAVA + 2, p.z, new V()); snd.play('boom_deep2', .6, .8); burst(at, at.clone().normalize().multiplyScalar(30), { n: 26, size: .8, speed: 26, mix: [6, 1], glow: .6, tint: UC.UC.look.melt }); S.shake = Math.max(S.shake || 0, 1.2); }
-    if (S.man?.pos && S.mode === 'WALK') { let c = cityLoc(S.man.pos); lastY = c.y; if (c.y < CL.LAVA + 1.2 && c.y > CL.LAVA - 6 && !BW.B.drill && !I.lmb && S.man.vz <= 0) { S.man.vz = 1250; S.man.air = true; snd.play('car_launch', .9, .7); S.shake = Math.max(S.shake || 0, 1.5); burst(S.man.pos.clone(), S.man.pos.clone().normalize().multiplyScalar(20), { n: 30, size: .4, speed: 16, mix: [1, 6], glow: 1, tint: UC.UC.look.melt }); } }          // the gold throws you back up
+    if (S.man?.pos && S.mode === 'WALK') { let c = cityLoc(S.man.pos); lastY = c.y; if (c.y < CL.LAVA + 1.2 && c.y > CL.LAVA - 6 && !BW.B.drill && !I.lmb && S.man.vz <= 0) { S.man.vz = Q1.apex(Q1.footG(S.F.b.g, S.F.b.R), 130); S.man.air = true; snd.play('car_launch', .9, .7); S.shake = Math.max(S.shake || 0, 1.5); burst(S.man.pos.clone(), S.man.pos.clone().normalize().multiplyScalar(20), { n: 30, size: .4, speed: 16, mix: [1, 6], glow: 1, tint: UC.UC.look.melt }); } }          // the gold throws you back up
     for (let o = 0; o < nukeState.length; o++) {
       let i = nukeState[o];
       localToBody(i.lx, i.ly, i.lz, i.p);
