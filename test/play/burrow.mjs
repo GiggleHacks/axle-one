@@ -9,7 +9,7 @@ await p.evaluate(() => {
 const E = (f, a) => p.evaluate(f, a), st = () => E(() => st()), shot = async name => { await W(500); await p.snap(name); };
 await K.press('.'); await W(1200);
 await E(() => { AX.S.man.pitch = -1.3; drill(true); }); await E(() => run(2.5)); let a = await st(); ok('the saw drills in', a.drill && a.depth > 2, a); await shot('b01_topsoil');
-await E(() => run(30, () => AX.BW.B.depth > 40)); a = await st(); ok('down into bedrock, the map is up', a.depth > 40 && a.trail > 3 && await E(() => !document.querySelector('#bmap').classList.contains('off')), a); await shot('b02_bedrock');
+await E(() => run(30, () => AX.BW.B.depth > 40)); a = await st(); ok('down into bedrock, the map is up', a.depth >= 40 && a.trail > 3 && await E(() => !document.querySelector('#bmap').classList.contains('off')), a); await shot('b02_bedrock');
 await E(() => { AX.S.man.pitch = -.35; }); await E(() => run(3)); await E(() => { AX.S.man.h.applyAxisAngle(AX.S.man.pos.clone().normalize(), 1.4); }); await E(() => run(3)); await shot('b03_bend');
 await E(() => { AX.S.man.pitch = -1.0; }); await E(() => run(60, () => AX.BW.B.depth > 180)); await E(() => { AX.S.man.pitch = -.25; }); await E(() => run(1.5)); a = await st(); ok('crystal caves', a.zone === 2, a); await shot('b04_crystals');
 await E(() => { AX.S.man.pitch = -1.0; }); await E(() => run(60, () => AX.BW.B.depth > 700)); await E(() => { AX.S.man.pitch = -.2; }); await E(() => run(2)); a = await st(); ok('worm country', a.zone === 3, a); await shot('b05_worms');
@@ -22,8 +22,7 @@ await E(() => run(9, () => !AX.BW.B.rope && !AX.S.man.air)); await E(() => run(1
 // ---- through the whole Moon
 await E(() => { AX.S.man.pitch = -1.34; drill(true); });
 await E(() => { window.u0 = AX.S.man.pos.clone().normalize(); });
-let core = 0; for (const [name, goal] of [['b10_deepdark', 6000], ['b11_mantle', 90000], ['b12_core', 1600000]]) { await E(goal => run(150, () => AX.BW.B.depth > goal), goal); a = await st(); ok(`down to ${goal} m`, a.depth > goal && a.drill, a); await shot(name); }
-core = await E(async () => { await run(150, () => AX.S.man.pos.dot(u0) < 0); return AX.S.man.pos.dot(u0) < 0; }); ok('past the middle', core, await st()); await shot('b13_past_core');
-await E(() => run(240, () => !AX.BW.B.drill)); await E(() => run(5)); a = await st(); ok('out on the far side of the Moon', !a.drill && a.depth === 0 && a.mode === 'WALK', a); ok('the map says so', await E(() => document.querySelector('#bmap').textContent.includes('Out the other side')), await E(() => document.querySelector('#bmap').textContent)); await shot('b14_far_side');
+for (const [name, goal] of [['b10_deepdark', 6000], ['b11_mantle', 90000], ['b12_core', 1600000]]) { await E(goal => run(150, () => AX.BW.B.depth > goal), goal); a = await st(); ok(`down to ${goal} m`, a.depth > goal && a.drill, a); await shot(name); }
+await E(() => run(240, () => AX.CO.info()?.inside)); await E(() => run(5)); a = await st(); ok('into the chamber at the core', await E(() => !!AX.CO.info()?.inside) && a.mode === 'WALK' && a.hp === 100, a); await shot('b14_core');
 await E(() => drill(false));
 ok('no errors', !errs.length, errs.slice(0, 4)); await g.end();

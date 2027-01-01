@@ -93,7 +93,7 @@ function update(e) {
     let s = lZ.copy(o).sub(n.p), a = s.length();
     if (a > 8e-3) {
       let d = (B.drill ? 42e-4 : 28e-4) * e;
-      n.p.addScaledVector(s.divideScalar(a), Math.min(d, a - 6e-3)), n.h.copy(s).normalize();
+      n.p.addScaledVector(s.divideScalar(a), Math.min(d, a - 6e-3));          // it always faces you by itself. n.h is how tall it is, not a direction: writing to it broke the whole game step, every picture, for as long as it crept up on you
     }
     let r = ZRe(1 - (i - 10) / 34, 0.25, 1);
     (ST.stepT -= e) <= 0 && (ST.stepT = ZRe(1.55 - r * 0.85, 0.55, 1.6), sfx.stalkStep(0.32 + r * 0.45)), (ST.growlT -= e) <= 0 && (ST.growlT = 3.6 + hw() * 2.4, sfx.stalkGrowl(0.38 + r * 0.42), ST.warned || (ST.warned = true, note("...footsteps echoing behind you in the tunnel...", 3.2)));

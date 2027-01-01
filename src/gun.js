@@ -126,8 +126,9 @@ export class Gun {
   pick(t) {
     if (t >= NAMES.length) return this.pickSpecial(t - NAMES.length);
     if (NAMES[t]) {
-      if (this.sp >= 0 && (this.endSpecial(), this.sp = -1, this.zoomed = 0, this.z = 1), t === this.want) {
-        if (t === BW.SAW && drillProg.unlocked > 0) {
+      const back = this.sp >= 0;          // from a found weapon back to the drill: the drill you had, not the next one
+      if (back && (this.endSpecial(), this.sp = -1, this.zoomed = 0, this.z = 1), t === this.want) {
+        if (!back && t === BW.SAW && drillProg.unlocked > 0) {
           let n = cycleDrill();
           snd.play("arm_draw", 0.55, 1.05 + n.idx * 0.06), BW.note(`${n.mk} ${n.name}${n.pull ? " \xB7 PULL-DOWN" : ""}`, 2.4);
         }

@@ -322,6 +322,7 @@ function walk(dt) {
     S.noclip === 2 && m.pos.length() < R && m.pos.setLength(R);
   } else if (!BW.drive(m, dt, core)) {
     mpx.rope?.(m, up, dt, a, Q1.gravity(u));
+    if (m.air && !jet && m.vz <= 0 && S.under > 1 && u < 9.81 && m.pos.length() > b.R * .05 && !mpx.inCore?.()) u = 9.81;          // down your own shaft you drop like a stone, on the smallest moon too. Jumps and the way up keep the world's own pull
     let E = m.pos.clone(), R = Q1.move(m, { wish: wish, speed: Math.min(l, C.sv_maxspeed * (sea ? 0.7 : 1)) * (jet && !sea && S.jetx || 1), jump: a.up > 0, hop: cv.cl_autohop, jet: jet && !sea, boost: S.jetx, down: a.up < 0 && u < 3, g: u }, ENV, dt);
     deep && (DG.rush(m, E, dt), E.dot(m.pos) < 0 && core(m, E)), R.jump && snd.play("jump", 0.7), jet && !sea && (m.air = true, m.jt = 1, S.jetSnd = S.time, jetFx(m, up, dt));
     let k = S.bail;

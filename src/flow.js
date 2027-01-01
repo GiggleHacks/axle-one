@@ -75,7 +75,7 @@ function shine(q, l) {
 function burst(q) {
   let D = BW.B.drill;
   if (q.in = 1, q.at = q.t, D) {
-    let from = D.tip.clone(), d = q.p.clone().sub(from), l = d.length(), r = BW.size(BW.B.depth);
+    let from = D.tip.clone(), d = q.p.clone().sub(from), l = d.length(), r = Math.min(BW.size(BW.B.depth), D.want || 1e9);          // no wider than the tunnel is here: near a city it is a neck
     for (let i = 1; i <= 4; i++) DG.bore(from.clone().addScaledVector(d, i / 4 * Math.max(0, l - q.r * 0.5) / l), r * (1 + i * 0.12));
   }
   for (let i = 0; i < 36; i++) M.emit(t1.copy(q.p).addScaledVector(t2.set(R() - 0.5, R() - 0.5, R() - 0.5), q.r * 1.4), t2.set(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(q.r * 1.6), 0.6 + R() * 0.9, (0.1 + R() * 0.2) * q.r / 42e-4, i % 3 ? [1, 0.74, 0.3] : [0.72, 0.45, 1], 0.96);

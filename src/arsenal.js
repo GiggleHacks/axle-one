@@ -189,6 +189,7 @@ function addWeaponToInv(n, t, e = false) {
   let s = t ?? i.ammo, o = AR.inv.findIndex((a) => a.idx === n), r;
   return o >= 0 ? (AR.inv[o].ammo = Math.min(i.ammo * (n === RIPPER ? 1 : 3), AR.inv[o].ammo + s), AR.inv[o].max = Math.max(AR.inv[o].max, AR.inv[o].ammo), r = o) : (AR.inv.push({ idx: n, ammo: s = n === RIPPER ? Math.min(i.ammo, s) : s, max: Math.max(i.ammo, s) }), r = AR.inv.length - 1), saveInv(), button(), e || (snd.play(n === RIPPER ? "rip_get" : "rel_open", 0.95), S.shake = Math.max(S.shake, n === RIPPER ? 3 : 1.2), AR.onGet?.(i), hud.toast(i.name, `${i.traits} ${Math.ceil(s)} ${i.unit}. [G] drops it for a friend.`)), r;
 }
+const SAW = 5;          // the drill (gun.js). Picking what you hold already would swap the drill for the next one on the list, the best for the worst
 function pickupNear() {
   let n = AR.near;
   if (!n || !AR.by[n.wid]) return false;
@@ -196,14 +197,15 @@ function pickupNear() {
   let e = AR.drops.indexOf(n);
   e >= 0 && AR.drops.splice(e, 1), AR.near = null, prompt.style.display = "none";
   let i = addWeaponToInv(n.wid, n.ammo, false);
-  return i >= 0 && M.gun && (S.mode === "WALK" || S.stand) && (S.gun = true, M.gun.pickSpecial(i)), true;
+  const hands = M.gun && M.gun.sp < 0 && M.gun.want === SAW && S.under > 1;          // you are digging: it goes in the bag. Put in your hands, it went off at once, because you were still holding the trigger for the drill
+  hands && M.mpx.bagged?.(AR.by[n.wid]); return i >= 0 && !hands && M.gun && (S.mode === "WALK" || S.stand) && (S.gun = true, M.gun.pickSpecial(i)), true;
 }
 function dropInvIndex(n) {
   if (n < 0 || n >= AR.inv.length) return false;
   if (S.mode !== "WALK" || S.hop) return hud.toast("Drop relic", "Get out and stand on the ground first."), false;
   let t = AR.inv[n], e = AR.by[t.idx];
   if (!e) return false;
-  AR.inv.splice(n, 1), saveInv(), button(), M.gun && (M.gun.sp === n ? (M.gun.endSpecial(), M.gun.sp = -1, M.gun.pick(5)) : M.gun.sp > n && M.gun.sp--);
+  AR.inv.splice(n, 1), saveInv(), button(), M.gun && (M.gun.sp === n ? (M.gun.endSpecial(), M.gun.sp = -1, M.gun.want === SAW || M.gun.pick(SAW)) : M.gun.sp > n && M.gun.sp--);
   let i = S.man, s = i.pos.clone().addScaledVector(i.h, 22e-4);
   const u = s.clone().normalize(), g = groundAt(s), high = i.pos.length(); if (Math.abs(g - high) < .002) s.setLength(g); else if (S.under < 1 || DG.rock(s.clone().addScaledVector(u, .0006))) s.copy(i.pos);          // on a brink or down a hole it lies at your feet, not up on the grass or down in the pit
   return spawnGroundDrop(t.idx, t.ammo, s, mp.me?.name || "You", true), snd.play("ev_drop", 0.75), hud.toast(`Dropped ${e.name}`, `${Math.ceil(t.ammo)} ${e.unit} left. Anyone can pick it up.`), true;
@@ -212,7 +214,7 @@ function discardEmpty(n) {
   if (n < 0 || n >= AR.inv.length) return false;
   let t = AR.inv[n], e = AR.by[t.idx];
   AR.inv.splice(n, 1), saveInv(), button(), AR.open && renderDrawer();
-  M.gun && (M.gun.sp === n ? (M.gun.sp = -1, M.gun.pick(5)) : M.gun.sp > n && M.gun.sp--);
+  M.gun && (M.gun.sp === n ? (M.gun.sp = -1, M.gun.want === SAW || M.gun.pick(SAW)) : M.gun.sp > n && M.gun.sp--);
   return snd.play("ev_drop", 0.7), e && hud.toast(`${e.name} empty`, "That was all of it. There are more down there."), true;
 }
 function dropCurrent() {

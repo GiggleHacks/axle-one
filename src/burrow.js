@@ -2,12 +2,13 @@ import { nearBed, bulletKick } from './ocean.js';
 // burrow.js v1.0 - burrowing with the digging gun. Hold it against the ground and you go where you look, as deep as you like and out the other side of the world.
 // Here: the drill, the trail back, the map of it, the jetpack out and the dark. What lives down there is in deep.js, the holes themselves are dig.js's.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S } from './main.js'; import * as DG from './dig.js'; import * as WD from './deep.js'; import * as FK from './folk.js'; import { axis } from './input.js'; import * as DB from './debris.js'; import { label } from './cmd.js'; import { paceAt, sizeAt } from './law.js'; import * as FL from './flow.js'; import * as JT from './jet.js'; import * as DH from './drillhook.js'; import * as AR from './arsenal.js'; import { mp } from './mp.js'; import * as snd from './audio.js'; import { layersFor, layerColors, layerAt } from './layers.js';
+import * as M from './main.js'; import { S } from './main.js'; import * as DG from './dig.js'; import * as WD from './deep.js'; import * as FK from './folk.js'; import { axis } from './input.js'; import * as DB from './debris.js'; import { label } from './cmd.js'; import { paceAt, sizeAt, most, inShell, neck } from './law.js'; import * as FL from './flow.js'; import * as JT from './jet.js'; import * as DH from './drillhook.js'; import * as RF from './rockface.js'; import * as AR from './arsenal.js'; import { mp } from './mp.js'; import * as snd from './audio.js'; import { layersFor, layerColors, layerAt } from './layers.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp, ex = (dt, k) => 1 - Math.exp(-dt * k), R = Math.random;
 const t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V();
 export const SAW = 5, SNAP = 1.1;                             // the gun that burrows. SNAP: look steeper than this and the drill goes dead straight, so "down" really goes to the middle of the world
 const STEP = .95, MID = .0009, BEST = 'axle.burrow';                       // km: from your feet to your middle
 // How fast it goes. The middle of a world is 30 to 40 minutes away for somebody who plays well, or a little less with a friend: that is what the numbers in law.js are for. The deeper the faster, or Earth would take a month
+const WIDEST = 110, GUNS = .0032;                              // km: the server takes no hole wider than 120 km. And what a few bullets knock out of a wall, however deep you are
 const rest = under => { const b = S.F.b, r = FL.reach(b); return r ? Math.abs(b.R * 1000 - under) - r : Infinity; };          // metres from there to the hollow at the middle
 export const pace = under => paceAt(S.F.b?.R || 1737, under, rest(under));           // m/s: the drill by itself, nothing helping it
 export const size = under => sizeAt(S.F.b?.R || 1737, under, rest(under));           // km: how wide the tunnel is, under: metres down
@@ -32,6 +33,20 @@ export function note(text, t = 2.6) { B.note = { text, t }; }
 function firstPerson() { if (!B.view) B.view = S.view; if (S.view !== 1) { S.view = 1; S.cut = true; } }
 function ownView() { if (B.view && B.view !== S.view && !S.dead) { S.view = B.view; S.cut = true; } B.view = 0; }
 // the saw bit into the ground at h, looking along d. True when this is the drill's business, so no small hole is to be cut
+// how far it is to the rock that way, km, looking no further than l; -1: nothing there
+function rockAhead(p, d, l) { const n = Math.max(6, Math.min(22, Math.ceil(l * 1000 / 1.2))); for (let i = 0; i <= n; i++) if (DG.rock(t1.copy(p).addScaledVector(d, l * i / n))) return l * i / n; return -1; }
+// through the shell of a layer and out of the roof of the city under it (rooms.js), which turns your eyes to it. Once you are down and still hold the trigger, you look where you were digging again: otherwise every dig went off at a slant from there and missed the core. Move the mouse and it is yours
+const inCity = () => !!M.mpx.cityLit?.();
+function lookBack(m, dt) { const L = B.look; if (!L || m.air && !B.drill) return; if (Math.abs(m.pitch - L.now) > .03 || L.now <= L.p) { B.look = null; return; } L.now = m.pitch = Math.max(L.p, L.now - dt * 4); }
+// the drill is running again, in the air of your own tunnel: whatever you aim at and can nearly reach, it goes for
+function again(m, up) {
+  const d = aim(m, up, new V()), p = m.pos.clone().addScaledVector(up, MID), D = Math.max(0, DG.under(m.pos)); if (S.time < (B.no || 0) || inCity() || rockAhead(p, d, size(D) * 2.7 + .003) < 0) return false;
+  B.drill = { p, tip: p.clone(), aim: p.clone().addScaledVector(d, .003), dir: d, t: 0, rev: .45, fx: 0, speed: 0 }; firstPerson(); WD.sfx.bite(); S.shake = Math.max(S.shake, 1.1); return true;
+}
+// you let go: your feet are on the rock you were cutting, not one tunnel width above it. That width is metres at the top and kilometres far down, and on a small world you hung in the air for half a minute
+function settle(m, dir) {
+  const up = m.pos.clone().normalize(); if (DG.under(m.pos) < 3 || dir.dot(up) > .5 || inCity()) return; const g = M.groundAt(m.pos), h = m.pos.length() - g; if (h > .0004 && h < size(Math.max(0, DG.under(m.pos))) * 6 + .004) { m.pos.setLength(g + .0003); m.tb = null; m.vz = -60; S.cut = true; (B.last ||= new V()).copy(m.pos); }
+}
 export function bite(h, d) {
   if (!live() || S.noclip || B.rope) return false;
   if (B.drill) return true;
@@ -46,7 +61,8 @@ let lastBand = 0;
 // every picture from walk(), in place of walking. True while the drill or the rope has you
 export function drive(m, dt, core) {
   if (B.rope) return B.pulling = 0, B.sparking = 0, pull(m, dt), true;
-  let o = WD.activeDrill(), i = sawing() && o.pull > 0 && m.pitch < -0.32, hollow = B.drill;
+  let o = WD.activeDrill(), i = sawing() && o.pull > 0 && m.pitch < -0.32 && !(m.air && inCity()), hollow = B.drill;
+  if (sawing()) lookBack(m, dt); else B.look = null;
   if (!hollow) {
     if (B.sparking = Math.max(0, (B.sparking || 0) - dt * 4), i) {
       B.pulling = Math.min(1, (B.pulling || 0) + dt * 5);
@@ -55,6 +71,7 @@ export function drive(m, dt, core) {
       let b = m.pos.clone().addScaledVector(x, -12e-4);
       DG.rock(b) && bite(m.pos.clone(), x.clone().negate());
     } else B.pulling = Math.max(0, (B.pulling || 0) - dt * 5);
+    if (sawing() && m.air && S.under > 3) { const up = m.pos.clone().normalize(); if (again(m, up)) return true; if (m.pitch < -.32 && !i) m.vz = inCity() ? m.vz - 420 * dt : Math.min(m.vz, -160) - 900 * dt; }          // nothing in reach: down after it
     return false;
   }
   if (!sawing()) return stop(m), false;
@@ -62,9 +79,16 @@ export function drive(m, dt, core) {
   hollow.t += dt, hollow.rev = Math.min(1, hollow.rev + dt / 1.1), aim(m, a, hollow.dir), FL.steer(hollow.dir, m, a, dt);
   let c = o.pull > 0 && hollow.dir.dot(a) < -0.32;
   B.pulling += ((c ? 1 : 0) - (B.pulling || 0)) * ex(dt, 7), c && hollow.dir.lerp(t1.copy(a).negate(), Math.min(0.65, dt * 3.2 * o.pull)).normalize();
-  let under = FL.layerProgress(D), frac = WD.upStats(), d = hollow.t < 0.25 ? t2.copy(hollow.aim).sub(hollow.p).normalize() : t2.copy(hollow.dir), want = size(D) * (bertha() ? 1.45 : 1) * o.width * frac.widthMul, m2 = hollow.dir.dot(a) < -0.15, y = m2 && under.idx < 9 && D > 12 && (under.within > 0.83 || under.distToNextM < Math.max(24, hollow.speed * 2.2)) ? clamp((under.within - 0.82) / 0.16, 0.25, 1) : 0;
+  let under = FL.layerProgress(D), frac = WD.upStats(), d = hollow.t < 0.25 ? t2.copy(hollow.aim).sub(hollow.p).normalize() : t2.copy(hollow.dir), want = Math.min(WIDEST, size(D) * (bertha() ? 1.45 : 1) * o.width * frac.widthMul), m2 = hollow.dir.dot(a) < -0.15, y = m2 && under.idx < 9 && D > 12 && (under.within > 0.83 || under.distToNextM < Math.max(24, hollow.speed * 2.2)) ? clamp((under.within - 0.82) / 0.16, 0.25, 1) : 0;
   B.sparking += (y - (B.sparking || 0)) * ex(dt, 8), B.pause > 0 && (B.pause -= dt, hollow.rev = 0.2), hollow.speed = B.pause > 0 ? 0 : pace(D) * (0.35 + 0.65 * hollow.rev) * FL.speed(dt, D, c);
-  let v = hollow.speed * dt;
+  if (!(B.pause > 0)) hollow.speed = Math.min(hollow.speed, most(S.F.b.R, FL.FL.mult));
+  hollow.jam = 0; const down = m2 && under.idx < 9 && D > 12, hard = down ? inShell(hollow.speed, under.distToNextM) : hollow.speed, shell = !(B.pause > 0) && hard < hollow.speed * .7; if (!shell) hollow.speed = hard; else { hollow.speed = hard; hollow.jam = .8; hollow.rush = 0; S.shake = Math.max(S.shake, 1.35); if (Math.random() < dt * 7) WD.sfx.spark(.5); if (!hollow.shell) { WD.sfx.thud(); WD.sfx.crack(.8); } } hollow.shell = shell;
+  {          // hard spots
+    const K = hollow.knot ||= RF.knot(); if (B.pause > 0 || shell) K.wait = Math.max(K.wait, .8); else if (K.wait > 0) { if ((K.wait -= dt) <= 0) { WD.sfx.thud(); WD.sfx.spark(.6); S.shake = Math.max(S.shake, 1.5); } }
+    else if (K.jam > 0) { K.jam -= dt; hollow.jam = 1; hollow.speed *= RF.KNOT.slow; S.shake = Math.max(S.shake, 1.25); if (K.jam <= 0) { WD.sfx.crack(.95); RF.burst(1); S.shake = Math.max(S.shake, 2.1); hollow.rush = RF.KNOT.lead; if (K.ore) { const n = 2 + FL.layerProgress(D).idx; WD.loot(n); WD.sfx.gem(n); note(`STRUCK GEMS +${n}`, 1.8); } hollow.knot = RF.knot(); } }
+    if (hollow.rush > 0) { hollow.rush -= dt; hollow.speed *= RF.KNOT.rush; }
+  }
+  let v = hollow.speed * dt; hollow.gone = (hollow.gone || 0) + v; want = Math.min(want, neck(hollow.gone), down ? neck(under.distToNextM) : 1e9); hollow.want = want;          // and it starts as a neck too: the city behind you stays whole
   if (hollow.p.addScaledVector(d, v / 1e3), lastBand += v, lastBand >= 12) {
     let x = WD.recordDrillProgress({ meters: lastBand });
     lastBand = 0, x && note(`UNLOCKED: ${x.mk} ${x.name}${x.pull ? " (AIM DOWN TO PULL!)" : ""}`, 4.5);
@@ -79,7 +103,8 @@ export function drive(m, dt, core) {
   if (m2 && A.idx > under.idx && A.idx !== B.breakAtLayer) {
     B.breakAtLayer = A.idx;
     let x = layerAt(S.F.b?.key, A.frac);
-    WD.sfx.breakthrough(), dirt(m.pos, a, 26, 48), M.gun.S.spark(m.pos.clone(), a.clone().multiplyScalar(8), 36, 7), S.shake = Math.max(S.shake, 3.2), stop(m), m.vz = -140, m.air = true, B.onBreakthrough?.(A.idx, m.pos.clone(), d.clone(), want);
+    WD.sfx.breakthrough(), dirt(m.pos, a, 26, 48), M.gun.S.spark(m.pos.clone(), a.clone().multiplyScalar(8), 36, 7), S.shake = Math.max(S.shake, 3.2), RF.burst(2); const eye = m.pitch; B.onBreakthrough?.(A.idx, m.pos.clone(), d.clone(), want);
+    if (inCity()) { B.look = m.pitch > eye + .05 ? { p: eye, now: m.pitch } : null; B.drill = null; stop(m); m.vz = -140; } else m.pitch = eye;          // no room for a city: on you go
     let b = WD.recordDrillProgress({ layerBroken: true });
     return note(b ? `UNLOCKED ${b.mk} ${b.name}!` : `BROKE THROUGH \xB7 L${A.idx + 1} ${x.short}`, 4.2), true;
   }
@@ -92,9 +117,9 @@ export function drive(m, dt, core) {
   return r.dot(m.pos) < 0 ? core(m, r) : hollow.t > 0.6 && hollow.dir.dot(a) > 0.1 && DG.under(m.pos) < -1.2 && emerge(m, hollow.dir), true;
 }
 function stop(m) {
-  B.drill = null, B.pause = 0, B.pulling = 0, B.sparking = 0, m.air = true, m.vz = 0, m.v.set(0, 0, 0);
+  const d = B.drill?.dir; B.drill = null, B.pause = 0, B.pulling = 0, B.sparking = 0, m.air = true, m.vz = 0, m.v.set(0, 0, 0); if (d) settle(m, d);
 }
-function clank(m, d) { const p = m.pos.clone().addScaledVector(d, .0016); stop(m); M.gun.S.spark(p, d.clone().multiplyScalar(-6), 24, 6); WD.sfx.thud(); S.shake = Math.max(S.shake, 1.6); note('TOO HARD TO DRILL'); }
+function clank(m, d) { B.no = S.time + .7; const p = m.pos.clone().addScaledVector(d, .0016); stop(m); M.gun.S.spark(p, d.clone().multiplyScalar(-6), 24, 6); WD.sfx.thud(); S.shake = Math.max(S.shake, 1.6); note('TOO HARD TO DRILL'); }
 function dirt(at, up, speed = 14, n = 30) { DB.burst(at.clone(), null, { n, size: .16, speed, mix: [6], glow: 0, tint: M.near.al || [.35, .28, .2] }); for (let i = 0; i < 14; i++) M.emit(t1.copy(at).addScaledVector(t2.set(R() - .5, R() - .5, R() - .5), .002), t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.006).addScaledVector(up, .004 + R() * .006), .9 + R(), 1.4 + R() * 2, M.near.al || [.45, .36, .26], .8); }
 function emerge(m, d) {                                        // out into the open: jump clear of the hole
   const up = m.pos.clone().normalize(), flat = d.clone().addScaledVector(up, -d.dot(up)); if (flat.lengthSq() < .04) flat.copy(m.h); flat.normalize(); B.drill = null; m.air = true; m.v.copy(flat).multiplyScalar(230); m.vz = 250;
@@ -104,8 +129,8 @@ function emerge(m, d) {                                        // out into the o
 let dent = null, chipped = 0;
 export function shot(p, d, dmg) {
   if (!live() || S.noclip || B.depth < 8) return false; const dir = d.clone().normalize(), q = p.clone().addScaledVector(dir, .0003); if (!DG.rock(q)) return false;
-  const r0 = Math.max(.0008, size(B.depth) * .42); if (!dent || dent.p.distanceTo(q) > r0 * 2.5 || S.time - dent.t > 1.2) dent = { p: q.clone(), n: 0 }; dent.p.copy(q); dent.t = S.time; if ((dent.n += dmg) < 4 || S.time - chipped < .13) return true;          // .13: the server takes only so many holes a second
-  const r = r0 * Math.min(2, Math.sqrt(dent.n / 4)); dent.n = 0; chipped = S.time; if (DG.bore(q.addScaledVector(dir, r * .5), r)) { const at = q.clone().addScaledVector(dir, -r); dirt(at, dir.clone().negate(), 10, 12); WD.chip(at, r); }
+  const r0 = Math.min(GUNS, Math.max(.0008, size(B.depth) * .42)); if (!dent || dent.p.distanceTo(q) > r0 * 2.5 || S.time - dent.t > 1.2) dent = { p: q.clone(), n: 0 }; dent.p.copy(q); dent.t = S.time; if ((dent.n += dmg) < 4 || S.time - chipped < .13) return true;          // .13: the server takes only so many holes a second
+  const r = Math.min(GUNS, r0 * Math.min(2, Math.sqrt(dent.n / 4))); dent.n = 0; chipped = S.time; if (DG.bore(q.addScaledVector(dir, r * .5), r)) { const at = q.clone().addScaledVector(dir, -r); dirt(at, dir.clone().negate(), 10, 12); WD.chip(at, r); }
   return true;
 }
 // ---------------------------------------------------------------- what the relics do to the rock. All of it at three times the pace of the digging gun, whatever the depth
@@ -176,7 +201,7 @@ export function update(dt) {
     if (B.trail.length) { if (B.depth > B.deepest) { B.deepest = B.depth; if (B.depth > B.best + 1) { B.best = B.depth; B.dirty = 1; } } if (B.depth > b.R * 300) B.passed = true; }
   }
   const radius = b?.R * 1000 || 1, z = zoneOf(B.depth, m.pos.length() * 1000, radius); if (B.trail.length && z !== B.zone) { if (z > B.zone && B.depth > 10) { const lc = layerAt(b?.key, FL.depthFrac(B.depth)); note(`L${lc.idx + 1} · ${lc.short}`); WD.entered(z); if (B.drill) FL.breakthrough(z, `L${lc.idx + 1} · ${lc.short}`); } B.zone = z; }
-  dark(dt, z); effects(dt, z);
+  dark(dt, z); effects(dt, z); rock(dt, z);
   WD.update(dt, frame(z)); FK.update(dt); FL.update(dt); if (B.drill && (B.mark = (B.mark || 0) - dt) < 0) { B.mark = 5; JT.remember(b.key, m.pos, B.depth); }
   if (B.note && (B.note.t -= dt) <= 0) B.note = null; if (B.done && (B.done.t -= dt) <= 0) B.done = null;
   if (B.dirty && (B.saved ?? 0) < clock - 4) { B.saved = clock; B.dirty = 0; try { localStorage.setItem(BEST, Math.round(B.best)); } catch { } }
@@ -206,7 +231,7 @@ function effects(dt, z) {
     }
     return;
   }
-  S.shake = Math.max(S.shake, 0.32 + 0.46 * D.rev + surging * 0.85 + i * 0.25);
+  S.shake = Math.max(S.shake, 0.42 + 0.5 * D.rev + surging * 0.85 + i * 0.25);
   let r = size(B.depth), al = M.near.al || [0.38, 0.3, 0.22], tint = z > 4 ? [0.55, 0.22, 0.1] : z > 1 ? ZONES[z][3].map((x) => x * 0.55 + 0.18) : al.map((x) => Math.min(1, x * 1.15 + 0.06)), face = t1.copy(D.p).addScaledVector(D.dir, r * 1.02).clone(), u = 56 + o.idx * 10 + surging * 55;
   for (D.fx += dt * u; D.fx >= 1; D.fx--) {
     let off = t2.set(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(r * 1.4), d = R() < 0.32 + surging * 0.48, p = !d && i > 0.25 && R() < 0.35, m = d ? surging > 0.35 && R() < 0.5 ? [1, 0.95, 0.75] : [1, 0.68 + R() * 0.28, 0.18] : p ? [0.22, 0.92, 1] : tint, g = t4.copy(D.dir).multiplyScalar(-D.speed * 75e-5 - (d ? 7e-3 : 28e-4)).addScaledVector(off, d ? 3.2 : 1.7);
@@ -217,6 +242,13 @@ function effects(dt, z) {
 export const poke = (eye, d) => FK.poke(eye, d);          // a shot went by
 export const kick = () => B.rope ? 1.08 + 0.5 * (B.rope.v || 0) : B.drill ? 1 + 0.16 * B.drill.rev + 0.18 * FL.FL.od + (B.pulling || 0) * 0.22 + (B.sparking || 0) * 0.12 + WD.activeDrill().idx * 0.03 : S.sea ? bulletKick() : 1;          // how much wider you see
 // ---------------------------------------------------------------- the fire that comes off you while the jetpack has you (not on the hook)
+const LOCAL = new V(), ORES = [[1, .74, .2], [.25, .9, 1], [1, .3, .75], [.5, 1, .45]];
+// the rock face in front of you (rockface.js), in the colours of the layer you are in
+function rock(dt, z) {
+  const D = B.drill, m = S.man, p = m.pitch; LOCAL.set(0, Math.cos(p), -Math.sin(p)); let c = rockC; if (D) { const f = FL.layerProgress(B.depth), hex = planetLayers(S.F.b?.key)[f.idx] || '#8a6f55', n = parseInt(hex.slice(1), 16), al = B.depth < 40 && M.near.al ? M.near.al : null; for (let i = 0; i < 3; i++) { const v = ((n >> (16 - 8 * i)) & 255) / 255, w = al ? al[i] * .8 + .05 : .09 + v * v * .62; c[i] += (w - c[i]) * ex(dt, 3); } }
+  RF.update(dt, { on: !!D && !(B.pause > 0) && DG.under(m.pos) > .9, show: live() && !B.rope, speed: D?.speed || 0, rev: D?.rev || 0, jam: D?.jam || 0, hot: clamp((B.sparking || 0) + (B.pulling || 0) * .3 + (z > 4 ? .5 : 0), 0, 1), ore: D?.knot?.ore && D.knot.wait < .9, oreC: ORES[D ? FL.layerProgress(B.depth).idx % 4 : 0], tint: c, up: LOCAL });
+}
+const rockC = [.38, .3, .22];
 let puff = 0;
 function line() {
   const G = B.rope; if (!G || G.kind === 'out') return; const r = Math.max(.0017, size(B.depth)), up = t1.copy(S.man.pos).normalize().clone(), dir = t2.copy(G.pts[Math.min(G.i + 1, G.pts.length - 1)]).sub(S.man.pos).clone(); if (dir.lengthSq() < 1e-14) dir.copy(up); dir.normalize();
@@ -369,6 +401,6 @@ body.hud-hidden #bmap,body.hud-hidden #rope{display:none!important}
   let rp = Object.assign(document.createElement("button"), { id: "rope", className: "off" });
   rp.innerHTML = "<kbd>9</kbd><span>DIVE BACK DOWN</span>", rp.dataset.a = "rope", rp.addEventListener("pointerdown", (e) => e.stopPropagation()), document.body.append(el, rp);
   let q = (s) => el.querySelector(s), f = el.querySelectorAll(".f span");
-  ui = { dark: dk, map: el, rope: rp, key: rp.querySelector("kbd"), head: q("header"), depth: q(".d b"), speed: q(".d span"), rig: q(".rig"), cv: q("canvas"), g: q("canvas").getContext("2d"), way: q(".w"), bar: q("u i"), goal: f[0], loot: f[1] }, WD.init(w), FK.init(w), FL.init(w), JT.init(M.hud), DH.init(w.scene, w.hide, () => window.AX?.action("hooktap"));
+  ui = { dark: dk, map: el, rope: rp, key: rp.querySelector("kbd"), head: q("header"), depth: q(".d b"), speed: q(".d span"), rig: q(".rig"), cv: q("canvas"), g: q("canvas").getContext("2d"), way: q(".w"), bar: q("u i"), goal: f[0], loot: f[1] }, WD.init(w), FK.init(w), FL.init(w), JT.init(M.hud), w.hide.push(RF.init(w.scene, M.low)), M.mpx.bagged = w => note(`${(w?.name || 'RELIC').toUpperCase()}: IN YOUR BAG [I]`, 3.4), DH.init(w.scene, w.hide, () => window.AX?.action("hooktap"));
 }
 export const spare = () => { const g = new THREE.Group(); g.add(WD.spare(), FK.spare()); return g; };          // for warm.js
