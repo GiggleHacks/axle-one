@@ -28,7 +28,7 @@ let was = null, wasLow = null; export function toggle() { if (S.mode === 'WALK')
 export function update() {
   if (!grp) return; const walk = S.mode === 'WALK' && !S.dead, low = !S.dead && (S.mode === 'LANDED' || S.mode === 'FLY' && S.navAlt < 3); let dark = false, black = 0; if (walk || low) { up.copy(walk ? S.man.pos : S.pos).normalize(); if (S.F.rot) toW(up, up); const at = { sun: up.dot(world.sunDir), lit: world.lit, under: walk ? S.under : 0, alt: walk ? 0 : S.navAlt }; dark = torchDark(at); black = darkness(at); } S.dark = (S.dark || 0) + (black - (S.dark || 0)) * Math.min(1, (S.dt || .016) * 4); NV.update(walk || low);
   if (!walk) { S.torch = null; was = null; } else { if (was != null && was !== dark) S.torch = null; was = dark; }          // the switch is yours until you leave your feet or the light changes, then it looks after itself again
-  S.torchOn = walk && !S.car && (S.torch ?? (dark && (!TORCH.lit || S.under > 3)));          // in a car it stays in your pocket, under street lamps nobody needs it
+  S.torchOn = walk && !S.car && !S.rv && (S.torch ?? (dark && (!TORCH.lit || S.under > 3)));          // in a car it stays in your pocket, under street lamps nobody needs it
   if (S.torchOn && dark && S.torch == null) hud.hint('torch', 'Flashlight on', touch ? 'It is dark here. LIGHT turns it off.' : `It is dark here. ${label('torch')} turns it off.`);
   if (!low || (wasLow != null && wasLow !== dark)) S.beams = null; wasLow = low ? dark : null;          // the same for the switch in the ship
   S.beamsOn = low && (S.beams ?? (black > .5 && !TORCH.lit)); for (const t of lamps) t.beam.visible = t.glow.visible = false;

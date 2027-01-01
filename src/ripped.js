@@ -1,6 +1,6 @@
 // ripped.js v1.0 - the rules of the Black Hole Ripper, in numbers only, so that the server (server/mp.mjs), the game (ripper.js) and the tests go by the same ones
 import { BODIES, EXO, STARS } from './data.js';
-export const EARTH = 6378, HOURS = 3, SUCK = 1.6, REACH = 1.35, CHARGE = 8.2, SHOW = 66, CORE = 9, LAST = 58;          // how long a world stays gone, seconds between the hit and the bang, how many radii off nobody survives, seconds you hold the trigger, seconds the explosion goes on, when in it the core goes, when the black hole itself does
+export const EARTH = 6378, HOURS = 6, SUCK = 1.6, REACH = 1.35, CHARGE = 8.2, SHOW = 66, CORE = 9, LAST = 58;          // how long a world stays gone, seconds between the hit and the bang, how many radii off nobody survives, seconds you hold the trigger, seconds the explosion goes on, when in it the core goes, when the black hole itself does
 const own = (o, k) => Object.hasOwn(o, k) ? o[k] : undefined, D = k => own(BODIES, k) || own(EXO, k) || own(STARS, k), km = k => { const d = D(k); return !d ? 0 : own(BODIES, k) ? d.R : own(EXO, k) ? (d.R > 20 ? d.R : d.R * 6371) : d.Rkm || (d.R || 0) * 695700; };
 export const sizeOf = km;
 // can this world be blown up? Every one of them, giants and stars too. Only a black hole does not care

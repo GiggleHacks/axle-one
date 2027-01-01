@@ -221,7 +221,7 @@ export class Gun {
     n.className = l ? "on" : "trk", n.style.transform = `translate(${((c.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - c.y) / 2 * innerHeight).toFixed(1)}px)`;
   }
   ship(t) {
-    let n = (S.mode === "FLY" || S.mode === "LANDED") && !S.dead && !S.racing && !S.stand;
+    let n = (S.mode === "FLY" || S.mode === "LANDED") && !S.dead && !S.nuke && !S.racing && !S.stand;
     if (S.hot = n && (S.F.b === S.nav && S.F.rot && solid(S.nav) && S.navAlt < 30 || mpx.close(4)), !(S.hot && !this.jam && (I.lmb || I.hold.fire))) {
       this.heat = Math.max(0, this.heat - t * 0.5), this.jam && this.heat < 0.3 && (this.jam = 0), this.gap = Math.max(0, this.gap - t);
       return;
@@ -324,6 +324,7 @@ export class Gun {
   }
   muzzle(t, n = 0) {
     if (S.car && S.view !== 1) return t.set(0, 11e-4, 0).applyQuaternion(S.car.q).add(S.car.p);
+    if (S.rv && !S.rv.k && S.view !== 1) return mpx.seat(t).addScaledVector(S.rv.h, 15e-4);
     if (S.view === 1) this.vm.muzzle(t, cam.fov) || t.set(0.1, -0.12, -0.7), t.applyQuaternion(cam.quaternion).multiplyScalar(1e-3);
     else {
       let o = pilot.gun;
@@ -635,7 +636,7 @@ export class Gun {
     this.S.update(t, i), i.light = Math.max(0.4, i.light), this.BL.update(t, i);
   }
   view(t) {
-    let n = this.curSpecial, o = n ? n.vis : this.w, i = S.view === 1 && !S.car && (S.mode === "WALK" || S.stand || S.mode === "EVA") && this.on && !this.scoped && cv.r_drawviewmodel;
+    let n = this.curSpecial, o = n ? n.vis : this.w, i = S.view === 1 && !S.car && !(S.rv && !S.rv.k) && (S.mode === "WALK" || S.stand || S.mode === "EVA") && this.on && !this.scoped && cv.r_drawviewmodel;
     if (document.body.classList.toggle("armed", !!this.on), !i) {
       this.vm.hide();
       return;

@@ -194,7 +194,7 @@ export function crater(p, base, onGround = true) {
   if (!S.F.rot || S.F.b !== S.nav || !M.solid(S.F.b) || !world.planets.get(S.F.b) || keep(S.F.b, p, base)) return;
   let w = p.clone().normalize(), send = w.clone().multiplyScalar(Math.min(P0(p), p.length())), s = dish(base, w, 1 + Math.floor(R() * 99999)), a = (r2, c, r) => {
     let u = [+r2.x.toFixed(6), +r2.y.toFixed(6), +r2.z.toFixed(6), +(c * 1e3).toFixed(2), s.seed, r];
-    own.add(u), hitWorld(S.F.b, u, true), mp.on && tx({ t: "dig", d: u });
+    own.add(u), hitWorld(S.F.b, u, true), mp.on && tx({ t: "dig", d: u, b: S.nuke ? S.F.b.key : void 0 });
   };
   onGround && dry(p) && a(w.clone().multiplyScalar(send.length() + s.lift), s.r, 1), (RU.reach(send, base / 1e3) || GA.reach(send, base / 1e3) || NYC.reach(send, base / 1e3)) && a(send, base / 1e3, 2);
 }

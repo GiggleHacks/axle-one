@@ -11,7 +11,7 @@ test('every sound a gun asks for is there', () => { for (const f of ['gun', 'spe
 test('the relics: few, all for digging, and the Ripper apart from them', () => {
   const rel = weapons.filter(w => w.kind !== 'ripper'); assert.ok(rel.length >= 4 && rel.length <= 8, 'rare means few'); assert.equal(weapons.filter(w => w.kind === 'ripper').length, 1); assert.equal(new Set(weapons.map(w => w.idx)).size, weapons.length);
   for (const w of weapons) { assert.equal(MODELS[w.vis].id, w.id, w.name + ' has its own model'); assert.ok(Number.isFinite(w.ammo) && w.ammo > 0 && w.unit && w.traits, w.name); assert.ok(fs.existsSync('public/' + w.icon), 'missing picture ' + w.icon); assert.ok(w.cr >= 2, w.name + ' digs'); assert.ok(w.idx < 250, 'the server takes no more'); }
-  assert.ok([3, 4].includes(weapons.find(w => w.kind === 'ripper').ammo)); assert.equal(new Set(rel.map(w => w.kind)).size, rel.length, 'no two do the same');
+  assert.ok(weapons.find(w => w.kind === 'ripper').ammo === 2); assert.equal(new Set(rel.map(w => w.kind)).size, rel.length, 'no two do the same');
 });
 
 test('the creatures: the good ones only, each with its own pictures, its own three sounds, a hitbox off its pictures, 4 behaviors, surface/underground/deep habitats', () => {

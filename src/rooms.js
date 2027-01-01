@@ -394,7 +394,7 @@ function triggerDetonation() {
 function rot() {
   if (z7 || !AR.ready) return;
   z7 = true, propMat && (propMat.gun.visible = false, propMat.beam.visible = false);
-  let e = addWeaponToInv(13, 4, false);
+  let e = addWeaponToInv(13, 2, false);
   e >= 0 && M.gun && (S.gun = true, M.gun.pickSpecial(e)), BW.note("GIANT CENTER GUN ACQUIRED: BLACK HOLE RIPPER!", 4.2);
 }
 function makeWeatherPool() {

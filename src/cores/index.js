@@ -361,15 +361,15 @@ function dwellers(c, l) {
 function drop(c, key, wid, p, big = 0, ammo) {
   if (AR.AR.found.has(key)) return null; let d = AR.AR.drops.find(q => q.spotKey === key); if (d) return d; const w = AR.AR.by[wid]; if (!w) return null; d = AR.spawnGroundDrop(w.idx, ammo || w.ammo, p, '', false, null, big); if (d) { d.spotKey = key; d.fix = true; d.p.copy(p); } return d;
 }
-// the prize for getting in: the Black Hole Ripper, in a light you cannot miss, on the first solid thing between you and the heart. For everybody who comes, once in three hours. Four shots when you did it together
-const TAKEN = 'axle.rip', AGAIN = 3 * 36e5; let when = null;
+// the prize for getting in: the Black Hole Ripper, in a light you cannot miss, on the first solid thing between you and the heart. For everybody who comes, once in six hours. Two shots
+const TAKEN = 'axle.rip', AGAIN = 6 * 36e5; let when = null;
 function prize(c) {
   const key = 'rip:' + c.def.key, F = AR.AR.found, w = AR.AR.by.find?.(w => w?.kind === 'ripper'); if (!w) return; if (!when) try { when = JSON.parse(localStorage.getItem(TAKEN) || '{}'); } catch { when = {}; }
   if (F.has(key)) { if (!c.took && !when[key]) { c.took = 1; when[key] = Date.now(); try { localStorage.setItem(TAKEN, JSON.stringify(when)); } catch { } } if (when[key] && Date.now() - when[key] > AGAIN) { delete when[key]; F.delete(key); c.took = 0; } return; }
   if (AR.AR.drops.some(d => d.spotKey === key)) return; const l = c.me, n = Math.hypot(l.x, l.y, l.z) || 1, r = Math.min(n, c.R * .8); let x = l.x / n * r, y = l.y / n * r, z = l.z / n * r, p;
   { const a = Math.min(1.1, Math.max(.4, 24 / (c.mid ? c.def.chamber.heart.r : r))), q = new V(x, y, z).applyAxisAngle(new V(-z, x * .3, x + 1e-3).cross(new V(x, y, z)).normalize(), a); x = q.x; y = q.y; z = q.z; }          // a short walk off, not where you come down: taking it is something you do, not something that happens to you
   if (c.mid) { const f = X.floorUnder(c.solids, x, y, z, c.R), k = ((f.on ? f.top : c.def.chamber.heart.r) + 3.4) / r; p = G.toWorld(c.F, x * k, y * k, z * k, new V()); } else { const q = c.def.chamber.heart.r + 5; x = l.x / n * q; z = l.z / n * q; if (Math.hypot(x, z) < 2) x = q; const f = G.floorUnder(c.solids, x, z, l.y + 2); p = G.toWorld(c.F, x, (f.on ? f.top : l.y) + 3, z, new V()); }
-  const crew = [...(mp.others?.values() || [])].some(o => o.s && o.body === c.b && o.mode === 2 && o.man.distanceTo(S.man.pos) < .5); if (drop(c, key, w.idx, p, 3.2, crew ? 4 : 3)) { snd.play('rel_open', 1); S.shake = Math.max(S.shake, 1.5); hud.toast('Something is waiting here', 'Follow the violet light.', 'good'); }
+  const crew = [...(mp.others?.values() || [])].some(o => o.s && o.body === c.b && o.mode === 2 && o.man.distanceTo(S.man.pos) < .5); if (drop(c, key, w.idx, p, 3.2, 2)) { snd.play('rel_open', 1); S.shake = Math.max(S.shake, 1.5); hud.toast('Something is waiting here', 'Follow the violet light.', 'good'); }
 }
 function treasure(c, dt) {
   if (!AR.AR.ready || !AR.AR.list.length || c.deep < 2) return; const def = c.def;

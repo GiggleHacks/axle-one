@@ -1,6 +1,6 @@
 // monsters.js v3.0 - 20 doubling alien waves (4..2,097,152): only wave-worthy monsters invade, every doubling wave unlocks brand-new species, monsters spawn far away above ground in crisp view so you can zoom in and watch them come, and abandoned waves persist both locally and on the multiplayer server so whoever lands next has to deal with them.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, cam, groundAt, small, solid, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as DG from './dig.js'; import { bleed, gibs } from './blood.js'; import { spawnRewardFountain } from './arsenal.js'; import { cast } from './sight.js'; import { pace } from './spawns.js'; import { role } from './hive.js'; import * as BD from './build.js'; import { cellOf } from './repair.js';
+import * as M from './main.js'; import { S, cam, groundAt, small, solid, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as DG from './dig.js'; import { bleed, gibs } from './blood.js'; import { spawnRewardFountain } from './arsenal.js'; import { cast } from './sight.js'; import { boss as bossWave } from './furylaw.js'; import { pace } from './spawns.js'; import { role } from './hive.js'; import * as BD from './build.js'; import { cellOf } from './repair.js';
 import { MAX_WAVES, SIZES as WAVES, isWaveMonster, order as waveOrder, waveRoster, pickForWave, waveHpMul, waveSpdMul, waveDmgMul } from './gnosis-waves.js';
 const V = THREE.Vector3, QU = THREE.Quaternion;
 let t1 = new V(), t2 = new V(), t3 = new V(), tu = new V(), qa = new QU(), R = Math.random, clamp = THREE.MathUtils.clamp, TIC = 1 / 35, VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', NONE = /[?&]noaliens/.test(location.search);
@@ -113,12 +113,12 @@ function choose(n, t, e = false) {
 }
 function spawnMonster(n, t, e = {}) {
   if (!n || !grp) return null;
-  let i = matOf(n, !!e.wave), s = new THREE.Mesh(plane, i), [o, r] = n.box, a = o / Math.max(1, r), k = n.hb, l = n.h * (0.92 + R() * 0.24) * (e.scaleMul || 1); const tall = Math.min(l / (k[3] - k[2]), (e.wave ? 9.5 : 6) / (a * (k[1] - k[0])));
+  let i = matOf(n, !!e.wave), s = new THREE.Mesh(plane, i), [o, r] = n.box, a = o / Math.max(1, r), k = n.hb, l = n.h * (0.92 + R() * 0.24) * (e.scaleMul || 1); const tall = Math.min(l / (k[3] - k[2]), (e.boss ? 17 : e.wave ? 9.5 : 6) / (a * (k[1] - k[0])));
   l = tall * (k[3] - k[2]), s.scale.set(tall * a, tall, 1), i.uniforms.uSc.value.set(tall * a, tall), s.frustumCulled = false, s.renderOrder = 8, grp.add(s);
   let h = e.forceHostile ? n.rng ? "aggressive" : "charger" : n.beh;
   let maxHp = e.hpMul ? Math.round(n.hp * e.hpMul) : n.hp;
   let u = { alien: 1, def: n, p: t.clone(), mid: new V(), right: new V(1, 0, 0), up: new V(0, 1, 0), S: tall, A: a, sink: n.hb[2], f: n.idle, hit, dist, r: Math.max(.35, tall * a * (k[1] - k[0]) / 2), h: l, hp: e.hpOverride ?? maxHp, maxHp, dmgMul: e.dmgMul || 1, spd: n.spd * (e.spdMul || 1), beh: h, hostile: h === "aggressive" || h === "charger" || !!e.forceHostile, tame: h === "indifferent" || h === "passive", fly: !!n.fly, alt: n.fly ? 2.2 + R() * 3.0 : 0, wave: !!e.wave, underground: !!e.underground, m: s, mat: i, anim: "w", fi: 0, ft: 0, dead: 0, deadT: 0, flinch: 0, atkCd: 1 + R() * 1.5, sndCd: 6 + R() * 14, yaw: R() * 6.28, turnT: 2 + R() * 4, kv: new V(), seenPlayer: 0 };
-  return frame(i, n.idle), e.underground || u.p.setLength(groundAt(u.p) + (u.fly ? u.alt / 1e3 : 0)), seat(u), MON.live.push(u), u;
+  return frame(i, n.idle), e.underground || u.p.setLength(groundAt(u.p) + (u.fly ? u.alt / 1e3 : 0)), seat(u), MON.live.push(u), u.boss = !!e.boss, MON.onSpawn?.(u, e), u;
 }
 function shardGeo(n) {
   const P = [], U = [], C = [], K = [];
@@ -226,6 +226,7 @@ function wander() {
 }
 function damageMonster(n, t, e, w) {
   if (!n || n.dead || !(t > 0)) return;
+  if (e === "you" && MON.power > 1) t *= MON.power;
   n.hp -= t, n.flinch = 0.16, !n.hostile && n.beh !== "indifferent" ? (n.hostile = true, n.tame = false, n.def.s?.see && snd.playUrl(n.def.s.see, 0.42 * nearness(n.p, 40), 0.95)) : n.beh === "indifferent" && n.hp < n.maxHp * 0.5;
   let i = S.mode === "WALK" ? S.man.pos : S.pos, s = t1.copy(n.p).sub(i).normalize();
   n.kv.addScaledVector(s, Math.min(8, t * 0.06)), bleed(n.mid, n.def.bl, s.clone(), clamp(t / 35, 0.6, 2));
@@ -244,7 +245,7 @@ function shatter(n) {
 function die(n, t, blown) {
   n.dead = 1, n.deadT = 0, n.anim = "d", n.fi = 0, n.ft = 0, MON.kills++;
   let i = nearness(n.p, 40), i2 = t && t.lengthSq() > 1e-6 ? t.clone().normalize() : new V(R() - 0.5, 0, R() - 0.5).normalize();
-  n.ragV = i2.multiplyScalar(7 + R() * 11).addScaledVector(n.up, 5.5 + R() * 6.5), n.ragSpin = (R() < 0.5 ? 1 : -1) * (5 + R() * 8), n.ragA = 0, n.ragBounce = 0, n.def.s?.die && snd.playUrl(n.def.s.die, 0.8 * i + 0.04, 0.9 + R() * 0.2), blown ? shatter(n) : (gibs(n.mid, n.def.bl, t, clamp(n.h * 0.45, 0.6, 1.6)), spray(n, 8)), S.shake = Math.max(S.shake, clamp(n.h * 0.35, 0.3, 1.4) * i), n.wave && MON.wave && (MON.wave.rem = Math.max(0, MON.wave.rem - 1), MON.wave.rem === 0 && MON.wave.queued === 0 && waveDone()), n.onDie?.(n);
+  n.ragV = i2.multiplyScalar(7 + R() * 11).addScaledVector(n.up, 5.5 + R() * 6.5), n.ragSpin = (R() < 0.5 ? 1 : -1) * (5 + R() * 8), n.ragA = 0, n.ragBounce = 0, n.def.s?.die && snd.playUrl(n.def.s.die, 0.8 * i + 0.04, 0.9 + R() * 0.2), blown ? shatter(n) : (gibs(n.mid, n.def.bl, t, clamp(n.h * 0.45, 0.6, 1.6)), spray(n, 8)), S.shake = Math.max(S.shake, clamp(n.h * 0.35, 0.3, 1.4) * i), n.wave && MON.wave && (MON.wave.rem = Math.max(0, MON.wave.rem - 1), MON.wave.rem === 0 && MON.wave.queued === 0 && waveDone()), n.onDie?.(n), MON.onDie?.(n);
 }
 function triggerWaveEvent(n = null) {
   if (MON.wave || !MON.ready || S.mode !== "WALK") return false;
@@ -257,7 +258,7 @@ function startWave() {
   if (!n) return;
   waveOrd ||= waveOrder(MON.list);
   let t = WAVES[n.idx];
-  n.queued = t, n.rem = t, n.prep = 0, n.spawnCd = 0.15, n.bearing = (R() - .5) * .9, snd.play("ev_wave", 0.8);
+  n.boss = bossWave(n.idx), n.queued = t, n.rem = t, n.prep = 0, n.spawnCd = 0.15, n.bearing = (R() - .5) * .9, snd.play("ev_wave", 0.8);
   let freshNames = waveRoster(waveOrd, n.idx).slice(0, 3).map(i => MON.list[i]?.name).filter(Boolean).join(", ");
   let e = n.idx === WAVES.length - 1 ? `FINAL WAVE ${MAX_WAVES}/${MAX_WAVES} (${t.toLocaleString("en-US")} ALIENS!)` : `WAVE ${n.idx + 1} / ${WAVES.length} (${t.toLocaleString("en-US")} ALIENS)`;
   hud.toast(e, `New arrival: ${freshNames}. Zoom in on the horizon!`);
@@ -266,6 +267,7 @@ function startWave() {
 function waveDone() {
   let n = MON.wave;
   if (n) {
+    MON.onWave?.(n.idx);
     if (snd.play("ev_clear", 0.78), n.idx++, n.idx >= WAVES.length) {
       const k = n.body;
       MON.wave = null, bar.style.display = "none", PERSIST.delete(k), mpx.waveSave?.(k, { clear: 1 }), spawnTreasureChest(), hud.toast(`ALL ${MAX_WAVES} WAVES DEFEATED!`, "You somehow beat over four million aliens — treasure incoming!");
@@ -310,7 +312,8 @@ function waves(n) {
       let f = choose(t.body, "surface", true);
       if (f) {
         let sc = 1 + Math.min(.55, t.idx * .035);
-        spawnMonster(f, A, { forceHostile: true, wave: true, hpMul: waveHpMul(t.idx), spdMul: waveSpdMul(t.idx), dmgMul: waveDmgMul(t.idx), scaleMul: sc }), t.queued--;
+        const big = t.boss; t.boss = false; if (big) hud.toast(`BOSS: ${f.name}`, 'Bigger, tougher, and carrying a chest full of guns.');
+        spawnMonster(f, A, { forceHostile: true, wave: true, boss: big, hpMul: waveHpMul(t.idx) * (big ? 9 : 1), spdMul: waveSpdMul(t.idx) * (big ? .8 : 1), dmgMul: waveDmgMul(t.idx) * (big ? 1.4 : 1), scaleMul: big ? 2.6 : sc }), t.queued--;
       }
     }
   }
@@ -485,7 +488,7 @@ function update(n) {
   let r = t.q, i = clamp(0.28 + 0.85 * world.lit * (0.25 + 0.75 * (world.day ?? 1)) + (S.torchOn ? 0.35 : 0), 0.32, 1.15);
   for (let s = MON.live.length - 1; s >= 0; s--) {
     let a = MON.live[s];
-    a && (live(a, n, r, i) || (a.m.removeFromParent(), a.mat.dispose(), MON.live.splice(s, 1)));
+    a && (live(a, a.dead ? n : n * (MON.slow ?? 1), r, i) || (a.m.removeFromParent(), a.mat.dispose(), MON.live.splice(s, 1)));
   }
   bolts(n), chest(n, r);
 }

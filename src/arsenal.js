@@ -187,7 +187,7 @@ function addWeaponToInv(n, t, e = false) {
   let i = AR.by[n];
   if (!i) return -1;
   let s = t ?? i.ammo, o = AR.inv.findIndex((a) => a.idx === n), r;
-  return o >= 0 ? (AR.inv[o].ammo = Math.min(i.ammo * 3, AR.inv[o].ammo + s), AR.inv[o].max = Math.max(AR.inv[o].max, AR.inv[o].ammo), r = o) : (AR.inv.push({ idx: n, ammo: s, max: Math.max(i.ammo, s) }), r = AR.inv.length - 1), saveInv(), button(), e || (snd.play(n === RIPPER ? "rip_get" : "rel_open", 0.95), S.shake = Math.max(S.shake, n === RIPPER ? 3 : 1.2), AR.onGet?.(i), hud.toast(i.name, `${i.traits} ${Math.ceil(s)} ${i.unit}. [G] drops it for a friend.`)), r;
+  return o >= 0 ? (AR.inv[o].ammo = Math.min(i.ammo * (n === RIPPER ? 1 : 3), AR.inv[o].ammo + s), AR.inv[o].max = Math.max(AR.inv[o].max, AR.inv[o].ammo), r = o) : (AR.inv.push({ idx: n, ammo: s = n === RIPPER ? Math.min(i.ammo, s) : s, max: Math.max(i.ammo, s) }), r = AR.inv.length - 1), saveInv(), button(), e || (snd.play(n === RIPPER ? "rip_get" : "rel_open", 0.95), S.shake = Math.max(S.shake, n === RIPPER ? 3 : 1.2), AR.onGet?.(i), hud.toast(i.name, `${i.traits} ${Math.ceil(s)} ${i.unit}. [G] drops it for a friend.`)), r;
 }
 function pickupNear() {
   let n = AR.near;

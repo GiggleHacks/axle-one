@@ -78,6 +78,8 @@ export function remote(m) {
   if (o) { o.dead = performance.now() + (C.watchOf(v) - .5) * 1000; hud.kill(o.name, o.c, 'crashed into', b.name, '#fff', `${F.num(Math.round(v * 3.6))} km/h`); }
   if (S.F.b === b && S.F.rot && p.distanceTo(S.mode === 'WALK' || S.mode === 'EVA' ? S.man.pos : S.pos) < 40) A.blowUp(p, o?.wq ? o.wq.clone().premultiply(b.qInv) : new Q(), new V());
 }
+// a steered nuke (nuke.js): any size, metres
+export function nuke(b, p, size, ground) { if (b.root !== S.F.b.root) return; const mega = size > 150; if (mega) junk(b, p, size); kill(b, p, size * 2.3); blast(b, p, size, ground, false, mega); noise(b, p, size, mega); }
 function strike(b, p, vn, ground) {
   if (b.root !== S.F.b.root) return; const size = C.sizeOf(vn), mega = C.isMega(vn); if (mega) junk(b, p, size); kill(b, p, C.killOf(vn)); blast(b, p, size, ground, false, mega); noise(b, p, size, mega);
 }

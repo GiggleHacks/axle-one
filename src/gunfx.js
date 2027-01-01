@@ -71,7 +71,7 @@ export const HOLD = MODELS.map(m => ({ fore: new V(...(m.fore || [0, 0, -.2]).sl
 // how the player moves when it goes off, in the same order: the names of his frames in Quake
 export const FIRE = ['nailatt', 'shotatt', 'rockatt', 'shotatt', 'rockatt', 'nailatt', 'rockatt', 'rockatt', 'nailatt', 'rockatt', 'light', 'rockatt', 'rockatt', 'light'];
 export const MADE = MODELS.length;                         // a new gun needs a row in FIRE, or test/look.test.mjs fails
-const REST = { t: 0, dt: .016, spin: 0, kick: 0, cyc: 0, charge: 0, full: 1, loaded: true, shots: 0, shots0: 3 };
+const REST = { t: 0, dt: .016, spin: 0, kick: 0, cyc: 0, charge: 0, full: 1, loaded: true, shots: 0, shots0: 2 };
 // one of these per player. A gun is only built the first time somebody holds it. spin: is it going off right now (0..1)
 export function gunMesh() {
   const g = new THREE.Group(), have = new Map(), show = w => { let m = have.get(w); if (!m) { m = build(w); m.traverse(o => { if (o.isMesh) o.castShadow = true; }); m.scale.setScalar(1.12); have.set(w, m); g.add(m); } return m; };
