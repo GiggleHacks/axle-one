@@ -132,6 +132,8 @@ node test/play/bakersfield.mjs            # PICS=1 also takes pictures
 
 `src/sites.js` lists the places: position, height above the sea, size. Pickups, launch pads, traffic and bots stay in Quake.
 
+The jungle house (`isle` in `src/sites.js`) is an island at 8.5 N, 148 W, in real metres. `tools/jungle_export.gd` reads it out of its Godot project, `tools/build_jungle.py` packs it into `public/town/jungle*`. `src/jungle.js` draws it with its own sun shadows, `src/junglepack.js` unpacks it off the main thread, `src/brush.js` does walls and floors made of convex solids. Nothing there can be broken or dug up. Tests: `test/jungle.test.mjs`, `test/play/jungle.mjs` (`SHOTS=beach,39.5` takes pictures from the places in `jungleviews.mjs`), `test/play/junglefly.mjs`.
+
 ## The battle for Bakersfield
 
 `bakersfield` in the console, or PLAY on the map, drops you over the city by parachute. Two teams fight over five flags, points come from breaking things, and `G` calls an air strike when the bar is full.

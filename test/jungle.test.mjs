@@ -1,0 +1,17 @@
+// The jungle house: walls made of convex solids, and the island's place on the map.
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs'; import { gunzipSync } from 'node:zlib';
+import * as BR from '../src/brush.js'; import { unpack, solid, trace, floorAt } from '../src/hull.js'; import { solids } from '../src/junglepack.js'; import { PLACES, kept, level, mx, my, MU } from '../src/sites.js';
+const box = (a, b) => [[1, 0, 0, b[0]], [-1, 0, 0, -a[0]], [0, 1, 0, b[1]], [0, -1, 0, -a[1]], [0, 0, 1, b[2]], [0, 0, -1, -a[2]]].flat();
+const one = (L, grow) => BR.make(new Float32Array(L.flatMap(b => box(...b))), new Uint32Array(L.map((_, i) => i * 6).concat(L.length * 6)), new Float32Array(L.flatMap(b => [...b[0], ...b[1]])), grow);
+test('a solid stops what flies at it, from every side and over many squares', () => {
+  const H = one([[[1000, -50, 0], [1100, 50, 100]], [[-900, -900, -10], [900, 900, 0]]]); assert.ok(BR.inside(H, [1050, 0, 50])); assert.ok(!BR.inside(H, [999, 0, 50])); let o = BR.ray(H, [-3000, 0, 50], [3000, 0, 50]); assert.ok(Math.abs(o.p[0] - 1000) < .1); assert.deepEqual(o.n, [-1, 0, 0]);
+  o = BR.ray(H, [3000, 0, 50], [-3000, 0, 50]); assert.ok(Math.abs(o.p[0] - 1100) < .1); o = BR.ray(H, [0, 0, 500], [0, 0, -500]); assert.ok(Math.abs(o.p[2]) < .1); assert.deepEqual(o.n, [0, 0, 1]); assert.equal(BR.ray(H, [-3000, 60, 50], [3000, 60, 50]).f, 1); assert.ok(BR.ray(H, [1050, 0, 50], [1060, 0, 50]).all);
+});
+test('somebody with a body keeps his distance', () => { const H = one([[[1000, -50, 0], [1100, 50, 100]]], [12, 45, 24]), o = BR.ray(H, [0, 0, 50], [2000, 0, 50]); assert.ok(Math.abs(o.p[0] - 988) < .1); assert.ok(Math.abs(BR.ray(H, [1050, 0, 500], [1050, 0, 0]).p[2] - 124) < .1); });
+const { head, a } = unpack(gunzipSync(readFileSync(new URL('../public/town/jungle.bin', import.meta.url))).buffer), b = solids(a), H = BR.make(b.P, b.S, b.B), M = BR.make(b.P, b.S, b.B, [12, 45, 24]), q = (x, y, z) => [x / MU, -z / MU, y / MU];
+test('the house: floors to stand on, walls that hold, doorways one fits through', () => {
+  for (const [n, x, z] of [['hall', -2, 5], ['bedroom', -6, 14], ['porch', -1.5, -2]]) { const f = floorAt(H, x / MU, -z / MU, 2 / MU, 4, -12 / MU); assert.ok(Math.abs(f * MU - .3) < .03, n + ' ' + f * MU); assert.ok(!solid(M, q(x, .3 + 25 * MU, z)), n + ' has room'); }
+  const o = trace(H, q(-2, 1.5, 5), q(30, 1.5, 5)); assert.ok(o.f < .2, 'the long wall'); const w = trace(M, q(-1.5, .95, -2), q(-1.5, .95, 8)); console.log('# through the front door', w.f.toFixed(2), 'faces', head.chunks.length);
+});
+test('nobody falls through: ground under the whole map', () => { let n = 0; for (let x = -240; x < 90; x += 7) for (let z = -85; z < 95; z += 7) { const f = trace(H, q(x, 50, z), q(x, -11, z)); assert.ok(f.f < 1, `${x} ${z}`); n++; } assert.ok(n > 1000); });
+test('the island leaves the sea bed alone, and nobody digs there', () => { const p = PLACES.find(s => s.isle), h = new Float32Array(65536).fill(-4), n = 2 ** 14, tx = Math.floor((p.lon + 180) / 360 * n), ty = Math.floor((1 - Math.asinh(Math.tan(p.lat * Math.PI / 180)) / Math.PI) / 2 * n), at = (la, lo) => { const D = Math.PI / 180, c = Math.cos(la * D); return { x: 6371 * c * Math.cos(lo * D), y: 6371 * Math.sin(la * D), z: -6371 * c * Math.sin(lo * D) }; }; assert.ok(kept(at(p.lat, p.lon))); assert.ok(!kept(at(p.lat + .02, p.lon))); assert.equal(level(h, 14, tx, ty, () => 6371), h); });

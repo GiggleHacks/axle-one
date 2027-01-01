@@ -22,7 +22,7 @@ const lq = new V(); export const floorAt = (p) => A ? (toL(p, lq), A.R + (bed(lq
 let nearBed = (e) => !O.on || !A ? false : (toL(e, lq), lq.y <= bed(lq.x, lq.z) + 3.5);
 let bulletKick = () => O.on ? 1 + clamp((vel.length() - 14) / 90, 0, 0.48) : 1;
 export function wet() {                                       // is there open sea right below?
-  const n = S.nav; if (n?.key !== 'earth' || S.F.b !== n || !S.F.rot) return false; const P = world.planets.get(n), p = S.mode === 'WALK' ? S.man.pos : S.pos; if (!P || S.under > 1) return false; if (NYC.isWater(p)) return true; if (P.terrain(p) - n.R > .0005) return false; return M.near.sea || !(geoData.ready() && geoData.country(S.lat, S.lon));
+  const n = S.nav; if (n?.key !== 'earth' || S.F.b !== n || !S.F.rot) return false; const P = world.planets.get(n), p = S.mode === 'WALK' ? S.man.pos : S.pos; if (!P || S.under > 1) return false; if (P.city?.sites.at(p)?.p.isle) return false; if (NYC.isWater(p)) return true; if (P.terrain(p) - n.R > .0005) return false; return M.near.sea || !(geoData.ready() && geoData.country(S.lat, S.lon));
 }
 
 // ---------------------------------------------------------------- light in the water

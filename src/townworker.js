@@ -1,10 +1,10 @@
 // townworker.js v1.0 - fetches one hand made place and gets it ready for the graphics card, off the main thread
-import { unpack } from './hull.js';
+import { unpack } from './hull.js'; import { ready } from './junglepack.js';
 const get = async u => { const r = await fetch(u); if (!r.ok) throw u + ' ' + r.status; return r; };
 onmessage = async e => {
   const { key, low, skip } = e.data; try {
     let b = await (await get(`town/${key}.bin`)).arrayBuffer(); const u = new Uint8Array(b, 0, 2); if (u[0] === 0x1f && u[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-    const { head, a } = unpack(b); if (skip) { head.cars = head.inst.filter(t => skip.includes(t.m)).map(t => [...t.o, t.a[0], [0, 0, 1, 2, 1, 0][t.m - 35] ?? 0]); head.inst = head.inst.filter(t => !skip.includes(t.m)); } const k = low ? 2 : 1, tex = [], V = '?' + head.stamp;
+    if (key === 'jungle') { const [o, give] = await ready(unpack(b), low, async (f, v) => createImageBitmap(await (await get('town/' + f + v)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })); return postMessage(o, give); } const { head, a } = unpack(b); if (skip) { head.cars = head.inst.filter(t => skip.includes(t.m)).map(t => [...t.o, t.a[0], [0, 0, 1, 2, 1, 0][t.m - 35] ?? 0]); head.inst = head.inst.filter(t => !skip.includes(t.m)); } const k = low ? 2 : 1, tex = [], V = '?' + head.stamp;
     const lb = await createImageBitmap(await (await get('town/' + head.light + V)).blob(), { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     for (const t of head.tex) {                                // each picture is a tower of textures, exactly how an array of them lies in memory
       const w = t.w / k, h = t.h / k, d = new Uint8Array(w * h * 4 * t.n); let at = 0; if (t.n) for (const [f, n] of t.files) { const im = await createImageBitmap(await (await get('town/' + f + V)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), c = new OffscreenCanvas(w, h * n), x = c.getContext('2d', { willReadFrequently: true }); for (let i = 0; i < n; i++) x.drawImage(im, 0, i * t.h, t.w, t.h, 0, i * h, w, h); im.close(); d.set(x.getImageData(0, 0, w, h * n).data, at); at += w * h * 4 * n; }

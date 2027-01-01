@@ -1,15 +1,17 @@
 // finish.js v1.0 - the last touches to every picture: shade where things meet (worked out from the depth of every pixel), smooth edges, and the contrast and grain of a film camera
 import * as THREE from 'three'; import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 const V = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', mat = (f, u) => new THREE.ShaderMaterial({ vertexShader: V, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });
+// CENTRE: this picture has half as many dots, whose middles fall right between two of the big one: without it every other column shades itself and walls get stripes
 // metres from the camera, out of a reversed depth buffer: 1 is the near plane, 0 is endless
 const DEPTH = 'uniform highp sampler2D tDepth; uniform vec2 uPx, uTan; uniform float uNear; float zAt(vec2 p){ return uNear/max(texture2D(tDepth,p).x, 1e-12); } vec3 posAt(vec2 p, float z){ return vec3((p*2.-1.)*uTan*z, -z); }';
 const AO = `varying vec2 vUv; ${DEPTH}
+#define CENTRE(p) ((floor((p)/uPx-.25)+.5)*uPx)
 void main(){
-  float z = zAt(vUv); if(z > 2500.){ gl_FragColor = vec4(1.,0.,0.,1.); return; }
+  vec2 vUv = CENTRE(vUv); float z = zAt(vUv); if(z > 2500.){ gl_FragColor = vec4(1.,0.,0.,1.); return; }
   vec3 P = posAt(vUv, z), l = posAt(vUv-vec2(uPx.x,0.), zAt(vUv-vec2(uPx.x,0.))), r = posAt(vUv+vec2(uPx.x,0.), zAt(vUv+vec2(uPx.x,0.))), d = posAt(vUv-vec2(0.,uPx.y), zAt(vUv-vec2(0.,uPx.y))), u = posAt(vUv+vec2(0.,uPx.y), zAt(vUv+vec2(0.,uPx.y)));
   vec3 dx = abs(l.z-P.z) < abs(r.z-P.z) ? P-l : r-P, dy = abs(d.z-P.z) < abs(u.z-P.z) ? P-d : u-P, N = normalize(cross(dx,dy));
   float rad = .28+min(z*.035,9.), sr = rad/(z*uTan.y)*.5; sr = clamp(sr, 4.*uPx.y, .16); float a = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))))*6.2832, sum = 0.;
-  for(int i = 0; i < TAPS; i++){ float k = (float(i)+.5)/float(TAPS), an = a+float(i)*2.3999632; vec2 q = vUv + vec2(cos(an)*uPx.x/uPx.y, sin(an))*sr*sqrt(k)*k; float zz = zAt(q); vec3 v = posAt(q, zz)-P; float vv = dot(v,v); sum += max(0., dot(v,N)-.012*z*.12-.01)/(vv+.02*rad*rad)*rad*.42*max(0., 1.-vv/(rad*rad*2.2)); }
+  for(int i = 0; i < TAPS; i++){ float k = (float(i)+.5)/float(TAPS), an = a+float(i)*2.3999632; vec2 q = vUv + vec2(cos(an)*uPx.x/uPx.y, sin(an))*sr*sqrt(k)*k; q = CENTRE(q); float zz = zAt(q); vec3 v = posAt(q, zz)-P; float vv = dot(v,v); sum += max(0., dot(v,N)-.012*z*.12-.01)/(vv+.02*rad*rad)*rad*.42*max(0., 1.-vv/(rad*rad*2.2)); }
   float o = clamp(1.-sum*2.1/float(TAPS), 0., 1.); gl_FragColor = vec4(mix(o, 1., smoothstep(900.,2500.,z)), 0., 0., 1.);
 }`;
 const MIXF = `varying vec2 vUv; uniform sampler2D tDiffuse, tAO; uniform vec2 uAPx; uniform float uK; ${DEPTH}

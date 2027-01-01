@@ -1,11 +1,12 @@
 // hull.js v1.0 - walls, floors and ceilings of a Quake map, by Quake's own rules (world.c, pmove.c). Pure maths in map units, x east, y north, z up.
+import * as BR from './brush.js';
 export const SOLID = -2, STEP = 18, FEET = 24;                 // FEET: the player's origin above his feet. His box is 32 wide and 56 tall
 const EPS = .03125;
 // H: { planes: Float32Array x4, nodes: Int32Array x3 (plane, front, back), heads: [root of every solid part], boxes: [[min, max] of every part] }
 export function contents(H, n, x, y, z) { const P = H.planes, N = H.nodes; while (n >= 0) { const b = n * 3, p = N[b] * 4; n = P[p] * x + P[p + 1] * y + P[p + 2] * z - P[p + 3] < 0 ? N[b + 2] : N[b + 1]; } return n; }
 const near = (B, x0, y0, z0, x1, y1, z1, g) => x1 >= B[0] - g && x0 <= B[3] + g && y1 >= B[1] - g && y0 <= B[4] + g && z1 >= B[2] - g && z0 <= B[5] + g;
 export function solid(H, p) { return full(H, p) && !(H.open && H.open(p)) || !!H.heap && H.heap.inn(p); }
-export function full(H, p) { for (let i = 0; i < H.heads.length; i++) if ((!i || near(H.boxes[i], p[0], p[1], p[2], p[0], p[1], p[2], 40)) && contents(H, H.heads[i], p[0], p[1], p[2]) === SOLID) return true; return false; }
+export function full(H, p) { if (H.br) return BR.inside(H, p); for (let i = 0; i < H.heads.length; i++) if ((!i || near(H.boxes[i], p[0], p[1], p[2], p[0], p[1], p[2], 40)) && contents(H, H.heads[i], p[0], p[1], p[2]) === SOLID) return true; return false; }
 function walk(H, head, n, f1, f2, a, b, tr) {
   if (n < 0) { if (n !== SOLID) tr.all = false; else tr.start = true; return true; }
   const N = H.nodes, P = H.planes, q = n * 3, p = N[q] * 4, nx = P[p], ny = P[p + 1], nz = P[p + 2], d = P[p + 3], t1 = nx * a[0] + ny * a[1] + nz * a[2] - d, t2 = nx * b[0] + ny * b[1] + nz * b[2] - d;
@@ -29,7 +30,7 @@ function cast(H, a, b) {
   } return { f: t, p: c, n: [0, 0, 1], start: false, all: false };
 }
 function ray(H, a, b) {
-  const o = { f: 1, p: b.slice(), n: [0, 0, 0], start: false, all: false }, x0 = Math.min(a[0], b[0]), y0 = Math.min(a[1], b[1]), z0 = Math.min(a[2], b[2]), x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]), z1 = Math.max(a[2], b[2]);
+  if (H.br) return BR.ray(H, a, b); const o = { f: 1, p: b.slice(), n: [0, 0, 0], start: false, all: false }, x0 = Math.min(a[0], b[0]), y0 = Math.min(a[1], b[1]), z0 = Math.min(a[2], b[2]), x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]), z1 = Math.max(a[2], b[2]);
   for (let i = 0; i < H.heads.length; i++) { if (i && !near(H.boxes[i], x0, y0, z0, x1, y1, z1, 40)) continue; const tr = { f: 1, p: null, n: null, start: false, all: true }; walk(H, H.heads[i], H.heads[i], 0, 1, a, b, tr); if (tr.all) { o.all = o.start = true; o.f = 0; o.p = a.slice(); return o; } if (tr.start) o.start = true; if (tr.f < o.f) { o.f = tr.f; o.p = tr.p; o.n = tr.n; } }
   return o;
 }
@@ -62,5 +63,5 @@ export function floorAt(H, x, y, z, up, bottom) {
   return NaN;
 }
 // file -> { head, a: name -> typed array }
-export function unpack(buf) { const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), T = { f4: Float32Array, u4: Uint32Array, i4: Int32Array, u2: Uint16Array, i1: Int8Array }, a = {}; for (const k in head.arrays) { const [t, off, len] = head.arrays[k]; a[k] = new T[t](buf, 4 + n + off, len); } return { head, a }; }
+export function unpack(buf) { const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), T = { f4: Float32Array, u4: Uint32Array, i4: Int32Array, u2: Uint16Array, i1: Int8Array, u1: Uint8Array }, a = {}; for (const k in head.arrays) { const [t, off, len] = head.arrays[k]; a[k] = new T[t](buf, 4 + n + off, len); } return { head, a }; }
 export const hull = (d, k) => ({ planes: d.a[`h${k}p`], nodes: d.a[`h${k}n`], heads: d.head['heads' + k], boxes: d.head.boxes });
