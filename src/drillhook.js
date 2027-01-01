@@ -78,19 +78,8 @@ function show(state) {
 function click() { if (!BW.canRope()) return; if (H.armed > 0) { fire(); return; } H.armed = 3; shown = ''; snd.play('lock', .6); }
 export function update(dt) {
   if (!ui) return;
-  const can = BW.canRope() && !BW.B.drill, aimed = can && aiming();
-  if (can && !warmed) { warmed = true; snd.preload(['s_hook_fire1', 's_hook_fire2', 's_hook_hit1', 's_hook_hit2', 's_hook_reel', 's_hook_off', 'flag_warn', 'lock']); }
-  if (aimed && !H.aimed) snd.play('lock', .45);
-  H.aimed = aimed; H.armed = Math.max(0, H.armed - dt); if (!can) H.armed = 0;
-  if (H.press >= 0) {
-    if (!down()) { if (H.press < TAP) fallback(); H.press = -1; }          // only a tap: the flashlight, as ever
-    else if (aimed) { H.press += dt; H.charge += dt; if (H.charge >= HOLD) { H.charge = 0; H.press = -1; fire(); } }
-    else H.press = -1;
-  }
-  if (H.press < 0) H.charge = Math.max(0, H.charge - dt * 3);
-  if (!BW.B.rope && !H.back && was) restore();          // the ride was broken off: you still get your gun back
-  draw(dt);
-  show(!S.ui ? '' : BW.B.rope?.kind === 'out' ? 'fly' : !can ? '' : aimed || H.armed > 0 ? 'warn' : 'idle');
+  let can = BW.canRope() && !BW.B.drill && !S.sea, aimed = can && aiming();
+  can && !warmed && (warmed = true, snd.preload(["s_hook_fire1", "s_hook_fire2", "s_hook_hit1", "s_hook_hit2", "s_hook_reel", "s_hook_off", "flag_warn", "lock"])), aimed && !H.aimed && snd.play("lock", 0.45), H.aimed = aimed, H.armed = Math.max(0, H.armed - dt), can || (H.armed = 0), H.press >= 0 && (down() ? aimed ? (H.press += dt, H.charge += dt, H.charge >= HOLD && (H.charge = 0, H.press = -1, fire())) : H.press = -1 : (H.press < TAP && fallback(), H.press = -1)), H.press < 0 && (H.charge = Math.max(0, H.charge - dt * 3)), !BW.B.rope && !H.back && was && restore(), draw(dt), show(S.ui ? BW.B.rope?.kind === "out" ? "fly" : can ? aimed || H.armed > 0 ? "warn" : S.inRoom ? "" : "idle" : "" : "");
 }
 // ----------------------------------------------------------------
 export function init(scene, hide, tap) {

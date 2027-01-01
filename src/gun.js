@@ -1,3 +1,4 @@
+import { drillProg, cycleDrill, activeDrill } from './deep.js';
 // gun.js v8.0 - the eight guns everybody carries, the shots that fly and what they do. How the guns look: armory/. The digging relics and the Black Hole Ripper: specials.js
 import { BL, BLS } from './blooddata.js'; import { bleed, RED } from './blood.js';
 import * as THREE from 'three'; import { Sprites, gunMesh, Arc } from './gunfx.js'; import { VM3D } from './vm3d.js'; import * as BW from './burrow.js'; import { MODELS } from './armory/index.js'; import * as snd from './audio.js'; import { I } from './input.js'; import * as Q1 from './quake.js'; import { cv } from './cvar.js'; import * as SR from './streets.js'; import * as DB from './debris.js'; import * as DG from './dig.js'; import * as RU from './ruin.js'; import { cast } from './sight.js'; import * as EA from './earth.js'; import * as AR from './arsenal.js'; import { SPECIAL } from './specials.js';
@@ -53,175 +54,602 @@ const W = [{                                                  // 0 MACHINE GUN: 
 const lastGun = () => { try { return clamp(+(localStorage.getItem('axle.gun') || 0) | 0, 0, NAMES.length - 1); } catch { return 0; } };
 export class Gun {
   constructor(scene, pil, low) {
-    this.scene = scene; this.low = low; this.w = this.want = lastGun(); this.sp = -1; this.spAnim = null; this.spCool = 0; this.n = [...MAG];          /* sp: which found weapon is in the hands, by its place in the inventory; -1 none */  this.cell = 0; this.pump = 0; this.zl = 10; this.arcs = new Map(); this.kick = 0; this.zs = this.z = 1; this.acc = 0; this.wait = 0; this.at = { fire: -9, alt: -9 }; this.rl = 0; this.bob = 0; this.B = []; this.CB = []; this.vm = new VM3D(); this.vmDip = 0; this.heat = this.jam = this.gap = 0; this.S = new Sprites(scene, low); this.BL = new Sprites(scene, low, 'tex/blood.png?v=1.9.0', BL, BLS);      // the second: blood
-    const bg = new THREE.CylinderGeometry(.012, .012, 1, 6, 1); bg.rotateX(Math.PI / 2); const bm = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.3, .9), transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false }); this.tr = Array.from({ length: low ? 20 : 48 }, () => { const m = new THREE.Mesh(bg, bm.clone()); m.visible = false; m.renderOrder = 10; scene.add(m); return { m, t: 0, p: new V(), d: new V(), l: 0 }; }); this.ti = 0;          // every trail its own colour
-    pil.gun = gunMesh(); pil.gun.traverse(o => { if (o.isMesh) o.castShadow = true; }); pil.root.add(pil.gun); this.gen = this.run();
-    this.sc = Object.assign(document.createElement('div'), { id: 'scope', innerHTML: '<b></b>' }); document.querySelector('#ov').before(this.sc);
-    this.mk = Object.assign(document.createElement('div'), { id: 'lock' }); document.body.append(this.mk); this.tgt = null; this.tlock = 0; this.key = '';
+    this.scene = scene, this.low = low, this.w = this.want = lastGun(), this.sp = -1, this.spAnim = null, this.spCool = 0, this.n = [...MAG], this.cell = 0, this.pump = 0, this.zl = 10, this.arcs = /* @__PURE__ */ new Map(), this.kick = 0, this.zs = this.z = 1, this.acc = 0, this.wait = 0, this.at = { fire: -9, alt: -9 }, this.rl = 0, this.bob = 0, this.B = [], this.CB = [], this.vm = new VM3D(), this.vmDip = 0, this.heat = this.jam = this.gap = 0, this.S = new Sprites(scene, low), this.BL = new Sprites(scene, low, "tex/blood.png?v=1.9.0", BL, BLS);
+    let bg = new THREE.CylinderGeometry(0.012, 0.012, 1, 6, 1);
+    bg.rotateX(Math.PI / 2);
+    let bm = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.3, 0.9), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.tr = Array.from({ length: low ? 20 : 48 }, () => {
+      let a = new THREE.Mesh(bg, bm.clone());
+      return a.visible = false, a.renderOrder = 10, scene.add(a), { m: a, t: 0, p: new V(), d: new V(), l: 0 };
+    }), this.ti = 0, pil.gun = gunMesh(), pil.gun.traverse((a) => {
+      a.isMesh && (a.castShadow = true);
+    }), pil.root.add(pil.gun), this.gen = this.run(), this.sc = Object.assign(document.createElement("div"), { id: "scope", innerHTML: "<b></b>" }), document.querySelector("#ov").before(this.sc), this.mk = Object.assign(document.createElement("div"), { id: "lock" }), document.body.append(this.mk), this.tgt = null, this.tlock = 0, this.key = "";
   }
-  prime() { }
-  // ---- the found weapons
-  get curSpecial() { return this.sp >= 0 && AR.AR.inv[this.sp] ? AR.AR.by[AR.AR.inv[this.sp].idx] : null; } get curSlot() { return this.sp >= 0 ? AR.AR.inv[this.sp] : null; }
-  get visIdx() { const w = this.curSpecial; return w ? AR.visModel(w) : this.w; }          // which of the solid guns others see you holding
-  pickSpecial(i) { if (i < 0 || i >= AR.AR.inv.length) return; const w = AR.AR.by[AR.AR.inv[i].idx]; if (!w) return; this.endSpecial(); this.zoomed = 0; this.z = 1; this.quiet(); this.sp = i; this.spCool = 6; this.vmDip = 0; snd.play('arm_draw', .6, .8); }
-  // ---- the state machine: one step is one Doom tic
-  *run(skip) {
-    for (;;) {
-      this.zoomed = 0; this.z = 1; this.can = 0; if (!skip) { if (!this.on || this.sp >= 0) { this.w = this.want; yield no(1); continue; } yield* W[this.w].select(this); } while (this.on && this.sp < 0 && this.want === this.w && !skip) {
-        const w = W[this.w], z = this.zoomed; this.can = 1; if (z && S.view !== 1) this.zoomed = 0, this.z = 1; if (this.trig()) yield* w.fire(this); else if (z ? this.held ? !this.alt() : this.fresh('alt') : this.fresh('alt')) yield* w.alt(this); else if (this.rl) { this.rl = 0; if (this.n[this.w] < MAG[this.w]) yield* w.reload(this); } else { this.vmDip = 0; yield on(1); }
-      } skip = 0; this.zoomed = 0; this.z = 1; this.quiet(); this.can = 0; if (this.sp < 0) yield* W[this.w].deselect(this); this.w = this.want;
+  prime() {
+  }
+  get curSpecial() {
+    return this.sp >= 0 && AR.AR.inv[this.sp] ? AR.AR.by[AR.AR.inv[this.sp].idx] : null;
+  }
+  get curSlot() {
+    return this.sp >= 0 ? AR.AR.inv[this.sp] : null;
+  }
+  get visIdx() {
+    let w = this.curSpecial;
+    return w ? AR.visModel(w) : this.w;
+  }
+  pickSpecial(t) {
+    t < 0 || t >= AR.AR.inv.length || !AR.AR.by[AR.AR.inv[t].idx] || (this.endSpecial(), this.zoomed = 0, this.z = 1, this.quiet(), this.sp = t, this.spCool = 6, this.vmDip = 0, snd.play("arm_draw", 0.6, 0.8));
+  }
+  *run(t) {
+    for (; ; ) {
+      if (this.zoomed = 0, this.z = 1, this.can = 0, !t) {
+        if (!this.on || this.sp >= 0) {
+          this.w = this.want, yield no(1);
+          continue;
+        }
+        yield* W[this.w].select(this);
+      }
+      for (; this.on && this.sp < 0 && this.want === this.w && !t; ) {
+        let n = W[this.w], o = this.zoomed;
+        this.can = 1, o && S.view !== 1 && (this.zoomed = 0, this.z = 1), this.trig() ? yield* n.fire(this) : (o ? this.held ? !this.alt() : this.fresh("alt") : this.fresh("alt")) ? yield* n.alt(this) : this.rl ? (this.rl = 0, this.n[this.w] < MAG[this.w] && (yield* n.reload(this))) : (this.vmDip = 0, yield on(1));
+      }
+      t = 0, this.zoomed = 0, this.z = 1, this.quiet(), this.can = 0, this.sp < 0 && (yield* W[this.w].deselect(this)), this.w = this.want;
     }
   }
-  trig() { return I.lmb || I.hold.fire || S.time - this.at.fire < .12; } alt() { return I.free || I.hold.alt; } fresh(k) { const r = S.time - this.at[k] < .25; if (r) this.at[k] = -9; return r; }
-  snd(n, v = .5, loop) { const s = snd.play('bd_' + n, v * .6); if (s && loop) { s.loop = true; s.loopStart = s.buffer.duration * loop; s.loopEnd = s.buffer.duration - .08; } return s; } ns(n, v = .7) { return snd.play('ns_' + n, v); } quiet() { try { this.loop?.stop(); } catch { } this.loop = null; } tilt(d) { S.man.pitch = clamp(S.man.pitch + d * RAD, -1.56, 1.56); }
-  pick(w) { if (w >= NAMES.length) return this.pickSpecial(w - NAMES.length); if (!NAMES[w]) return; if (this.sp >= 0) { this.endSpecial(); this.sp = -1; this.zoomed = 0; this.z = 1; } if (w === this.want) return; this.want = w; try { localStorage.setItem('axle.gun', w); } catch { } }
-  next(d) { const n = NAMES.length + AR.AR.inv.length, k = ((this.sp >= 0 ? NAMES.length + this.sp : this.want) + d + n) % n; this.pick(k); }
+  trig() {
+    return I.lmb || I.hold.fire || S.time - this.at.fire < 0.12;
+  }
+  alt() {
+    return I.free || I.hold.alt;
+  }
+  fresh(t) {
+    let n = S.time - this.at[t] < 0.25;
+    return n && (this.at[t] = -9), n;
+  }
+  snd(t, n2 = 0.5, n) {
+    let s = snd.play("bd_" + t, n2 * 0.6);
+    return s && n && (s.loop = true, s.loopStart = s.buffer.duration * n, s.loopEnd = s.buffer.duration - 0.08), s;
+  }
+  ns(t, n = 0.7) {
+    return snd.play("ns_" + t, n);
+  }
+  quiet() {
+    try {
+      this.loop?.stop();
+    } catch {
+    }
+    this.loop = null;
+  }
+  tilt(t) {
+    S.man.pitch = clamp(S.man.pitch + t * RAD, -1.56, 1.56);
+  }
+  pick(t) {
+    if (t >= NAMES.length) return this.pickSpecial(t - NAMES.length);
+    if (NAMES[t]) {
+      if (this.sp >= 0 && (this.endSpecial(), this.sp = -1, this.zoomed = 0, this.z = 1), t === this.want) {
+        if (t === BW.SAW && drillProg.unlocked > 0) {
+          let n = cycleDrill();
+          snd.play("arm_draw", 0.55, 1.05 + n.idx * 0.06), BW.note(`${n.mk} ${n.name}${n.pull ? " \xB7 PULL-DOWN" : ""}`, 2.4);
+        }
+        return;
+      }
+      this.want = t;
+      try {
+        localStorage.setItem("axle.gun", t);
+      } catch {
+      }
+    }
+  }
+  next(t) {
+    let n = NAMES.length + AR.AR.inv.length, o = ((this.sp >= 0 ? NAMES.length + this.sp : this.want) + t + n) % n;
+    this.pick(o);
+  }
   tic() {
-    if (this.sp >= 0) { if (!AR.AR.inv[this.sp]) { this.endSpecial(); this.sp = -1; return; } if (this.spCool > 0) this.spCool--; this.ticSpecial(this.on && this.trig()); return; }          // a relic: specials.js
-    if (this.wait > 1) { this.wait--; if (!(this.can && (this.want !== this.w || !this.on))) return; } if (this.can && (this.shown || this.zoomed) && (this.want !== this.w || !this.on)) { this.can = 0; this.gen = this.run(1); } let s; do s = this.gen.next().value; while (s[0] === ''); this.wait = s[1]; this.fr = s; this.shown = !!s[0];
-  }
-  // ---- scope (AWP high zoom 10x-40x & LMG modest 6x-14x). In third person it borrows your eyes and gives them back after
-  scope(on = !this.zoomed, mag = this.w === 1 ? 10 : 6) { this.held = 0; if (on) { if (S.view !== 1) { this.back = 1; S.view = 1; S.cut = true; } this.zoomed = 1; this.z = this.zl = mag; this.snd('snipin', .6); } else { this.zoomed = 0; this.z = 1; this.snd('snipout', .5); } }
-  dial(d) { this.z = this.zl = clamp(this.zl * Math.pow(1.25, -d), this.w === 1 ? 4 : 2, this.w === 1 ? 40 : 14); }
-  get scoped() { return this.sp < 0 && this.zoomed && (this.w === 0 || this.w === 1) && this.on && S.view === 1; }
-  lens() {
-    const on = this.scoped, k = on ? this.zs.toFixed(this.zs < 9.95 ? 1 : 0) : ''; if (!this.zoomed && this.back) { this.back = 0; if (S.mode === 'WALK' || S.stand) { S.view = 3; S.cut = true; } } if (k !== this.lk) { this.lk = k; this.sc.classList.toggle('on', !!on); if (on) this.sc.firstChild.textContent = k + '\u00d7'; }
-    if (this.on && this.sp < 0 && this.w === 0 && S.mode === 'WALK' && !this.toldLmg) { this.toldLmg = 1; hud.hint('lmgscope', 'Machine gun scope', touch ? 'AIM / ALT toggles the 6× scope.' : 'Right click toggles the 6× scope. Wheel zooms up to 14×.'); }
-    if (this.on && this.sp < 0 && this.w === 1 && S.mode === 'WALK' && !this.toldScope) { this.toldScope = 1; hud.hint('scope', 'Sniper scope', touch ? 'AIM / ALT toggles the 10× scope. Pinch up to 40×.' : 'Right click toggles the 10× scope. Mouse wheel zooms up to 40×!'); }
-  }
-  // ---- the rocket launcher's tracker: hold the right button near something and it is followed; once locked, rockets chase it
-  chest(id) { const f = mpx.foot(null).find(x => x.id === id); return f ? f.p.clone().addScaledVector(f.p.clone().normalize(), .0009) : null; }
-  targets() { const L = []; for (const h of mpx.hulls()) if (h.id && !h.me) L.push({ ship: h.id, at: () => mpx.hulls().find(x => x.id === h.id)?.p }); for (const o of mpx.drones()) L.push({ o, at: () => mpx.drones().includes(o) && !o.dead ? o.mid || o.p : null }); for (const f of mpx.foot(null)) L.push({ foot: f.id, at: () => this.chest(f.id) }); return L; }
-  track(dt) {
-    if (this.on && this.sp < 0 && this.w === 2 && S.mode === 'WALK' && !this.toldLock) { this.toldLock = 1; hud.hint('lock', 'Rocket tracker', touch ? 'Hold the second fire button near a target until it says LOCKED.' : 'Hold the right button near a target until it says LOCKED, then fire.'); }
-    const e = this.mk; if (!(this.on && this.sp < 0 && this.w === 2 && this.alt())) { this.tgt = null; if (e.className) e.className = ''; return; }
-    const d = new V(0, 0, -1).applyQuaternion(cam.quaternion); if (S.F.rot) d.applyQuaternion(S.F.b.qInv); d.normalize(); const see = p => { const v = t4.copy(p).sub(camF), l = v.length(); return l < .6 && l > .003 ? v.dot(d) / l : -1; };
-    let T = this.tgt, p = T?.at(); if (!p || see(p) < .9) { T = null; let c = .94; for (const t of this.targets()) { const q = t.at(); if (!q) continue; const k = see(q), s = k + (t.foot ? .012 : t.ship ? 0 : .006); if (k > .94 && s > c) { c = s; T = t; p = q; } } this.tlock = 0; if (T) snd.play('bd_bepbep', .2, 1.6); this.tgt = T; }
-    if (!T) { e.className = 'seek'; e.style.transform = `translate(${innerWidth / 2}px,${innerHeight / 2}px)`; return; }
-    const was = this.tlock > .45; this.tlock += dt; const is = this.tlock > .45; if (is && !was) snd.play('bd_bepbep', .45);
-    const s = this.toCam(p, new V()).project(cam); e.className = is ? 'on' : 'trk'; e.style.transform = `translate(${((s.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - s.y) / 2 * innerHeight).toFixed(1)}px)`;
-  }
-  // ---- shooting
-  ship(dt) {                                                 // the two laser guns on the axle: hold the button, both fire together, they get hot
-    const ok = (S.mode === 'FLY' || S.mode === 'LANDED') && !S.dead && !S.racing && !S.stand; S.hot = ok && ((S.F.b === S.nav && S.F.rot && solid(S.nav) && S.navAlt < 30) || mpx.close(4)); const go = S.hot && !this.jam && (I.lmb || I.hold.fire);
-    if (!go) { this.heat = Math.max(0, this.heat - dt * .5); if (this.jam && this.heat < .3) this.jam = 0; this.gap = Math.max(0, this.gap - dt); return; } for (this.gap -= dt; this.gap <= 0 && !this.jam; this.gap += .14) this.round(); this.gap = Math.max(this.gap, -.02);
-  }
-  round() {                                                  // one volley: a bolt from each gun
-    const inv = v => S.F.rot ? v.applyQuaternion(S.F.b.qInv) : v, nose = new V(0, 0, -1).applyQuaternion(S.q), d = inv(new V(0, 0, -1).applyQuaternion(cam.quaternion)).normalize(); if (S.mode !== 'LANDED' && d.dot(nose) < .7) d.copy(nose);   /* on the ground they swivel all the way round */                  const eye = camF.clone(); this.shots = (this.shots || 0) + 1; this.lastShip = S.time;
-    let to = null, c = .9991; const see = (p, r = 0) => { const v = t4.copy(p).sub(eye), l = v.length(); if (l > 1.3 || l < (r ? .003 : .012)) return; const k = v.dot(d) / l, need = r ? Math.min(c, Math.cos(Math.atan((r + 1) / (l * 1000)))) : c; if (k > need) { c = Math.max(c, k); to = p.clone(); } }; for (const h of mpx.hulls()) if (!h.me) see(h.p); for (const o of mpx.drones()) see(o.mid || o.p, o.local ? o.r : 0); for (const f of mpx.foot(null)) see(t2.copy(f.p).addScaledVector(t1.copy(f.p).normalize(), .0009).clone());      // both barrels meet at what is under the cross
-    if (!to && S.mode === 'LANDED') {                        // driving: point left or right and the lasers find it, near or far, up to 90 m out
-      const up = S.pos.clone().normalize(), f = d.clone().addScaledVector(up, -d.dot(up)).normalize(); let best = .975;
-      const near = p => { const v = t4.copy(p).sub(S.pos), h = v.dot(up), l = v.addScaledVector(up, -h).length(); if (l > .09 || l < .004 || h > l + .004) return; const k = v.dot(f) / l; if (k > best) { best = k; to = p.clone(); } };
-      for (const h of mpx.hulls()) if (!h.me) near(h.p); for (const o of mpx.drones()) near(o.mid || o.p); for (const o of mpx.foot(null)) near(t2.copy(o.p).addScaledVector(t1.copy(o.p).normalize(), .0009).clone());
+    if (this.sp >= 0) {
+      if (!AR.AR.inv[this.sp]) {
+        this.endSpecial(), this.sp = -1;
+        return;
+      }
+      this.spCool > 0 && this.spCool--, this.ticSpecial(this.on && this.trig());
+      return;
     }
-    if (!to) { const e = eye.clone().addScaledVector(d, 1.3), g = this.ground(eye, e, 2, 4); to = eye.clone().addScaledVector(d, g > 0 ? Math.max(.03, g * 1.3) : .7); }
-    const rt = new V(1, 0, 0).applyQuaternion(S.vis), vel = S.vel.clone().multiplyScalar(1000), bolt = s => { const p = new V(s * 1.7, .22, -2.42).multiplyScalar(.001).applyQuaternion(S.vis).add(S.pos), v = to.clone().sub(p).normalize(), w = .003; v.x += (R() - R()) * w; v.y += (R() - R()) * w; v.z += (R() - R()) * w; return [p, v.normalize()]; }, [p, v] = bolt(-1), [p2, v2] = bolt(1);
-    EA.note('shot', p, 140, true); mpx.fire(p, v, 8, this.shots, 0, vel); this.S.flash(p, 1.2, vel); this.S.flash(p2, 1.2, vel); this.launch(8, p, v, this.shots, { own: true, p2, d2: v2, vel }); snd.play(this.shots % 2 ? 'laser1' : 'laser2', .34, .97 + R() * .06); S.shake = Math.max(S.shake, .1); this.kick = Math.min(1, this.kick + .3); if ((this.heat += .042) >= 1) { this.heat = 1; this.jam = 1; snd.play('bd_dryfire', .5, .7); }
+    if (this.wait > 1 && (this.wait--, !(this.can && (this.want !== this.w || !this.on)))) return;
+    this.can && (this.shown || this.zoomed) && (this.want !== this.w || !this.on) && (this.can = 0, this.gen = this.run(1));
+    let t;
+    do
+      t = this.gen.next().value;
+    while (t[0] === "");
+    this.wait = t[1], this.fr = t, this.shown = !!t[0];
   }
-  shoot(k, x = 0, side = 0) {                                // x: what kind of shot (see SHOT)
-    const m = S.man, d = t3.set(0, 0, -1).applyQuaternion(cam.quaternion); if (S.F.rot) d.applyQuaternion(S.F.b.qInv); d.normalize(); const eye = S.view === 1 ? camF.clone() : camF.clone().addScaledVector(d, m.dist / 1000), seed = Math.floor(R() * 1e9); this.kick = Math.min(1.4, this.kick + (k === 10 ? .4 : k === 11 ? .7 : 1)); S.shake = Math.max(S.shake, k === 10 ? .08 : k === 3 ? .05 : k === 12 ? .6 : .3);
-    BW.poke(eye, d); const mz = this.muzzle(new V(), side); const e2 = eye.clone(), d2 = d.clone(); const T = k === 2 && this.tlock > .45 ? this.tgt : null, lock = k === 2 ? T ? T.ship || -(T.foot || 0) : this.lockOn(eye, d) : x; const vel = S.stand ? S.vel.clone().multiplyScalar(1000) : null; EA.note('shot', eye, k === 17 ? 15 : 120, true); mpx.fire(e2, d2, k, seed, lock, vel); this.launch(k, e2, d2, seed, { own: true, from: mz, lock: lock > 0 ? lock : 0, seek: T?.at, vel }); if (S.view !== 1 && k !== 12) this.S.flash(mz, 1, vel); if (k === 0) { this.S.spark(mz, t4.copy(d).multiplyScalar(13), this.low ? 6 : 14, 3); }
+  scope(t = !this.zoomed, n = this.w === 1 ? 10 : 6) {
+    this.held = 0, t ? (S.view !== 1 && (this.back = 1, S.view = 1, S.cut = true), this.zoomed = 1, this.z = this.zl = n, this.snd("snipin", 0.6)) : (this.zoomed = 0, this.z = 1, this.snd("snipout", 0.5));
   }
-  aim() { const d = new V(0, 0, -1).applyQuaternion(cam.quaternion); if (S.F.rot) d.applyQuaternion(S.F.b.qInv); d.normalize(); return [S.view === 1 ? camF.clone() : camF.clone().addScaledVector(d, S.man.dist / 1000), d]; }
-  bolts(dt) {
-    let i = 0; for (const [id, o] of this.arcs) { if (S.time > o.end || o.F !== S.F.b) { this.arcs.delete(id); continue; } const A = (this.bolt ||= [])[i] ||= new Arc(this.scene); i++; if (o.own) { const [p, d] = this.aim(); o.p.copy(p); o.d.copy(d); } const a = new V(); this.toCam(o.own ? this.muzzle(new V()) : o.from || o.p, a); A.set(a, this.toCam(o.p.clone().addScaledVector(o.d, (o.len || BEAM) * o.k), new V()), dt); } if (this.bolt) for (; i < this.bolt.length; i++) this.bolt[i].m.visible = false;
+  dial(t) {
+    this.z = this.zl = clamp(this.zl * Math.pow(1.25, -t), this.w === 1 ? 4 : 2, this.w === 1 ? 40 : 14);
   }
-  bite() {                                                   // the gauntlet, two and a half metres like the boot
-    const [p, d] = this.aim(), eye = S.view === 1 ? p : S.man.pos.clone().addScaledVector(t1.copy(S.man.pos).normalize(), .0012), q = eye.clone().addScaledVector(d, .0025); mpx.fire(eye, d, 17, 0); BW.poke(eye, d); this.kick = Math.min(.6, this.kick + .2); let [b, k] = this.near(eye, q, true); const g = this.ground(eye, q, k, .3); if (g >= 0) { b = { ground: 1 }; k = g; } if (!b) return;
-    const h = eye.clone().lerp(q, Math.min(1, k)), up = h.clone().normalize(); this.snd('gaunthit', .7); S.shake = Math.max(S.shake, .35); this.S.spark(h, d.clone().multiplyScalar(-4).addScaledVector(up, 2), b.foot || b.drone?.critter ? 2 : 6, 3); if (b.foot) bleed(h, RED, d, 1);
-    if (b.ground && BW.bite(h, d)) return;          // down we go
-    if (b.ground) {                                          // the saw eats the ground: dust at every bite, a hole at every fourth in the same spot
-      const c = (near.al || [.35, .3, .25]).map(x => Math.min(1, x * 1.7 + .04)); this.S.puff(h, up); for (let i = 0; i < (this.low ? 5 : 12); i++) emit(t1.copy(h).addScaledVector(t2.set(R() - .5, R() - .5, R() - .5), .0009), t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.0055).addScaledVector(up, .002 + R() * .005), .8 + R() * 1.2, .7 + R() * .9, c, .75);
-      const same = this.sawAt && S.time - this.sawT < .6 && h.distanceTo(this.sawAt) < .0025; this.sawT = S.time; this.sawN = same ? this.sawN + 1 : 1; if (!same) this.sawAt = h.clone(); if (this.sawN >= 4 && this.sawN % 4 === 0) { DG.blast(h, d, 17); this.sawAt.copy(h); } return;
-    } if (b.wall) mpx.struck(b.wall, h, d, 3); if (b.rock) this.rock(b.rock, 8, up, true); else this.credit(b, 17, 1, d);
+  get scoped() {
+    return this.sp < 0 && this.zoomed && (this.w === 0 || this.w === 1) && this.on && S.view === 1;
   }
-  lockOn(p, d) { let b = 0, c = .990; for (const h of mpx.hulls()) { if (!h.id || h.me) continue; const v = t4.copy(h.p).sub(p), l = v.length(); if (l > .9 || l < .012) continue; const k = v.dot(d) / l; if (k > c) { c = k; b = h.id; } } return b; }       // rockets chase a ship you point at
-  muzzle(o, side = 0) { if (S.car && S.view !== 1) return o.set(0, .0011, 0).applyQuaternion(S.car.q).add(S.car.p); if (S.view === 1) { if (!this.vm.muzzle(o, cam.fov)) o.set(.1, -.12, -.7); o.applyQuaternion(cam.quaternion).multiplyScalar(.001); } else { const g = pilot.gun; g.updateWorldMatrix(true, false); o.copy(g.userData.hold.muzzle).applyMatrix4(g.matrixWorld).multiplyScalar(.001); } if (S.F.rot) o.applyQuaternion(S.F.b.qInv); return o.add(camF); }
-  grip(o) { pilot.gun.getWorldPosition(o).multiplyScalar(.001); if (S.F.rot) o.applyQuaternion(S.F.b.qInv); return o.add(camF); }
-  shell(k) { if (this.low && k === 'link') return; const q = cam.quaternion, f = (o, x, y, z) => { o.set(x, y, z).applyQuaternion(q); if (S.F.rot) o.applyQuaternion(S.F.b.qInv); return o; }; const p = S.view === 1 ? f(new V(), .2, -.3, -.72).multiplyScalar(.001).add(camF) : this.grip(new V()); this.S.casing(k, p, S.stand ? f(new V(), 1.4 + R() * .9, 1.8 + R() * .9, 0).addScaledVector(S.vel, 1000) : f(new V(), 1.4 + R() * .9, 1.8 + R() * .9, -.2 + R() * .4)); }
-  launch(k, p, d, seed, o) {                                 // the same shot comes out on every screen: the seed decides the spread
-    const r = rng(seed), tri = a => (r() - r()) * a * RAD, up = t4.copy(p).normalize().clone(), rt = d.clone().cross(up).normalize(), u2 = rt.clone().cross(d), bend = (a, b) => d.clone().addScaledVector(rt, Math.tan(a)).addScaledVector(u2, Math.tan(b)).normalize();
-    if (k === 0) { const n = new Map(), two = o.lock === 30; for (let i = 0; i < (two ? 20 : 9); i++) { const h = this.ray(p, two ? bend(tri(9), tri(4)) : i < 4 ? bend(tri(5), tri(1)) : bend(tri(2.5), tri(2.5)), o, .5, i % 2 === 0); const v = h?.foot || h?.ship || h?.drone; if (v && (v.id || h.drone)) { const e = n.get(v) || [h, 0]; e[1]++; n.set(v, e); } } if (o.own) for (const [h, c] of n.values()) this.credit(h, 0, c, d); }
-    else if (k === 15) { const h = this.ray(p, d, { ...o, lock: 0, far: FARSHOT, v: 1800 }, 45, true); if (h && o.own) this.credit(h, 15, h.head ? 2 : 1, d); }
-    else if (k === 10 && SHOT[o.lock]) { const s = SHOT[o.lock]; for (let i = 0; i < (s.n || 1); i++) this.ball(10, p, bend(tri(s.a), tri(s.a)), { ...o, lock: 0, shot: s }); }
-    else if (k === 10) for (const x of o.lock === 1 ? [-5, 5] : o.lock === 2 ? [-5] : o.lock === 3 ? [5] : [0]) { const a = o.lock > 1 ? .8 : 2.4; this.ball(10, p.clone().addScaledVector(rt, x * U / 1000), bend(tri(a), tri(a)), { ...o, lock: 0 }); }
-    else if (k === 8) for (const [q, e] of [[p, d], [o.p2, o.d2 || d]]) { if (!q) continue; const h = this.ray(q, e, { ...o, far: 1.3, v: 420, laser: 1 }, 1.5, true); if (h && o.own) { this.credit(h, 8, 1, e); if (h.ground && (this.lh = (this.lh || 0) + 1) % 6 === 0) DG.blast(h.p, e, 8); } }      // both guns
-    else if (k === 30) this.quake(p, d, clamp((o.lock || 100) / 100, .4, 1), o); else if (K[k]) this.ball(k, p, d, o);
+  lens() {
+    let t = this.scoped, n = t ? this.zs.toFixed(this.zs < 9.95 ? 1 : 0) : "";
+    !this.zoomed && this.back && (this.back = 0, (S.mode === "WALK" || S.stand) && (S.view = 3, S.cut = true)), n !== this.lk && (this.lk = n, this.sc.classList.toggle("on", !!t), t && (this.sc.firstChild.textContent = n + "\xD7")), this.on && this.sp < 0 && this.w === 0 && S.mode === "WALK" && !this.toldLmg && (this.toldLmg = 1, hud.hint("lmgscope", "Machine gun scope", touch ? "AIM / ALT toggles the 6\xD7 scope." : "Right click toggles the 6\xD7 scope. Wheel zooms up to 14\xD7.")), this.on && this.sp < 0 && this.w === 1 && S.mode === "WALK" && !this.toldScope && (this.toldScope = 1, hud.hint("scope", "Sniper scope", touch ? "AIM / ALT toggles the 10\xD7 scope. Pinch up to 40\xD7." : "Right click toggles the 10\xD7 scope. Mouse wheel zooms up to 40\xD7!"));
   }
-  ball(k, p, d, o) { if (this.B.length > 220) this.B.shift(); this.B.push({ k, p: p.clone().addScaledVector(d, .0004), d: d.clone().multiplyScalar(o.shot?.v || K[k].v).add(o.vel || t5v), pow: o.shot?.pow, life: o.shot?.life, off: o.from ? o.from.clone().sub(p) : new V(), own: o.own, id: o.id, lock: o.lock, seek: o.seek, t: 0, bounces: 0, F: S.F.b, n: 0, r: R() * 6 }); }
-  // the earthbreaker: a short, wide blow. Whatever is in front of you within 26 m breaks, further off it is only wind
-  quake(p, d, pow, o) {
-    const q = p.clone().addScaledVector(d, .026), [h, k] = this.near(p, q, o.own, o.id), g = this.ground(p, q, k, .5), f = g >= 0 ? g : h ? k : -1, up = t4.copy(p).normalize().clone(), from = o.from || p; for (let i = 0; i < (this.low ? 6 : 16); i++) this.S.add({ f: ['EXPLA', 'EXPLB', 'EXPLC', 'EXPLD', 'EXPLE'], t: 2, p: from, v: d.clone().multiplyScalar(26 + R() * 30).add(t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(16)), s: .5 + R() * .6, a: .7, m: 2 });
-    if (f < 0) { this.S.fume(p.clone().addScaledVector(d, .006), 2, .4, 6); return; } const at = p.clone().lerp(q, Math.min(1, f)); this.S.smoke(at, 6, 2.2, .5, 3, 5); this.boom({ k: 30, own: o.own, d: d.clone(), pow }, at, g >= 0 ? null : h); if (o.own && S.mode === 'WALK' && this.S) { const u = d.dot(up); if (!S.under && u < -.5) S.man.vz = Math.max(S.man.vz, 150 * pow); }
+  chest(t) {
+    let n = mpx.foot(null).find((o) => o.id === t);
+    return n ? n.p.clone().addScaledVector(n.p.clone().normalize(), 9e-4) : null;
   }
-  score(id, w, n, part, dir) { this.mark = .25; if (S.time - (this.ot || 0) > .12) { this.ot = S.time; if (!part) snd.play('h_splat', .3, 1.5); } mpx.hit(id, w, n, part, dir); }
-  credit(h, w, n, dir) { if (h.foot) this.score(h.foot.id, w, n, 0, dir); else if (h.ship?.id && !h.ship.me) this.score(h.ship.id, w, n, 1); else if (h.drone) { this.mark = .25; mpx.dhit(h.drone, w, n); } }
-  other(p, d, id, from, k, seed, lock, vel) {
-    if (k === 24) return this.otherSpecial(p, d.normalize(), id, from, lock, seed);          // somebody else's relic
-    if (k === 17) { const v = this.vol(p), n = 'gauntloop', L = this.hum ||= new Map(), o = L.get(id) || {}; if (!o.s || o.n !== n) { try { o.s?.stop(); } catch { } o.s = this.snd(n, .8 * v + .01, .4); o.n = n; } o.end = S.time + .35; L.set(id, o); return; } const h = k === 8 && mpx.hulls().find(x => x.id === id), p2 = h ? p.clone().addScaledVector(h.r, .0034) : null; const who = k === 2 && lock < 0 ? -lock : 0, mine = who && mpx.hulls().find(x => x.me)?.id === who; this.launch(k, p, d.normalize(), seed, { own: false, id, from, lock: k === 2 && lock < 0 ? 0 : lock, seek: who ? () => mine ? S.man.pos.clone().addScaledVector(S.man.pos.clone().normalize(), .0009) : this.chest(who) : null, vel, p2 }); if (k === 8) { const v = this.vol(p); this.S.flash(p, 1.2, vel); if (p2) this.S.flash(p2, 1.2, vel); return snd.play('laser1', .5 * v, .85); } const v = this.vol(p), far = 1 - v, [n, f] = { 0: ['arm_shotgun', 'bd_farsht'], 2: ['arm_rocket'], 10: ['arm_mg', 'bd_farhmg'], 12: ['arm_bfg', 'bd_distantexp'], 15: ['arm_sniper', 'bd_farsht'], 26: ['arm_gl'], 30: ['arm_breaker', 'bd_distantexp'] }[k] || []; if (!n) return; snd.play(n, .7 * v, .97 + R() * .06); if (f) snd.play(f, .3 * far * Math.min(1, v * 4)); if (from && k !== 12) this.S.flash(from, k === 30 ? 2.4 : 1); }
-  vol(p) { const d = p.distanceTo(S.mode === 'WALK' || S.mode === 'EVA' ? S.man.pos : S.pos) * 1000; return 1 / (1 + d / 28); }
-  near(p, q, own, id) {                                      // people, rocks and ships between p and q
-    let best = null, k = 2; for (const o of near.hits) { if (own && o === S.car) continue; const [d, j] = segDist(p, q, o.c); if (o.box) { if (d < o.r * 1.6 + 1) { const x = SR.cross(p, q, o); if (x < k) { k = x; best = { rock: o }; } } continue; } if (d < o.r && j < k) { k = j; best = { rock: o }; } if (o.tree) for (const h of [.5, 1.4]) { const [d2, j2] = segDist(p, q, t3.copy(o.p).addScaledVector(t4.copy(o.p).normalize(), h * o.s / 1000)); if (d2 < .5 * o.s && j2 < k) { k = j2; best = { rock: o }; } } }      // and the trunk
-    for (const f of mpx.foot(own ? null : id)) { const u = f.p.clone().normalize(); for (const h of [.35, .85, 1.35, 1.7]) { const [d, j] = segDist(p, q, t3.copy(f.p).addScaledVector(u, h / 1000).clone()); if (d < (h > 1.5 ? .24 : .40) && j < k) { k = j; best = { foot: f, head: h > 1.5 }; } } }
-    if (!own) { const u = t4.copy(S.man.pos).normalize().clone(); if (S.mode === 'WALK') for (const h of [.35, .85, 1.35]) { const [d, j] = segDist(p, q, t3.copy(S.man.pos).addScaledVector(u, h / 1000).clone()); if (d < .4 && j < k) { k = j; best = { me: 1 }; } } }
-    for (const h of mpx.hulls()) { if ((own && h.me && S.mode !== 'WALK') || (!own && h.id === id)) continue; for (const [x, r] of [[0, 1.9], [-3.8, 1], [3.8, 1], [-7.6, 3.4], [7.6, 3.4]]) { const [d, j] = segDist(p, q, t3.copy(h.p).addScaledVector(h.r, x / 1000).clone()); if (d < r && j < k) { k = j; best = { ship: h }; } } }
-    for (const o of mpx.drones()) { if (o.hit?.call) { const j = o.hit(p, q); if (j < k) { k = j; best = { drone: o }; } continue; } const [d, j] = segDist(p, q, o.p); if (d < (o.r || 1.05) && j < k) { k = j; best = { drone: o }; } } const w = mpx.wallRay?.(p, q); if (w && w.k < k) { k = w.k; best = { wall: w.q }; } const ru = RU.ray(p, q); if (ru < k) { k = ru; best = { ground: 1 }; } return [best, k];
+  targets() {
+    let t = [];
+    for (let n of mpx.hulls()) n.id && !n.me && t.push({ ship: n.id, at: () => mpx.hulls().find((o) => o.id === n.id)?.p });
+    for (let n of mpx.drones()) t.push({ o: n, at: () => mpx.drones().includes(n) && !n.dead ? n.mid || n.p : null });
+    for (let n of mpx.foot(null)) t.push({ foot: n.id, at: () => this.chest(n.id) });
+    return t;
   }
-  solid(p) { return !small(S.F.b) && (S.F.rot && !S.sea ? DG.rock(p) : p.length() < groundAt(p)) || !!mpx.inside?.(p); }
-  ground(p, q, k, step) { const L = p.distanceTo(q) * 1000; let end = Math.min(L, L * k); const w = mpx.site?.(p, q, end / L), f = w ? w.f : -1; if (f >= 0) end = f * L; const t = cast(p, q, w?.all ? c => !!mpx.inside?.(c) || DG.near(c, .002) && DG.rock(c) : c => this.solid(c), end, step, w ? 2.5 : 8); return t >= 0 ? t : f; }   /* inside a hand made place too, the town's own buildings stand in the way */
-  ray(p, d, o, dmg, tracer) {
-    const q = p.clone().addScaledVector(d, o.far || .28); let [b, k] = this.near(p, q, o.own, o.id); const g = this.ground(p, q, k, .8); if (g >= 0) { b = { ground: 1 }; k = g; } const h = new V().lerpVectors(p, q, Math.min(1, k)); if (tracer) { const t = this.tr[this.ti = (this.ti + 1) % this.tr.length], f = o.from || p; t.p.copy(f); t.d.copy(h).sub(f); t.l = t.d.length() * 1000; t.d.normalize(); t.t = 1; t.x = 0; t.F = S.F.b; t.v = o.v || 0; t.laser = !!o.laser; t.vel = o.vel || null; t.ride = o.own && o.laser && S.mode === 'FLY'; t.m.material.color.setRGB(o.laser ? 9 : 3.4, o.laser ? .35 : 2.3, o.laser ? .2 : .9); }
-    if (!b && o.own && !o.laser && S.under > 40) { const far = DG.room(p, d); if (far > 0 && far < 30) { b = { ground: 1 }; h.copy(p).addScaledVector(d, far); } }          /* down there the far wall may be kilometres off, and a bullet still reaches it */ if (!b) return null; b.p = h; this.impact(b, d, dmg, o.own); if (o.v && b.ground) for (let i = 0; i < 2; i++) this.S.fume(b.p, .9, .55, 3); return b;
+  track(t) {
+    this.on && this.sp < 0 && this.w === 2 && S.mode === "WALK" && !this.toldLock && (this.toldLock = 1, hud.hint("lock", "Rocket tracker", touch ? "Hold the second fire button near a target until it says LOCKED." : "Hold the right button near a target until it says LOCKED, then fire."));
+    let n = this.mk;
+    if (!(this.on && this.sp < 0 && this.w === 2 && this.alt())) {
+      this.tgt = null, n.className && (n.className = "");
+      return;
+    }
+    let o = new V(0, 0, -1).applyQuaternion(cam.quaternion);
+    S.F.rot && o.applyQuaternion(S.F.b.qInv), o.normalize();
+    let i = (u) => {
+      let h = t4.copy(u).sub(camF), d = h.length();
+      return d < 0.6 && d > 3e-3 ? h.dot(o) / d : -1;
+    }, s = this.tgt, a = s?.at();
+    if (!a || i(a) < 0.9) {
+      s = null;
+      let u = 0.94;
+      for (let h of this.targets()) {
+        let d = h.at();
+        if (!d) continue;
+        let p = i(d), m = p + (h.foot ? 0.012 : h.ship ? 0 : 6e-3);
+        p > 0.94 && m > u && (u = m, s = h, a = d);
+      }
+      this.tlock = 0, s && snd.play("bd_bepbep", 0.2, 1.6), this.tgt = s;
+    }
+    if (!s) {
+      n.className = "seek", n.style.transform = `translate(${innerWidth / 2}px,${innerHeight / 2}px)`;
+      return;
+    }
+    let r = this.tlock > 0.45;
+    this.tlock += t;
+    let l = this.tlock > 0.45;
+    l && !r && snd.play("bd_bepbep", 0.45);
+    let c = this.toCam(a, new V()).project(cam);
+    n.className = l ? "on" : "trk", n.style.transform = `translate(${((c.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - c.y) / 2 * innerHeight).toFixed(1)}px)`;
   }
-  impact(b, d, dmg, own) {
-    const up = t4.copy(b.p).normalize().clone(), v = this.vol(b.p); b.p.addScaledVector(d, -.00006); this.S.puff(b.p, up); if (b.foot) bleed(b.p, RED, d, 1.2); if (b.drone?.head || b.drone?.alien || b.drone?.person || b.drone?.dog) snd.play('h_splat', .3 * v + .03, 1.5 + R() * .5); else if (b.ship || b.drone) snd.play('clang', .3 * v + .02, 1.5 + R() * .4); else if (!b.foot && !b.me && R() < .5 && S.time - (this.rt || 0) > .09) { this.rt = S.time; snd.play(`bd_ricoche${1 + Math.floor(R() * 7)}`, .3 * v); } if (b.rock) this.rock(b.rock, dmg, up, own, b.p, d); if (b.wall && own) mpx.struck(b.wall, b.p, d, dmg); if (b.ground && own) { DG.chip(b.p, d, dmg); BW.shot(b.p, d, dmg); } if (b.ground && !mpx.inside?.(t1.copy(b.p).addScaledVector(d, .0003)) && !DG.near(b.p, .0002)) marks.spot(b.p, S.F.b, groundAt);
+  ship(t) {
+    let n = (S.mode === "FLY" || S.mode === "LANDED") && !S.dead && !S.racing && !S.stand;
+    if (S.hot = n && (S.F.b === S.nav && S.F.rot && solid(S.nav) && S.navAlt < 30 || mpx.close(4)), !(S.hot && !this.jam && (I.lmb || I.hold.fire))) {
+      this.heat = Math.max(0, this.heat - t * 0.5), this.jam && this.heat < 0.3 && (this.jam = 0), this.gap = Math.max(0, this.gap - t);
+      return;
+    }
+    for (this.gap -= t; this.gap <= 0 && !this.jam; this.gap += 0.14) this.round();
+    this.gap = Math.max(this.gap, -0.02);
   }
-  rock(o, dmg, up, own, at, d) { if (!o.c && !(o = near.hits.find(x => x.key === o.key))) return; if (o.street) return SR.hit(o, dmg, own, at, d); if (o.hp <= 0) return; o.hp -= dmg; if (o.hp > 0) return; const v = this.vol(o.c); near.crush(o); if (o.tree) return this.timber(o, v); snd.play('crumble', Math.min(.8, .3 + o.r * .5) * Math.max(.25, v), 1.25 - Math.min(.5, o.r * .25)); const c = o.col || near.al || [.4, .38, .35]; for (let i = 0; i < 14 + o.r * 22; i++) emit(t1.copy(o.c).addScaledVector(t3.set(R() - .5, R() - .5, R() - .5), o.r * .0012), t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.009).addScaledVector(up, .002 + R() * .005), .12 + R() * (.4 + o.r * .7), .6 + R(), c.map(x => Math.min(1, x * (1.4 + R())))); if (own) S.crushed = (S.crushed || 0) + 1; }
-  timber(o, v) {                                             // trees do not fall over here, they go off
-    const up = o.p.clone().normalize(), mid = o.p.clone().addScaledVector(up, 2.2 * o.s / 1000), far = mid.distanceTo(S.man.pos) * 1000;
-    this.S.boom(mid, up, 1.6 * o.s); this.S.boom(o.p.clone().addScaledVector(up, .8 * o.s / 1000), up, .9 * o.s); DB.timber(o.p, o.s); snd.play('crumble', Math.min(.9, .5 + o.s * .3) * Math.max(.25, v), .75); snd.play(R() < .5 ? 'bd_explode1' : 'bd_explode2', .45 * v + .03, 1.2); snd.play('boom_deep2', .5 * v + .03, 1.15);
-    for (let i = 0; i < 10; i++) emit(t1.copy(mid).addScaledVector(t3.set(R() - .5, R() - .5, R() - .5), o.s * .0022), t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.005).addScaledVector(up, .001), .8 + R() * 1.4, 1 + R() * 1.6, i < 5 ? [.12, .11, .1] : [.1, .22, .06]);
-    S.shake = Math.max(S.shake, 1.8 / (1 + far / 10));
+  round() {
+    let t = (g) => S.F.rot ? g.applyQuaternion(S.F.b.qInv) : g, n = new V(0, 0, -1).applyQuaternion(S.q), o = t(new V(0, 0, -1).applyQuaternion(cam.quaternion)).normalize();
+    S.mode !== "LANDED" && o.dot(n) < 0.7 && o.copy(n);
+    let i = camF.clone();
+    this.shots = (this.shots || 0) + 1, this.lastShip = S.time;
+    let s = null, a = 0.9991, r = (g, y = 0) => {
+      let v = t4.copy(g).sub(i), w = v.length();
+      if (w > 1.3 || w < (y ? 3e-3 : 0.012)) return;
+      let M = v.dot(o) / w, A = y ? Math.min(a, Math.cos(Math.atan((y + 1) / (w * 1e3)))) : a;
+      M > A && (a = Math.max(a, M), s = g.clone());
+    };
+    for (let g of mpx.hulls()) g.me || r(g.p);
+    for (let g of mpx.drones()) r(g.mid || g.p, g.local ? g.r : 0);
+    for (let g of mpx.foot(null)) r(t2.copy(g.p).addScaledVector(t1.copy(g.p).normalize(), 9e-4).clone());
+    if (!s && S.mode === "LANDED") {
+      let g = S.pos.clone().normalize(), y = o.clone().addScaledVector(g, -o.dot(g)).normalize(), v = 0.975, w = (M) => {
+        let A = t4.copy(M).sub(S.pos), S2 = A.dot(g), x = A.addScaledVector(g, -S2).length();
+        if (x > 0.09 || x < 4e-3 || S2 > x + 4e-3) return;
+        let b = A.dot(y) / x;
+        b > v && (v = b, s = M.clone());
+      };
+      for (let M of mpx.hulls()) M.me || w(M.p);
+      for (let M of mpx.drones()) w(M.mid || M.p);
+      for (let M of mpx.foot(null)) w(t2.copy(M.p).addScaledVector(t1.copy(M.p).normalize(), 9e-4).clone());
+    }
+    if (!s) {
+      let g = i.clone().addScaledVector(o, 1.3), y = this.ground(i, g, 2, 4);
+      s = i.clone().addScaledVector(o, y > 0 ? Math.max(0.03, y * 1.3) : 0.7);
+    }
+    let l = new V(1, 0, 0).applyQuaternion(S.vis), c = S.vel.clone().multiplyScalar(1e3), u = (g) => {
+      let y = new V(g * 1.7, 0.22, -2.42).multiplyScalar(1e-3).applyQuaternion(S.vis).add(S.pos), v = s.clone().sub(y).normalize(), w = 3e-3;
+      return v.x += (R() - R()) * w, v.y += (R() - R()) * w, v.z += (R() - R()) * w, [y, v.normalize()];
+    }, [h, d] = u(-1), [p, m] = u(1);
+    EA.note("shot", h, 140, true), mpx.fire(h, d, 8, this.shots, 0, c), this.S.flash(h, 1.2, c), this.S.flash(p, 1.2, c), this.launch(8, h, d, this.shots, { own: true, p2: p, d2: m, vel: c }), snd.play(this.shots % 2 ? "laser1" : "laser2", 0.34, 0.97 + R() * 0.06), S.shake = Math.max(S.shake, 0.1), this.kick = Math.min(1, this.kick + 0.3), (this.heat += 0.042) >= 1 && (this.heat = 1, this.jam = 1, snd.play("bd_dryfire", 0.5, 0.7));
   }
-  boom(b, p, direct) {                                       // rockets, grenades, and the BFG ball
-    const B = BOOM[b.k], up = t4.copy(p).normalize().clone(), v = this.vol(p), far = p.distanceTo(S.mode === 'WALK' || S.mode === 'EVA' ? S.man.pos : S.pos) * 1000, q = p.clone().addScaledVector(up, .0003), big = b.k === 12, gren = b.k === 26 || b.k === 30; if (big) this.S.green(q, up); else this.S.boom(q, up, B.z);
-    if (big) { snd.play('bfg_boom', 1.15 * v + .1); } else if (gren) { snd.play('ns_gr_explode', .92 * v + .05); snd.play('bd_explode2', .6 * v + .03); } else snd.play(R() < .5 ? 'bd_explode1' : 'bd_explode2', .75 * v + .03); if (far > 40) snd.play('bd_distantexp', .35 / (1 + far / 400)); S.shake = Math.max(S.shake, (big ? 3 : gren ? 2.4 : 1.6) / (1 + far / 9)); for (const o of [...near.hits]) if (!(b.own && o === S.car) && o.c.distanceTo(p) * 1000 < B.r * (gren ? .95 : .64) + o.r) this.rock(o, gren ? 95 : 60, up, b.own, o.car || o.wreck ? p : null, b.d); EA.note('blast', p, 130, b.own); SR.jolt(p, B.r * (gren ? 1.85 : 1.5), b.own);
-    for (let i = 0; i < (this.low ? 5 : 12); i++) { const m = t1.copy(p).addScaledVector(t2.set(R() - .5, R() - .5, R() - .5), .0016); if (!mpx.inside?.(m) && !DG.near(m, .0002)) marks.spot(m, S.F.b, groundAt); } if (!b.own) return; const cave = S.under > 1; mpx.blast?.(p, B.r, big ? 90 : gren ? 58 : 34);
-    const hit = (o, is, d, dir, at) => { if (is || d < B.r && !(at && mpx.inside && cast(p, at, mpx.inside) >= 0)) this.credit(o, b.k, is ? 2 : +(1 - d / B.r).toFixed(2), dir); };
-    for (const h of mpx.hulls()) if (h.id && !h.me) hit({ ship: h }, direct?.ship === h, Math.max(0, h.p.distanceTo(p) * 1000 - 5)); for (const o of mpx.drones()) hit({ drone: o }, direct?.drone === o, o.dist?.call ? o.dist(p) : Math.max(0, o.p.distanceTo(p) * 1000 - 1), undefined, o.mid || o.p);
-    for (const f of mpx.foot(null)) { const is = direct?.foot?.id === f.id; hit({ foot: f }, is, Math.max(0, t3.copy(f.p).addScaledVector(t1.copy(f.p).normalize(), .0009).distanceTo(p) * 1000 - .4), is ? b.d : Q1.shove(p, f.p, 1, new V()), t3.clone()); } if (big) this.rays(b);
-    const m = S.man; if (S.mode === 'WALK' && !S.hop) { const e = Q1.blast(p, m.pos, B.me, true); if (e.p > 0) { const dig = cave || !m.air; if (!dig) Q1.push(m, e.push, S.F.b.g || 1); if (!cave) mpx.self(b.k, e.p * .5); } }          /* jump first for the big push. Standing still you are digging, and want to stay where you are */          // rocket jumping. Down a hole your own rockets do not hurt, or nobody would ever dig deep
-    DG.blast(p, b.d.clone().normalize(), b.k, b.pow || 1);
+  shoot(t, n = 0, o = 0) {
+    let i = S.man, s = t3.set(0, 0, -1).applyQuaternion(cam.quaternion);
+    S.F.rot && s.applyQuaternion(S.F.b.qInv), s.normalize();
+    let a = S.view === 1 ? camF.clone() : camF.clone().addScaledVector(s, i.dist / 1e3), r = Math.floor(R() * 1e9);
+    this.kick = Math.min(1.4, this.kick + (t === 10 ? 0.4 : t === 11 ? 0.7 : 1)), S.shake = Math.max(S.shake, t === 10 ? 0.08 : t === 3 ? 0.05 : t === 12 ? 0.6 : 0.3), BW.poke(a, s);
+    let l = this.muzzle(new V(), o), c = a.clone(), u = s.clone(), h = t === 2 && this.tlock > 0.45 ? this.tgt : null, d = t === 2 ? h ? h.ship || -(h.foot || 0) : this.lockOn(a, s) : n, p = S.stand ? S.vel.clone().multiplyScalar(1e3) : null;
+    EA.note("shot", a, t === 17 ? 15 : 120, true), mpx.fire(c, u, t, r, d, p), this.launch(t, c, u, r, { own: true, from: l, lock: d > 0 ? d : 0, seek: h?.at, vel: p }), S.view !== 1 && t !== 12 && this.S.flash(l, 1, p), t === 0 && this.S.spark(l, t4.copy(s).multiplyScalar(13), this.low ? 6 : 14, 3);
   }
-  rays(b) {                                                  // the BFG's second punch: 50 rays from the shooter, a quarter circle wide, the way the ball was going
-    const out = S.mode === 'WALK' || S.mode === 'EVA', eye = (out ? S.man.pos : S.pos).clone(); eye.addScaledVector(t1.copy(eye).normalize(), .0014); const d0 = b.d.clone().normalize(), see = (o, p, r) => { const v = p.clone().sub(eye), l = v.length() * 1000; if (l > REACH || l < .1 || v.normalize().dot(d0) < .707 || this.ground(eye, p, .97, .8) >= 0) return; this.S.add({ f: ['BFGBA', 'BFGBB', 'BFGBC', 'BFGBD', 'BFGBE', 'BFGBF', 'BFGBG'], t: 2, p, s: .6, a: .75, m: 2 }); this.credit(o, 13, clamp(Math.round(RAYS / 90 * 2 * Math.atan(r / l) / RAD), 1, RAYS), v); };
-    for (const f of mpx.foot(null)) see({ foot: f }, f.p.clone().addScaledVector(t1.copy(f.p).normalize(), .0011), .4); for (const h of mpx.hulls()) if (h.id && !h.me) see({ ship: h }, h.p.clone(), 3); for (const o of mpx.drones()) see({ drone: o }, (o.mid || o.p).clone(), 1);
+  aim() {
+    let t = new V(0, 0, -1).applyQuaternion(cam.quaternion);
+    return S.F.rot && t.applyQuaternion(S.F.b.qInv), t.normalize(), [S.view === 1 ? camF.clone() : camF.clone().addScaledVector(t, S.man.dist / 1e3), t];
   }
-  fly(b, dt) {
-    const c = K[b.k]; b.t += dt; if (b.F !== S.F.b || b.t > (b.life || c.life)) { if (b.k === 26) this.boom(b, b.p, null); return false; } const up = t4.copy(b.p).normalize().clone(); if (b.k === 26) b.d.addScaledVector(up, -(Math.max(5, Math.min(25, S.F.b.g || 9.8))) * 1.4 * dt); if (BOOM[b.k]) mpx.wind?.(b.p, b.d, dt); if ((b.lock || b.seek) && b.t > .08) { const goal = b.seek ? b.seek() : mpx.hulls().find(x => x.id === b.lock)?.p; if (goal) { const v = Math.min(165, b.d.length() + 130 * dt); b.d.normalize().lerp(t2.copy(goal).sub(b.p).normalize(), Math.min(1, dt * (b.seek ? 7 : 3.4))).normalize().multiplyScalar(v); } else { b.lock = 0; b.seek = null; } } if (b.fast === undefined) b.fast = S.under > 60 && BOOM[b.k] ? Math.max(1, DG.room(b.p, t2.copy(b.d).normalize()) / .1) : 1; const q = b.p.clone().addScaledVector(b.d, dt / 1000 * b.fast); let [h, k] = this.near(b.p, q, b.own, b.id);          /* in a cavern as wide as a city a rocket would take an hour */ const g = this.ground(b.p, q, k, .5); if (g >= 0) { h = { ground: 1 }; k = g; }
-    if (h) { const p = new V().lerpVectors(b.p, q, Math.min(1, k)).addScaledVector(b.d, -.00008 / c.v); if (b.k === 26 && (h.ground || h.wall) && b.bounces < 1 && b.t < 1.35) { b.bounces++; b.p.copy(p).addScaledVector(up, .0002); const vn = b.d.dot(up); if (vn < 0) b.d.addScaledVector(up, -vn * 1.55); b.d.multiplyScalar(.62); snd.play('ns_gr_bounce', .6 * this.vol(p) + .05); return true; } if (BOOM[b.k]) this.boom(b, p, h); else if (b.k === 10) { const d = b.d.clone().normalize(); h.p = p.clone(); this.impact(h, d, 1, b.own); if (b.own) { if (h.drone?.local) mpx.dhit(h.drone, 10, b.pow || 1); else for (let i = 0; i < Math.min(2, b.pow || 1); i++) this.credit(h, 10, 1, d); } } else { const v = this.vol(p); this.S.zap(p, up); snd.play('impact', .35 * v + .02, 1.25 + R() * .2); if (h.rock) this.rock(h.rock, 2, up, b.own, p, b.d.clone().normalize()); if (h.wall && b.own) mpx.struck(h.wall, p, b.d.clone().normalize(), 4); if (b.own) this.credit(h, b.k, 1, b.d.clone().normalize()); if (h.ground && !mpx.inside?.(p) && !DG.near(p, .0002)) marks.spot(p, S.F.b, groundAt); } return false; }
-    b.p.copy(q); b.n += dt / TIC; const e = Math.max(0, 1 - b.t / .22), at = t1.copy(b.p).addScaledVector(b.off, e).clone(), s = this.toCam(at, new V()), dist = s.length(), a = clamp((dist - .5) / 1.2, 0, 1);
-    if (b.k === 26) { this.S.put('LENYA', s, .24, .55 * a, 2); this.S.put('EXPLA', s, .22, .65 * a, 2, b.r + b.t * 14); if (b.n > 1) { b.n %= 1; this.S.trail(at); } return true; }
-    if (b.k === 10) { const w = toW(t2.copy(b.d), t3).normalize(); this.S.put('LENYA', s, .1, .5 * a, 2); for (let i = 0; i < (this.low ? 4 : 8); i++) this.S.put('SPKOB', t1.copy(s).addScaledVector(w, -i * .16), .09 - i * .006, (1 - i * .11) * a, 2); return true; }
-    if (b.k === 12) { this.S.put('LENGB', s, .5, .35 * a, 2); this.S.put(Math.floor(b.t / TIC) % 2 ? 'BFS1B' : 'BFS1A', s, .7, 1, 1); if (b.n > 1) { b.n %= 1; for (let i = 0; i < 2; i++) this.S.add({ f: ['SPKGA'], life: 22, p: t1.copy(at).addScaledVector(t2.set(R() - .5, R() - .5, R() - .5), .0008), v: t3.set(R() - .5, R() - .5, R() - .5).multiplyScalar(3).clone(), s: .05, k: .045, m: 2 }); } return true; }
-    if (b.n > 1) { b.n %= 1; if (b.k === 2) this.S.trail(at); else this.S.wisp(at); } const vd = toW(t2.copy(b.d), t3).normalize().applyQuaternion(t5.copy(cam.quaternion).invert()), side = Math.hypot(vd.x, vd.y), away = -vd.z, ang = Math.atan2(vd.y, vd.x), r = vd.x > 0 ? ang : ang - Math.PI, sx = vd.x > 0 ? -1 : 1;
-    const z = b.k === 2 ? 1 : .6; this.S.put(b.k === 2 ? 'LEYSO' : 'LENYA', t1.copy(s).addScaledVector(toW(t2.copy(b.d), t3).normalize(), -.5 * z), b.k === 2 ? .6 : .14, .8 * a, 2); const f = away > .92 ? 'MISLA5' : away > .38 ? 'MISLA4A6' : away > -.38 ? 'MISLA3A7' : away > -.92 ? 'MISLA2A8' : 'MISLA1'; this.S.put(f, s, .5 * z, a, 1, side > .3 ? r : 0, side > .3 ? sx : 1); return true;
+  bolts(t) {
+    let n = 0;
+    for (let [o, i] of this.arcs) {
+      if (S.time > i.end || i.F !== S.F.b) {
+        this.arcs.delete(o);
+        continue;
+      }
+      let s = (this.bolt ||= [])[n] ||= new Arc(this.scene);
+      if (n++, i.own) {
+        let [r, l] = this.aim();
+        i.p.copy(r), i.d.copy(l);
+      }
+      let a = new V();
+      this.toCam(i.own ? this.muzzle(new V()) : i.from || i.p, a), s.set(a, this.toCam(i.p.clone().addScaledVector(i.d, (i.len || BEAM) * i.k), new V()), t);
+    }
+    if (this.bolt) for (; n < this.bolt.length; n++) this.bolt[n].m.visible = false;
   }
-  toCam(p, o) { return toW(t2.copy(p).sub(camF), o).multiplyScalar(1000); }
-  // ---- every frame
-  update(dt) {
-    this.ship(dt); const m = S.man, walk = (S.mode === 'WALK' && m.armed && !S.hop) || !!S.stand || S.mode === 'EVA' && S.view === 1 && !S.hop && !S.grab && this.curSpecial?.kind === 'ripper';          /* afloat in space only the Ripper works: the others need ground under them */ this.on = walk && S.gun && !S.building && !AR.AR.open; if (I.lmb || I.hold.fire) { if (!this.pf) this.at.fire = S.time; this.pf = 1; } else this.pf = 0; if (this.alt()) { if (!this.pa) this.at.alt = S.time; this.pa = 1; } else this.pa = 0; if (!this.on) this.at.fire = this.at.alt = -9; if (!walk && (this.shown || this.zoomed)) { this.gen = this.run(); this.wait = 0; this.shown = 0; this.zoomed = 0; this.z = 1; this.quiet(); this.fr = no(1); }
-    this.kick *= Math.exp(-dt * 11); this.zs += (this.z - this.zs) * Math.min(1, dt * 22); this.acc = Math.min(6, this.acc + dt / TIC); while (this.acc >= 1) { this.acc--; this.tic(); } pilot.gun.userData.set(this.visIdx); this.track(dt); this.lens(); this.view(dt); this.hud(); this.bolts(dt); if (this.hum) for (const [id, o] of this.hum) if (S.time > o.end) { try { o.s?.stop(); } catch { } this.hum.delete(id); }
-    this.B = this.B.filter(b => this.fly(b, dt)); this.CB = this.CB.filter(b => this.flyRelic(b, dt)); for (const t of this.tr) if (t.t) { if (t.ride) t.p.addScaledVector(S.vel, dt); else if (t.vel) t.p.addScaledVector(t.vel, dt / 1000); /* a shot keeps the speed of the ship it left, or a fast ship would overtake it */ t.x += (t.v || 153) * dt; const L = Math.min(t.laser ? 48 : t.v ? 12 : 3.2, t.x + .2), wd = t.laser ? 11 : t.v ? 3.5 : 1; if (t.F !== S.F.b || t.x >= t.l) { t.t = 0; t.m.visible = false; continue; } t.m.visible = t.x > .6; this.toCam(t1.copy(t.p).addScaledVector(t.d, t.x / 1000), t.m.position); t.m.quaternion.setFromUnitVectors(Z, toW(t.d, t3).normalize()); t.m.scale.set(wd, wd, L); }
-    if (this.n[4] < 100) { this.cell += dt * 5; if (this.cell >= 1) { this.cell--; this.n[4]++; } }
-    if (this.n[7] < MAG[7]) { this.pump += dt; if (this.pump >= 3.2) { this.pump = 0; this.n[7]++; } } const cx = { F: S.F.b, g: S.F.b.g || 1, light: .1 + .9 * world.lit * (.25 + .75 * (world.day ?? 1)), ear: m.pos, ground: groundAt, toCam: (p, o) => this.toCam(p, o) }; this.S.update(dt, cx); cx.light = Math.max(.4, cx.light); this.BL.update(dt, cx);          /* blood stays readable at night */
+  bite() {
+    let [t, n] = this.aim(), o = S.view === 1 ? t : S.man.pos.clone().addScaledVector(t1.copy(S.man.pos).normalize(), 12e-4), i = o.clone().addScaledVector(n, 25e-4);
+    mpx.fire(o, n, 17, 0), BW.poke(o, n), this.kick = Math.min(0.6, this.kick + 0.2);
+    let [s, a] = this.near(o, i, true), r = this.ground(o, i, a, 0.3);
+    if (r >= 0 && (s = { ground: 1 }, a = r), !s) return;
+    let l = o.clone().lerp(i, Math.min(1, a)), c = l.clone().normalize();
+    if (this.snd("gaunthit", 0.7), S.shake = Math.max(S.shake, 0.35), this.S.spark(l, n.clone().multiplyScalar(-4).addScaledVector(c, 2), s.foot || s.drone?.critter ? 2 : 6, 3), s.foot && bleed(l, RED, n, 1), !(s.ground && BW.bite(l, n))) {
+      if (s.ground) {
+        let u = (near.al || [0.35, 0.3, 0.25]).map((d) => Math.min(1, d * 1.7 + 0.04));
+        this.S.puff(l, c);
+        for (let d = 0; d < (this.low ? 5 : 12); d++) emit(t1.copy(l).addScaledVector(t2.set(R() - 0.5, R() - 0.5, R() - 0.5), 9e-4), t2.set(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(55e-4).addScaledVector(c, 2e-3 + R() * 5e-3), 0.8 + R() * 1.2, 0.7 + R() * 0.9, u, 0.75);
+        let h = this.sawAt && S.time - this.sawT < 0.6 && l.distanceTo(this.sawAt) < 25e-4;
+        this.sawT = S.time, this.sawN = h ? this.sawN + 1 : 1, h || (this.sawAt = l.clone()), this.sawN >= 4 && this.sawN % 4 === 0 && (DG.blast(l, n, 17), this.sawAt.copy(l));
+        return;
+      }
+      s.wall && mpx.struck(s.wall, l, n, 3), s.rock ? this.rock(s.rock, 8, c, true) : this.credit(s, 17, 1, n);
+    }
   }
-  // the gun in your hands: only through your own eyes, never through a scope
-  view(dt) {
-    const sp = this.curSpecial, id = sp ? sp.vis : this.w, see = S.view === 1 && !S.car && (S.mode === 'WALK' || S.stand || S.mode === 'EVA') && this.on && !this.scoped && cv.r_drawviewmodel; document.body.classList.toggle('armed', !!this.on); if (!see) { this.vm.hide(); return; }
-    const m = S.man, dig = DG.D.dark, u = S.under > 3; this.vm.render(id, dt, S.time, m.air ? 0 : Math.min(1, m.mv * .4), this.vmDip || 0, u ? .5 : world.lit * (.25 + .75 * (world.day ?? 1)), { q: cam.quaternion, tint: u ? dig?.ringC : null, full: sp ? this.curSlot.ammo / Math.max(1, this.curSlot.max) : Math.min(1, this.n[4] / 100), loaded: sp ? this.curSlot.ammo > 0 : this.n[2] > 0, shots0: sp ? Math.ceil(this.curSlot.ammo) : 3, air: m.air ? clamp(-m.vz / 500, -1, 1) : 0 });
+  lockOn(t, n) {
+    let o = 0, i = 0.99;
+    for (let s of mpx.hulls()) {
+      if (!s.id || s.me) continue;
+      let a = t4.copy(s.p).sub(t), r = a.length();
+      if (r > 0.9 || r < 0.012) continue;
+      let l = a.dot(n) / r;
+      l > i && (i = l, o = s.id);
+    }
+    return o;
   }
-  hud() { const w = this.curSpecial, n = w ? Math.ceil(this.curSlot.ammo) : this.n[this.want], name = w ? w.name.toUpperCase() : NAMES[this.want], k = `${this.on ? 1 : 0}:${this.sp}:${this.want}:${n}:${name}`; if (k === this.hk) return; this.hk = k; const e = document.querySelector('#ammo'); if (!e) return; e.querySelector('b').textContent = n === Infinity ? '\u221e' : n; e.querySelector('i').textContent = name; e.querySelectorAll('u').forEach((u, i) => u.classList.toggle('on', this.sp < 0 ? i === this.want : i === NAMES.length)); }
+  muzzle(t, n = 0) {
+    if (S.car && S.view !== 1) return t.set(0, 11e-4, 0).applyQuaternion(S.car.q).add(S.car.p);
+    if (S.view === 1) this.vm.muzzle(t, cam.fov) || t.set(0.1, -0.12, -0.7), t.applyQuaternion(cam.quaternion).multiplyScalar(1e-3);
+    else {
+      let o = pilot.gun;
+      o.updateWorldMatrix(true, false), t.copy(o.userData.hold.muzzle).applyMatrix4(o.matrixWorld).multiplyScalar(1e-3);
+    }
+    return S.F.rot && t.applyQuaternion(S.F.b.qInv), t.add(camF);
+  }
+  grip(t) {
+    return pilot.gun.getWorldPosition(t).multiplyScalar(1e-3), S.F.rot && t.applyQuaternion(S.F.b.qInv), t.add(camF);
+  }
+  shell(t) {
+    if (this.low && t === "link") return;
+    let n = cam.quaternion, o = (s, a, r, l) => (s.set(a, r, l).applyQuaternion(n), S.F.rot && s.applyQuaternion(S.F.b.qInv), s), i = S.view === 1 ? o(new V(), 0.2, -0.3, -0.72).multiplyScalar(1e-3).add(camF) : this.grip(new V());
+    this.S.casing(t, i, S.stand ? o(new V(), 1.4 + R() * 0.9, 1.8 + R() * 0.9, 0).addScaledVector(S.vel, 1e3) : o(new V(), 1.4 + R() * 0.9, 1.8 + R() * 0.9, -0.2 + R() * 0.4));
+  }
+  launch(t, n, o, i, s) {
+    let a = rng(i), r = (d) => (a() - a()) * d * RAD, l = t4.copy(n).normalize().clone(), c = o.clone().cross(l).normalize(), u = c.clone().cross(o), h = (d, p) => o.clone().addScaledVector(c, Math.tan(d)).addScaledVector(u, Math.tan(p)).normalize();
+    if (t === 0) {
+      let d = /* @__PURE__ */ new Map(), p = s.lock === 30;
+      for (let m = 0; m < (p ? 20 : 9); m++) {
+        let g = this.ray(n, p ? h(r(9), r(4)) : m < 4 ? h(r(5), r(1)) : h(r(2.5), r(2.5)), s, 0.5, m % 2 === 0), y = g?.foot || g?.ship || g?.drone;
+        if (y && (y.id || g.drone)) {
+          let v = d.get(y) || [g, 0];
+          v[1]++, d.set(y, v);
+        }
+      }
+      if (s.own) for (let [m, g] of d.values()) this.credit(m, 0, g, o);
+    } else if (t === 15) {
+      let d = this.ray(n, o, { ...s, lock: 0, far: FARSHOT, v: 1800 }, 45, true);
+      d && s.own && this.credit(d, 15, d.head ? 2 : 1, o);
+    } else if (t === 10 && SHOT[s.lock]) {
+      let d = SHOT[s.lock];
+      for (let p = 0; p < (d.n || 1); p++) this.ball(10, n, h(r(d.a), r(d.a)), { ...s, lock: 0, shot: d });
+    } else if (t === 10) for (let d of s.lock === 1 ? [-5, 5] : s.lock === 2 ? [-5] : s.lock === 3 ? [5] : [0]) {
+      let p = s.lock > 1 ? 0.8 : 2.4;
+      this.ball(10, n.clone().addScaledVector(c, d * U / 1e3), h(r(p), r(p)), { ...s, lock: 0 });
+    }
+    else if (t === 8) for (let [d, p] of [[n, o], [s.p2, s.d2 || o]]) {
+      if (!d) continue;
+      let m = this.ray(d, p, { ...s, far: 1.3, v: 420, laser: 1 }, 1.5, true);
+      m && s.own && (this.credit(m, 8, 1, p), m.ground && (this.lh = (this.lh || 0) + 1) % 6 === 0 && DG.blast(m.p, p, 8));
+    }
+    else t === 30 ? this.quake(n, o, clamp((s.lock || 100) / 100, 0.4, 1), s) : K[t] && this.ball(t, n, o, s);
+  }
+  ball(t, n, o, i) {
+    this.B.length > 220 && this.B.shift(), this.B.push({ k: t, p: n.clone().addScaledVector(o, 4e-4), d: o.clone().multiplyScalar(i.shot?.v || K[t].v).add(i.vel || t5v), pow: i.shot?.pow, life: i.shot?.life, off: i.from ? i.from.clone().sub(n) : new V(), own: i.own, id: i.id, lock: i.lock, seek: i.seek, t: 0, bounces: 0, F: S.F.b, n: 0, r: R() * 6 });
+  }
+  quake(t, n, o, i) {
+    let s = t.clone().addScaledVector(n, 0.026), [a, r] = this.near(t, s, i.own, i.id), l = this.ground(t, s, r, 0.5), c = l >= 0 ? l : a ? r : -1, u = t4.copy(t).normalize().clone(), h = i.from || t;
+    for (let p = 0; p < (this.low ? 6 : 16); p++) this.S.add({ f: ["EXPLA", "EXPLB", "EXPLC", "EXPLD", "EXPLE"], t: 2, p: h, v: n.clone().multiplyScalar(26 + R() * 30).add(t2.set(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(16)), s: 0.5 + R() * 0.6, a: 0.7, m: 2 });
+    if (c < 0) {
+      this.S.fume(t.clone().addScaledVector(n, 6e-3), 2, 0.4, 6);
+      return;
+    }
+    let d = t.clone().lerp(s, Math.min(1, c));
+    if (this.S.smoke(d, 6, 2.2, 0.5, 3, 5), this.boom({ k: 30, own: i.own, d: n.clone(), pow: o }, d, l >= 0 ? null : a), i.own && S.mode === "WALK" && this.S) {
+      let p = n.dot(u);
+      !S.under && p < -0.5 && (S.man.vz = Math.max(S.man.vz, 150 * o));
+    }
+  }
+  score(t, n, o, i, s) {
+    this.mark = 0.25, S.time - (this.ot || 0) > 0.12 && (this.ot = S.time, i || snd.play("h_splat", 0.3, 1.5)), mpx.hit(t, n, o, i, s);
+  }
+  credit(t, n, o, i) {
+    t.foot ? this.score(t.foot.id, n, o, 0, i) : t.ship?.id && !t.ship.me ? this.score(t.ship.id, n, o, 1) : t.drone && (this.mark = 0.25, mpx.dhit(t.drone, n, o));
+  }
+  other(t, n, o, i, s, a, r, l) {
+    if (s === 24) return this.otherSpecial(t, n.normalize(), o, i, r, a);
+    if (s === 17) {
+      let v = this.vol(t), w = "gauntloop", M = this.hum ||= /* @__PURE__ */ new Map(), A = M.get(o) || {};
+      if (!A.s || A.n !== w) {
+        try {
+          A.s?.stop();
+        } catch {
+        }
+        A.s = this.snd(w, 0.8 * v + 0.01, 0.4), A.n = w;
+      }
+      A.end = S.time + 0.35, M.set(o, A);
+      return;
+    }
+    let c = s === 8 && mpx.hulls().find((v) => v.id === o), u = c ? t.clone().addScaledVector(c.r, 34e-4) : null, h = s === 2 && r < 0 ? -r : 0, d = h && mpx.hulls().find((v) => v.me)?.id === h;
+    if (this.launch(s, t, n.normalize(), a, { own: false, id: o, from: i, lock: s === 2 && r < 0 ? 0 : r, seek: h ? () => d ? S.man.pos.clone().addScaledVector(S.man.pos.clone().normalize(), 9e-4) : this.chest(h) : null, vel: l, p2: u }), s === 8) {
+      let v = this.vol(t);
+      return this.S.flash(t, 1.2, l), u && this.S.flash(u, 1.2, l), snd.play("laser1", 0.5 * v, 0.85);
+    }
+    let p = this.vol(t), m = 1 - p, [g, y] = { 0: ["arm_shotgun", "bd_farsht"], 2: ["arm_rocket"], 10: ["arm_mg", "bd_farhmg"], 12: ["arm_bfg", "bd_distantexp"], 15: ["arm_sniper", "bd_farsht"], 26: ["arm_gl"], 30: ["arm_breaker", "bd_distantexp"] }[s] || [];
+    g && (snd.play(g, 0.7 * p, 0.97 + R() * 0.06), y && snd.play(y, 0.3 * m * Math.min(1, p * 4)), i && s !== 12 && this.S.flash(i, s === 30 ? 2.4 : 1));
+  }
+  vol(t) {
+    return 1 / (1 + t.distanceTo(S.mode === "WALK" || S.mode === "EVA" ? S.man.pos : S.pos) * 1e3 / 28);
+  }
+  near(t, n, o, i) {
+    let s = null, a = 2;
+    for (let c of near.hits) {
+      if (o && c === S.car) continue;
+      let [u, h] = segDist(t, n, c.c);
+      if (c.box) {
+        if (u < c.r * 1.6 + 1) {
+          let d = SR.cross(t, n, c);
+          d < a && (a = d, s = { rock: c });
+        }
+        continue;
+      }
+      if (u < c.r && h < a && (a = h, s = { rock: c }), c.tree) for (let d of [0.5, 1.4]) {
+        let [p, m] = segDist(t, n, t3.copy(c.p).addScaledVector(t4.copy(c.p).normalize(), d * c.s / 1e3));
+        p < 0.5 * c.s && m < a && (a = m, s = { rock: c });
+      }
+    }
+    for (let c of mpx.foot(o ? null : i)) {
+      let u = c.p.clone().normalize();
+      for (let h of [0.35, 0.85, 1.35, 1.7]) {
+        let [d, p] = segDist(t, n, t3.copy(c.p).addScaledVector(u, h / 1e3).clone());
+        d < (h > 1.5 ? 0.24 : 0.4) && p < a && (a = p, s = { foot: c, head: h > 1.5 });
+      }
+    }
+    if (!o) {
+      let c = t4.copy(S.man.pos).normalize().clone();
+      if (S.mode === "WALK") for (let u of [0.35, 0.85, 1.35]) {
+        let [h, d] = segDist(t, n, t3.copy(S.man.pos).addScaledVector(c, u / 1e3).clone());
+        h < 0.4 && d < a && (a = d, s = { me: 1 });
+      }
+    }
+    for (let c of mpx.hulls()) if (!(o && c.me && S.mode !== "WALK" || !o && c.id === i)) for (let [u, h] of [[0, 1.9], [-3.8, 1], [3.8, 1], [-7.6, 3.4], [7.6, 3.4]]) {
+      let [d, p] = segDist(t, n, t3.copy(c.p).addScaledVector(c.r, u / 1e3).clone());
+      d < h && p < a && (a = p, s = { ship: c });
+    }
+    for (let c of mpx.drones()) {
+      if (c.hit?.call) {
+        let d = c.hit(t, n);
+        d < a && (a = d, s = { drone: c });
+        continue;
+      }
+      let [u, h] = segDist(t, n, c.p);
+      u < (c.r || 1.05) && h < a && (a = h, s = { drone: c });
+    }
+    let r = mpx.wallRay?.(t, n);
+    r && r.k < a && (a = r.k, s = { wall: r.q });
+    let l = RU.ray(t, n);
+    return l < a && (a = l, s = { ground: 1 }), [s, a];
+  }
+  solid(t) {
+    return !small(S.F.b) && (S.F.rot && !S.sea ? DG.rock(t) : t.length() < groundAt(t)) || !!mpx.inside?.(t);
+  }
+  ground(t, n, o, i) {
+    let s = t.distanceTo(n) * 1e3, a = Math.min(s, s * o), r = mpx.site?.(t, n, a / s), l = r ? r.f : -1;
+    l >= 0 && (a = l * s);
+    let c = cast(t, n, r?.all ? (u) => !!mpx.inside?.(u) || DG.near(u, 2e-3) && DG.rock(u) : (u) => this.solid(u), a, i, r ? 2.5 : 8);
+    return c >= 0 ? c : l;
+  }
+  ray(t, n, o, i, s) {
+    let a = t.clone().addScaledVector(n, o.far || 0.28), [r, l] = this.near(t, a, o.own, o.id), c = this.ground(t, a, l, 0.8);
+    c >= 0 && (r = { ground: 1 }, l = c);
+    let u = new V().lerpVectors(t, a, Math.min(1, l));
+    if (s) {
+      let h = this.tr[this.ti = (this.ti + 1) % this.tr.length], d = o.from || t;
+      h.p.copy(d), h.d.copy(u).sub(d), h.l = h.d.length() * 1e3, h.d.normalize(), h.t = 1, h.x = 0, h.F = S.F.b, h.v = o.v || 0, h.laser = !!o.laser, h.vel = o.vel || null, h.ride = o.own && o.laser && S.mode === "FLY", h.m.material.color.setRGB(o.laser ? 9 : 3.4, o.laser ? 0.35 : 2.3, o.laser ? 0.2 : 0.9);
+    }
+    if (!r && o.own && !o.laser && S.under > 40) {
+      let h = DG.room(t, n);
+      h > 0 && h < 30 && (r = { ground: 1 }, u.copy(t).addScaledVector(n, h));
+    }
+    if (!r) return null;
+    if (r.p = u, this.impact(r, n, i, o.own), o.v && r.ground) for (let h = 0; h < 2; h++) this.S.fume(r.p, 0.9, 0.55, 3);
+    return r;
+  }
+  impact(t, n, o, i) {
+    let s = t4.copy(t.p).normalize().clone(), a = this.vol(t.p);
+    t.p.addScaledVector(n, -6e-5), this.S.puff(t.p, s), t.foot && bleed(t.p, RED, n, 1.2), t.drone?.head || t.drone?.alien || t.drone?.person || t.drone?.dog ? snd.play("h_splat", 0.3 * a + 0.03, 1.5 + R() * 0.5) : t.ship || t.drone ? snd.play("clang", 0.3 * a + 0.02, 1.5 + R() * 0.4) : !t.foot && !t.me && R() < 0.5 && S.time - (this.rt || 0) > 0.09 && (this.rt = S.time, snd.play(`bd_ricoche${1 + Math.floor(R() * 7)}`, 0.3 * a)), t.rock && this.rock(t.rock, o, s, i, t.p, n), t.wall && i && mpx.struck(t.wall, t.p, n, o), t.ground && i && (DG.chip(t.p, n, o), BW.shot(t.p, n, o)), t.ground && !mpx.inside?.(t1.copy(t.p).addScaledVector(n, 3e-4)) && !DG.near(t.p, 2e-4) && marks.spot(t.p, S.F.b, groundAt);
+  }
+  rock(t, n, o, i, s, a) {
+    if (!t.c && !(t = near.hits.find((u) => u.key === t.key))) return;
+    if (t.street) return SR.hit(t, n, i, s, a);
+    if (t.hp <= 0 || (t.hp -= n, t.hp > 0)) return;
+    let r = this.vol(t.c);
+    if (near.crush(t), t.tree) return this.timber(t, r);
+    snd.play("crumble", Math.min(0.85, 0.35 + t.r * 0.5) * Math.max(0.25, r), 1.2 - Math.min(0.5, t.r * 0.25));
+    let l = t.col || near.al || [0.4, 0.38, 0.35], c = a ? a.clone().multiplyScalar(6 + Math.min(18, n * 0.4)).addScaledVector(o, 5 + t.r * 3) : o.clone().multiplyScalar(7);
+    DB.burst(t.c.clone(), c, { n: this.low ? 8 : Math.round(14 + t.r * 14), size: clamp(t.r * 0.38, 0.12, 0.95), speed: 10 + t.r * 6, mix: [6, 1], glow: 0, tint: l });
+    for (let u = 0; u < 14 + t.r * 22; u++) emit(t1.copy(t.c).addScaledVector(t3.set(R() - 0.5, R() - 0.5, R() - 0.5), t.r * 12e-4), t2.set(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(9e-3).addScaledVector(o, 2e-3 + R() * 5e-3), 0.12 + R() * (0.4 + t.r * 0.7), 0.6 + R(), l.map((h) => Math.min(1, h * (1.4 + R()))));
+    i && (S.crushed = (S.crushed || 0) + 1);
+  }
+  timber(t, n) {
+    let o = t.p.clone().normalize(), i = t.p.clone().addScaledVector(o, 2.2 * t.s / 1e3), s = i.distanceTo(S.man.pos) * 1e3;
+    this.S.boom(i, o, 1.6 * t.s), this.S.boom(t.p.clone().addScaledVector(o, 0.8 * t.s / 1e3), o, 0.9 * t.s), DB.timber(t.p, t.s), snd.play("crumble", Math.min(0.9, 0.5 + t.s * 0.3) * Math.max(0.25, n), 0.75), snd.play(R() < 0.5 ? "bd_explode1" : "bd_explode2", 0.45 * n + 0.03, 1.2), snd.play("boom_deep2", 0.5 * n + 0.03, 1.15);
+    for (let a = 0; a < 10; a++) emit(t1.copy(i).addScaledVector(t3.set(R() - 0.5, R() - 0.5, R() - 0.5), t.s * 22e-4), t2.set(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(5e-3).addScaledVector(o, 1e-3), 0.8 + R() * 1.4, 1 + R() * 1.6, a < 5 ? [0.12, 0.11, 0.1] : [0.1, 0.22, 0.06]);
+    S.shake = Math.max(S.shake, 1.8 / (1 + s / 10));
+  }
+  boom(t, n, o) {
+    let i = BOOM[t.k], s = t4.copy(n).normalize().clone(), a = this.vol(n), r = n.distanceTo(S.mode === "WALK" || S.mode === "EVA" ? S.man.pos : S.pos) * 1e3, l = n.clone().addScaledVector(s, 3e-4), c = t.k === 12, u = t.k === 26 || t.k === 30;
+    c ? this.S.green(l, s) : this.S.boom(l, s, i.z), c ? snd.play("bfg_boom", 1.15 * a + 0.1) : u ? (snd.play("ns_gr_explode", 0.92 * a + 0.05), snd.play("bd_explode2", 0.6 * a + 0.03)) : snd.play(R() < 0.5 ? "bd_explode1" : "bd_explode2", 0.75 * a + 0.03), r > 40 && snd.play("bd_distantexp", 0.35 / (1 + r / 400)), S.shake = Math.max(S.shake, (c ? 3 : u ? 2.4 : 1.6) / (1 + r / 9));
+    for (let m of [...near.hits]) !(t.own && m === S.car) && m.c.distanceTo(n) * 1e3 < i.r * (u ? 0.95 : 0.64) + m.r && this.rock(m, u ? 95 : 60, s, t.own, m.car || m.wreck ? n : null, t.d);
+    EA.note("blast", n, 130, t.own), SR.jolt(n, i.r * (u ? 1.85 : 1.5), t.own);
+    for (let m = 0; m < (this.low ? 5 : 12); m++) {
+      let g = t1.copy(n).addScaledVector(t2.set(R() - 0.5, R() - 0.5, R() - 0.5), 16e-4);
+      !mpx.inside?.(g) && !DG.near(g, 2e-4) && marks.spot(g, S.F.b, groundAt);
+    }
+    if (!t.own) return;
+    let h = S.under > 1;
+    mpx.blast?.(n, i.r, c ? 90 : u ? 58 : 34);
+    let d = (m, g, y, v, w) => {
+      (g || y < i.r && !(w && mpx.inside && cast(n, w, mpx.inside) >= 0)) && this.credit(m, t.k, g ? 2 : +(1 - y / i.r).toFixed(2), v);
+    };
+    for (let m of mpx.hulls()) m.id && !m.me && d({ ship: m }, o?.ship === m, Math.max(0, m.p.distanceTo(n) * 1e3 - 5));
+    for (let m of mpx.drones()) d({ drone: m }, o?.drone === m, m.dist?.call ? m.dist(n) : Math.max(0, m.p.distanceTo(n) * 1e3 - 1), void 0, m.mid || m.p);
+    for (let m of mpx.foot(null)) {
+      let g = o?.foot?.id === m.id;
+      d({ foot: m }, g, Math.max(0, t3.copy(m.p).addScaledVector(t1.copy(m.p).normalize(), 9e-4).distanceTo(n) * 1e3 - 0.4), g ? t.d : Q1.shove(n, m.p, 1, new V()), t3.clone());
+    }
+    c && this.rays(t);
+    let p = S.man;
+    if (S.mode === "WALK" && !S.hop) {
+      let m = Q1.blast(n, p.pos, i.me, true);
+      m.p > 0 && (h || !p.air || Q1.push(p, m.push, S.F.b.g || 1), h || mpx.self(t.k, m.p * 0.5));
+    }
+    DG.blast(n, t.d.clone().normalize(), t.k, t.pow || 1);
+  }
+  rays(t) {
+    let n = S.mode === "WALK" || S.mode === "EVA", o = (n ? S.man.pos : S.pos).clone();
+    o.addScaledVector(t1.copy(o).normalize(), 14e-4);
+    let i = t.d.clone().normalize(), s = (a, r, l) => {
+      let c = r.clone().sub(o), u = c.length() * 1e3;
+      u > REACH || u < 0.1 || c.normalize().dot(i) < 0.707 || this.ground(o, r, 0.97, 0.8) >= 0 || (this.S.add({ f: ["BFGBA", "BFGBB", "BFGBC", "BFGBD", "BFGBE", "BFGBF", "BFGBG"], t: 2, p: r, s: 0.6, a: 0.75, m: 2 }), this.credit(a, 13, clamp(Math.round(RAYS / 90 * 2 * Math.atan(l / u) / RAD), 1, RAYS), c));
+    };
+    for (let a of mpx.foot(null)) s({ foot: a }, a.p.clone().addScaledVector(t1.copy(a.p).normalize(), 11e-4), 0.4);
+    for (let a of mpx.hulls()) a.id && !a.me && s({ ship: a }, a.p.clone(), 3);
+    for (let a of mpx.drones()) s({ drone: a }, (a.mid || a.p).clone(), 1);
+  }
+  fly(t, n) {
+    let o = K[t.k];
+    if (t.t += n, t.F !== S.F.b || t.t > (t.life || o.life)) return t.k === 26 && this.boom(t, t.p, null), false;
+    let i = t4.copy(t.p).normalize().clone();
+    if (t.k === 26 && t.d.addScaledVector(i, -Math.max(5, Math.min(25, S.F.b.g || 9.8)) * 1.4 * n), BOOM[t.k] && mpx.wind?.(t.p, t.d, n), (t.lock || t.seek) && t.t > 0.08) {
+      let x = t.seek ? t.seek() : mpx.hulls().find((b) => b.id === t.lock)?.p;
+      if (x) {
+        let b = Math.min(165, t.d.length() + 130 * n);
+        t.d.normalize().lerp(t2.copy(x).sub(t.p).normalize(), Math.min(1, n * (t.seek ? 7 : 3.4))).normalize().multiplyScalar(b);
+      } else t.lock = 0, t.seek = null;
+    }
+    t.fast === void 0 && (t.fast = S.under > 60 && BOOM[t.k] ? Math.max(1, DG.room(t.p, t2.copy(t.d).normalize()) / 0.1) : 1);
+    let s = t.p.clone().addScaledVector(t.d, n / 1e3 * t.fast), [a, r] = this.near(t.p, s, t.own, t.id), l = this.ground(t.p, s, r, 0.5);
+    if (l >= 0 && (a = { ground: 1 }, r = l), a) {
+      let x = new V().lerpVectors(t.p, s, Math.min(1, r)).addScaledVector(t.d, -8e-5 / o.v);
+      if (t.k === 26 && (a.ground || a.wall) && t.bounces < 1 && t.t < 1.35) {
+        t.bounces++, t.p.copy(x).addScaledVector(i, 2e-4);
+        let b = t.d.dot(i);
+        return b < 0 && t.d.addScaledVector(i, -b * 1.55), t.d.multiplyScalar(0.62), snd.play("ns_gr_bounce", 0.6 * this.vol(x) + 0.05), true;
+      }
+      if (BOOM[t.k]) this.boom(t, x, a);
+      else if (t.k === 10) {
+        let b = t.d.clone().normalize();
+        if (a.p = x.clone(), this.impact(a, b, 1, t.own), t.own) if (a.drone?.local) mpx.dhit(a.drone, 10, t.pow || 1);
+        else for (let T = 0; T < Math.min(2, t.pow || 1); T++) this.credit(a, 10, 1, b);
+      } else {
+        let b = this.vol(x);
+        this.S.zap(x, i), snd.play("impact", 0.35 * b + 0.02, 1.25 + R() * 0.2), a.rock && this.rock(a.rock, 2, i, t.own, x, t.d.clone().normalize()), a.wall && t.own && mpx.struck(a.wall, x, t.d.clone().normalize(), 4), t.own && this.credit(a, t.k, 1, t.d.clone().normalize()), a.ground && !mpx.inside?.(x) && !DG.near(x, 2e-4) && marks.spot(x, S.F.b, groundAt);
+      }
+      return false;
+    }
+    t.p.copy(s), t.n += n / TIC;
+    let c = Math.max(0, 1 - t.t / 0.22), u = t1.copy(t.p).addScaledVector(t.off, c).clone(), h = this.toCam(u, new V()), d = h.length(), p = clamp((d - 0.5) / 1.2, 0, 1);
+    if (t.k === 26) return this.S.put("LENYA", h, 0.24, 0.55 * p, 2), this.S.put("EXPLA", h, 0.22, 0.65 * p, 2, t.r + t.t * 14), t.n > 1 && (t.n %= 1, this.S.trail(u)), true;
+    if (t.k === 10) {
+      let x = toW(t2.copy(t.d), t3).normalize();
+      this.S.put("LENYA", h, 0.1, 0.5 * p, 2);
+      for (let b = 0; b < (this.low ? 4 : 8); b++) this.S.put("SPKOB", t1.copy(h).addScaledVector(x, -b * 0.16), 0.09 - b * 6e-3, (1 - b * 0.11) * p, 2);
+      return true;
+    }
+    if (t.k === 12) {
+      if (this.S.put("LENGB", h, 0.5, 0.35 * p, 2), this.S.put(Math.floor(t.t / TIC) % 2 ? "BFS1B" : "BFS1A", h, 0.7, 1, 1), t.n > 1) {
+        t.n %= 1;
+        for (let x = 0; x < 2; x++) this.S.add({ f: ["SPKGA"], life: 22, p: t1.copy(u).addScaledVector(t2.set(R() - 0.5, R() - 0.5, R() - 0.5), 8e-4), v: t3.set(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(3).clone(), s: 0.05, k: 0.045, m: 2 });
+      }
+      return true;
+    }
+    t.n > 1 && (t.n %= 1, t.k === 2 ? this.S.trail(u) : this.S.wisp(u));
+    let m = toW(t2.copy(t.d), t3).normalize().applyQuaternion(t5.copy(cam.quaternion).invert()), g = Math.hypot(m.x, m.y), y = -m.z, v = Math.atan2(m.y, m.x), w = m.x > 0 ? v : v - Math.PI, M = m.x > 0 ? -1 : 1, A = t.k === 2 ? 1 : 0.6;
+    this.S.put(t.k === 2 ? "LEYSO" : "LENYA", t1.copy(h).addScaledVector(toW(t2.copy(t.d), t3).normalize(), -0.5 * A), t.k === 2 ? 0.6 : 0.14, 0.8 * p, 2);
+    let S2 = y > 0.92 ? "MISLA5" : y > 0.38 ? "MISLA4A6" : y > -0.38 ? "MISLA3A7" : y > -0.92 ? "MISLA2A8" : "MISLA1";
+    return this.S.put(S2, h, 0.5 * A, p, 1, g > 0.3 ? w : 0, g > 0.3 ? M : 1), true;
+  }
+  toCam(t, n) {
+    return toW(t2.copy(t).sub(camF), n).multiplyScalar(1e3);
+  }
+  update(t) {
+    this.ship(t);
+    let n = S.man, o = S.mode === "WALK" && n.armed && !S.hop || !!S.stand || S.mode === "EVA" && S.view === 1 && !S.hop && !S.grab && this.curSpecial?.kind === "ripper";
+    for (this.on = o && S.gun && !S.building && !AR.AR.open, I.lmb || I.hold.fire ? (this.pf || (this.at.fire = S.time), this.pf = 1) : this.pf = 0, this.alt() ? (this.pa || (this.at.alt = S.time), this.pa = 1) : this.pa = 0, this.on || (this.at.fire = this.at.alt = -9), !o && (this.shown || this.zoomed) && (this.gen = this.run(), this.wait = 0, this.shown = 0, this.zoomed = 0, this.z = 1, this.quiet(), this.fr = no(1)), this.kick *= Math.exp(-t * 11), this.zs += (this.z - this.zs) * Math.min(1, t * 22), this.acc = Math.min(6, this.acc + t / TIC); this.acc >= 1; ) this.acc--, this.tic();
+    if (pilot.gun.userData.set(this.visIdx), this.track(t), this.lens(), this.view(t), this.hud(), this.bolts(t), this.hum) {
+      for (let [s, a] of this.hum) if (S.time > a.end) {
+        try {
+          a.s?.stop();
+        } catch {
+        }
+        this.hum.delete(s);
+      }
+    }
+    this.B = this.B.filter((s) => this.fly(s, t)), this.CB = this.CB.filter((s) => this.flyRelic(s, t));
+    for (let s of this.tr) if (s.t) {
+      s.ride ? s.p.addScaledVector(S.vel, t) : s.vel && s.p.addScaledVector(s.vel, t / 1e3), s.x += (s.v || 153) * t;
+      let a = Math.min(s.laser ? 48 : s.v ? 12 : 3.2, s.x + 0.2), r = s.laser ? 11 : s.v ? 3.5 : 1;
+      if (s.F !== S.F.b || s.x >= s.l) {
+        s.t = 0, s.m.visible = false;
+        continue;
+      }
+      s.m.visible = s.x > 0.6, this.toCam(t1.copy(s.p).addScaledVector(s.d, s.x / 1e3), s.m.position), s.m.quaternion.setFromUnitVectors(Z, toW(s.d, t3).normalize()), s.m.scale.set(r, r, a);
+    }
+    this.n[4] < 100 && (this.cell += t * 5, this.cell >= 1 && (this.cell--, this.n[4]++)), this.n[7] < MAG[7] && (this.pump += t, this.pump >= 3.2 && (this.pump = 0, this.n[7]++));
+    let i = { F: S.F.b, g: S.F.b.g || 1, light: 0.1 + 0.9 * world.lit * (0.25 + 0.75 * (world.day ?? 1)), ear: n.pos, ground: groundAt, toCam: (s, a) => this.toCam(s, a) };
+    this.S.update(t, i), i.light = Math.max(0.4, i.light), this.BL.update(t, i);
+  }
+  view(t) {
+    let n = this.curSpecial, o = n ? n.vis : this.w, i = S.view === 1 && !S.car && (S.mode === "WALK" || S.stand || S.mode === "EVA") && this.on && !this.scoped && cv.r_drawviewmodel;
+    if (document.body.classList.toggle("armed", !!this.on), !i) {
+      this.vm.hide();
+      return;
+    }
+    let s = S.man, a = DG.D.dark, r = S.under > 3, l = activeDrill();
+    this.vm.render(o, t, S.time, s.air ? 0 : Math.min(1, s.mv * 0.4), this.vmDip || 0, r ? 0.5 : world.lit * (0.25 + 0.75 * (world.day ?? 1)), { q: cam.quaternion, tint: r ? a?.ringC : null, full: n ? this.curSlot.ammo / Math.max(1, this.curSlot.max) : Math.min(1, this.n[4] / 100), loaded: n ? this.curSlot.ammo > 0 : this.n[2] > 0, shots0: n ? Math.ceil(this.curSlot.ammo) : 3, air: s.air ? clamp(-s.vz / 500, -1, 1) : 0, drillTier: l.idx, pulling: BW.B.pulling || 0, sparking: BW.B.sparking || 0 });
+  }
+  hud() {
+    let t = this.curSpecial, n = activeDrill(), o = t ? Math.ceil(this.curSlot.ammo) : this.n[this.want], i = t ? t.name.toUpperCase() : this.want === BW.SAW ? `${n.mk} ${n.name}` : NAMES[this.want], s = `${this.on ? 1 : 0}:${this.sp}:${this.want}:${o}:${i}`;
+    if (s === this.hk) return;
+    this.hk = s;
+    let a = document.querySelector("#ammo");
+    a && (a.querySelector("b").textContent = o === 1 / 0 ? "\u221E" : o, a.querySelector("i").textContent = i, a.querySelectorAll("u").forEach((r, e) => r.classList.toggle("on", this.sp < 0 ? e === this.want : e === NAMES.length)));
+  }
 }
 Object.assign(Gun.prototype, SPECIAL);
 const t5 = new QU(), t5v = new V();

@@ -285,13 +285,19 @@ void main(){
   float near = smoothstep(.02,.0005,length(vRel)); vec3 g = texture2D(uDetT, p.xz*900.).rgb; float a = t.a*mix(1.,.45+g.b*.9,near);
   gl_FragColor = vec4(t.rgb*(lit+fw)*sh*3.3 + t.rgb*.004, a);
 }`;
-export const SUN_F = /* glsl */`
+export const SUN_F = `
 ${VN}
 #include <common>
 #include <logdepthbuf_pars_fragment>
+#ifndef BASE
+uniform sampler2D uHole; uniform float uHoleOn;
+#endif
 uniform sampler2D uMap, uDetT; uniform vec3 uCol; uniform float uTime, uDetA, uInv; varying vec3 vRel, vN, vUp; varying vec2 vG, vUv, vDet; uniform vec3 uCam;
 void main(){
   #include <logdepthbuf_fragment>
+  #ifndef BASE
+  if(uHoleOn > 0.){ float s = (texture2D(uHole, (vUv*(uHoleOn-1.)+.5)/uHoleOn).r*255.-128.)/24.; if(s > .05) discard; }
+  #endif
   float t = uTime; vec3 up = normalize(uCam+vRel), rd = normalize(vRel); float mu = clamp(dot(up,-rd),0.,1.);
   vec3 w = vec3(vn3(up*9.+t*.01),vn3(up*9.+7.3-t*.012),vn3(up*9.+3.1)); float tex = texture2D(uMap,vG+(w.xy-.5)*.006).g; float px = length(vRel)*.0012; float n = .5, am = 0.; { float s = 0., f = 26., k = .24; for(int i=0;i<COCT+4;i++){ float v = smoothstep(.55/f,.1/f,px); s += (vn3(up*f+w*1.6+t*(.02+.012*float(i)))-.5)*k*v; am += k*v; f *= 2.35; k *= 1.04; } n = .5 + s*1.1; }
   if(uDetA>0.){ vec3 e = texture2D(uDetT,vDet/2048.+t*.006).rgb, f = texture2D(uDetT,vDet/512.-t*.012+e.rg*.12).rgb, g = texture2D(uDetT,vDet/96.+vec2(t,-t)*.03+f.rg*.2).rgb, h = texture2D(uDetT,vDet/16.-t*.06+g.rg*.3).rgb; n = mix(n, e.b*.25+f.b*.3+g.b*.28+h.b*.17, uDetA*(1.-smoothstep(1.5e3,2e4,length(vRel)/uInv))); }

@@ -17,31 +17,75 @@ export function hiss(f, { f2 = f, len = .2, v = .2, wait = 0, q = 1.5, a = .005,
 }
 // the drill: called every picture with how hard it works (0: quiet) and how high it sings
 let G = null;
-function grind(level, pitch = 1) {
-  const o = snd.out(); if (!o) return; const { ac, to } = o;
+function grind(level, t = 1, { tier: n2 = 0, pull: o2 = 0, spark: i = 0 } = {}) {
+  let o = snd.out();
+  if (!o) return;
+  let { ac: ac, to: to } = o;
   if (!G) {
-    if (level <= 0) return; const g = ac.createGain(); g.gain.value = 0; g.connect(to); const n = ac.createBufferSource(); n.buffer = noise(ac); n.loop = true; const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = .9; n.connect(bp).connect(g);
-    const s = ac.createOscillator(), lp = ac.createBiquadFilter(), sg = ac.createGain(), am = ac.createOscillator(), ag = ac.createGain(); s.type = 'sawtooth'; lp.type = 'lowpass'; lp.frequency.value = 380; sg.gain.value = .3; s.connect(lp).connect(sg).connect(g); am.type = 'square'; ag.gain.value = .18; am.connect(ag).connect(sg.gain);
-    n.start(); s.start(); am.start(); G = { g, n, s, am, bp, idle: 0 };
+    if (level <= 0) return;
+    let g = ac.createGain();
+    g.gain.value = 0, g.connect(to);
+    let n = ac.createBufferSource();
+    n.buffer = noise(ac), n.loop = true;
+    let d = ac.createBiquadFilter();
+    d.type = "bandpass", d.Q.value = 0.85, n.connect(d).connect(g);
+    let p = ac.createOscillator(), m = ac.createBiquadFilter(), g2 = ac.createGain(), y = ac.createOscillator(), v = ac.createGain();
+    p.type = "sawtooth", m.type = "lowpass", m.frequency.value = 340, g2.gain.value = 0.36, p.connect(m).connect(g2).connect(g), y.type = "square", v.gain.value = 0.22, y.connect(v).connect(g2.gain);
+    let w = ac.createOscillator(), M = ac.createGain();
+    w.type = "triangle", w.frequency.value = 38, M.gain.value = 0.28, w.connect(M).connect(g);
+    let A = ac.createOscillator(), S = ac.createGain(), x = ac.createBiquadFilter();
+    A.type = "sine", A.frequency.value = 95, x.type = "lowpass", x.frequency.value = 420, S.gain.value = 0, A.connect(x).connect(S).connect(to);
+    let b = ac.createOscillator(), T = ac.createGain();
+    b.type = "sawtooth", b.frequency.value = 420, T.gain.value = 0;
+    let E = ac.createBiquadFilter();
+    E.type = "bandpass", E.frequency.value = 1400, E.Q.value = 2.4, b.connect(E).connect(T).connect(to), n.start(), p.start(), y.start(), w.start(), A.start(), b.start(), G = { g: g, n: n, s: p, am: y, bp: d, lp: m, sub: w, subg: M, grav: A, gravg: S, whine: b, whineg: T, idle: 0 };
   }
-  const t = ac.currentTime; G.g.gain.setTargetAtTime(level * .34, t, .08); G.bp.frequency.setTargetAtTime(620 * pitch, t, .1); G.s.frequency.setTargetAtTime(58 * pitch, t, .12); G.am.frequency.setTargetAtTime(21 * pitch, t, .1);
-  if (level > 0) G.idle = 0; else if (++G.idle > 45) { G.n.stop(); G.s.stop(); G.am.stop(); G.g.disconnect(); G = null; }
+  let pitch = ac.currentTime, c = Math.max(0.68, 1 - n2 * 0.06);
+  G.g.gain.setTargetAtTime(level * (0.36 + n2 * 0.04), pitch, 0.06), G.bp.frequency.setTargetAtTime((580 + n2 * 55) * t, pitch, 0.08), G.lp.frequency.setTargetAtTime(320 + n2 * 40 + i * 260, pitch, 0.08), G.s.frequency.setTargetAtTime(56 * c * t, pitch, 0.1), G.am.frequency.setTargetAtTime((19 + n2 * 2.5) * t, pitch, 0.08), G.sub.frequency.setTargetAtTime(34 * c * Math.min(1.6, t), pitch, 0.1), G.subg.gain.setTargetAtTime(0.22 + n2 * 0.07, pitch, 0.1), G.gravg.gain.setTargetAtTime(o2 * 0.22, pitch, 0.08), G.grav.frequency.setTargetAtTime(86 + o2 * 68 * t, pitch, 0.1), G.whineg.gain.setTargetAtTime(i * 0.12 * level, pitch, 0.06), G.whine.frequency.setTargetAtTime(340 + i * 520, pitch, 0.06), level > 0 || o2 > 0.05 ? G.idle = 0 : ++G.idle > 45 && (G.n.stop(), G.s.stop(), G.am.stop(), G.sub.stop(), G.grav.stop(), G.whine.stop(), G.g.disconnect(), G.gravg.disconnect(), G.whineg.disconnect(), G = null);
 }
-export const sfx = {
-  grind,
-  bite() { hiss(900, { f2: 250, len: .5, v: .5 }); tone(130, { f2: 44, type: 'sawtooth', len: .45, v: .3, lp: 500 }); },
-  pop() { tone(150, { f2: 620, len: .22, v: .35 }); hiss(1800, { f2: 500, len: .4, v: .25 }); },
-  thud() { tone(95, { f2: 38, len: .35, v: .45 }); tone(1900, { f2: 1500, type: 'square', len: .12, v: .08 }); },
-  zip(dur) { hiss(500, { f2: 3200, len: dur + .3, v: .22, q: 3, a: .15 }); tone(180, { f2: 720, type: 'triangle', len: dur + .25, v: .12, a: .2, vib: [26, 30] }); tone(1400, { type: 'square', len: .09, v: .1 }); },
-  fanfare() { [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, { type: 'triangle', len: i === 4 ? 1.4 : .35, v: .25, wait: i * .13 })); },
-  gem(n = 0) { const f = 880 * 2 ** ((n % 6) * 2 / 12); tone(f, { len: .5, v: .16 }); tone(f * 1.5, { len: .6, v: .12, wait: .06 }); tone(f * 2.01, { len: .35, v: .06, wait: .1 }); },
-  squish() { hiss(600, { f2: 120, len: .3, v: .5, q: 3 }); tone(240, { f2: 70, type: 'square', len: .22, v: .2, lp: 700 }); tone(520, { f2: 1300, len: .14, v: .1, wait: .05 }); },
-  groan(v = 1) { tone(72, { f2: 41, type: 'sawtooth', len: 2.6, v: .24 * v, a: .5, vib: [5.5, 7], lp: 320 }); tone(108, { f2: 55, type: 'triangle', len: 2.2, v: .1 * v, a: .7, wait: .15 }); },
-  heart() { tone(62, { f2: 40, len: .16, v: .4 }); tone(55, { f2: 36, len: .2, v: .3, wait: .23 }); },
-  drip() { tone(1500 + Math.random() * 900, { f2: 500, len: .09, v: .07 }); tone(1100, { f2: 450, len: .09, v: .03, wait: .17 }); },
-  knock() { for (const w of [0, .22, .44]) { tone(190, { f2: 120, len: .09, v: .3, wait: w }); hiss(1200, { len: .04, v: .15, wait: w }); } },
-  skitter() { for (let i = 0; i < 9; i++) hiss(2600 + Math.random() * 1500, { len: .03, v: .12, wait: i * .045, q: 4 }); },
-  stinger(z) { const f = [220, 196, 262, 147, 110, 82, 165][z] || 196; tone(f, { type: 'triangle', len: 2.2, v: .18, a: .3, vib: [4, 3] }); tone(f * (z > 2 ? 1.414 : 1.5), { type: 'sine', len: 2.4, v: .12, a: .6, wait: .2 }); },
-  squeak() { tone(700, { f2: 1150, type: 'square', len: .09, v: .1, lp: 2400 }); tone(1100, { f2: 620, type: 'square', len: .16, v: .1, lp: 2200, wait: .11 }); },
-  dink() { tone(2400, { f2: 2100, type: 'square', len: .05, v: .05 }); hiss(3000, { len: .06, v: .1 }); },
-};
+export const sfx = { grind: grind, bite() {
+  hiss(820, { f2: 210, len: 0.45, v: 0.55 }), tone(125, { f2: 42, type: "sawtooth", len: 0.42, v: 0.34, lp: 480 }), tone(62, { f2: 34, type: "triangle", len: 0.35, v: 0.28 });
+}, spark(e = 0.35) {
+  hiss(2800 + Math.random() * 1800, { f2: 900, len: 0.11, v: e * 0.85, q: 2.2 }), tone(1800 + Math.random() * 1100, { f2: 650, type: "square", len: 0.065, v: e * 0.22, lp: 3400 });
+}, crack(e = 0.55) {
+  tone(92, { f2: 36, type: "sawtooth", len: 0.55, v: e * 0.45, lp: 280 }), hiss(1400, { f2: 320, len: 0.38, v: e * 0.6, q: 1.4, wait: 0.04 }), tone(420, { f2: 140, type: "triangle", len: 0.18, v: e * 0.24, wait: 0.06 });
+}, breakthrough() {
+  tone(78, { f2: 24, type: "sawtooth", len: 1.25, v: 0.5, lp: 260 }), tone(52, { f2: 20, type: "triangle", len: 1.4, v: 0.48 }), hiss(1600, { f2: 180, len: 1.15, v: 0.65, q: 0.9 }), hiss(3200, { f2: 750, len: 0.45, v: 0.42, q: 2, wait: 0.05 }), tone(220, { f2: 330, type: "triangle", len: 0.9, v: 0.18, a: 0.12, wait: 0.18 });
+}, unlock() {
+  [220, 277.2, 329.6, 440].forEach((e, t) => tone(e, { type: "sawtooth", len: t === 3 ? 0.9 : 0.24, v: 0.16, wait: t * 0.085, lp: 1800 })), hiss(2400, { f2: 600, len: 0.28, v: 0.18, wait: 0.25 });
+}, stalkStep(e = 0.4) {
+  hiss(760 + Math.random() * 280, { f2: 280, len: 0.14, v: e * 0.65, q: 2.6 }), tone(85 + Math.random() * 25, { f2: 46, type: "triangle", len: 0.12, v: e * 0.45 });
+}, stalkGrowl(e = 0.65) {
+  tone(68, { f2: 38, type: "sawtooth", len: 1.45, v: e * 0.42, a: 0.18, vib: [14, 11], lp: 310 }), hiss(520, { f2: 220, len: 1.2, v: e * 0.35, q: 3.2, a: 0.2 });
+}, meltdown(e = 0.5) {
+  let t = 440 + e * 240;
+  tone(t, { f2: t * 0.78, type: "sawtooth", len: 0.32, v: 0.28, lp: 1400 }), tone(64, { f2: 42, type: "triangle", len: 0.45, v: 0.32 });
+}, pop() {
+  tone(150, { f2: 620, len: 0.22, v: 0.35 }), hiss(1800, { f2: 500, len: 0.4, v: 0.25 });
+}, thud() {
+  tone(95, { f2: 38, len: 0.35, v: 0.45 }), tone(1900, { f2: 1500, type: "square", len: 0.12, v: 0.08 });
+}, zip(dur) {
+  hiss(500, { f2: 3200, len: dur + 0.3, v: 0.22, q: 3, a: 0.15 }), tone(180, { f2: 720, type: "triangle", len: dur + 0.25, v: 0.12, a: 0.2, vib: [26, 30] }), tone(1400, { type: "square", len: 0.09, v: 0.1 });
+}, fanfare() {
+  [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, { type: "triangle", len: i === 4 ? 1.4 : 0.35, v: 0.25, wait: i * 0.13 }));
+}, gem(n = 0) {
+}, squish() {
+  hiss(600, { f2: 120, len: 0.3, v: 0.5, q: 3 }), tone(240, { f2: 70, type: "square", len: 0.22, v: 0.2, lp: 700 }), tone(520, { f2: 1300, len: 0.14, v: 0.1, wait: 0.05 });
+}, groan(v = 1) {
+  tone(72, { f2: 41, type: "sawtooth", len: 2.6, v: 0.24 * v, a: 0.5, vib: [5.5, 7], lp: 320 }), tone(108, { f2: 55, type: "triangle", len: 2.2, v: 0.1 * v, a: 0.7, wait: 0.15 });
+}, heart() {
+  tone(62, { f2: 40, len: 0.16, v: 0.4 }), tone(55, { f2: 36, len: 0.2, v: 0.3, wait: 0.23 });
+}, drip() {
+  tone(1500 + Math.random() * 900, { f2: 500, len: 0.09, v: 0.07 }), tone(1100, { f2: 450, len: 0.09, v: 0.03, wait: 0.17 });
+}, knock() {
+  for (let w of [0, 0.22, 0.44]) tone(190, { f2: 120, len: 0.09, v: 0.3, wait: w }), hiss(1200, { len: 0.04, v: 0.15, wait: w });
+}, skitter() {
+  for (let i = 0; i < 9; i++) hiss(2600 + Math.random() * 1500, { len: 0.03, v: 0.12, wait: i * 0.045, q: 4 });
+}, stinger(z) {
+  let f = [220, 196, 262, 147, 110, 82, 165][z] || 196;
+  tone(f, { type: "triangle", len: 2.2, v: 0.18, a: 0.3, vib: [4, 3] }), tone(f * (z > 2 ? 1.414 : 1.5), { type: "sine", len: 2.4, v: 0.12, a: 0.6, wait: 0.2 });
+}, squeak() {
+  tone(700, { f2: 1150, type: "square", len: 0.09, v: 0.1, lp: 2400 }), tone(1100, { f2: 620, type: "square", len: 0.16, v: 0.1, lp: 2200, wait: 0.11 });
+}, dink() {
+  tone(2400, { f2: 2100, type: "square", len: 0.05, v: 0.05 }), hiss(3e3, { len: 0.06, v: 0.1 });
+} };

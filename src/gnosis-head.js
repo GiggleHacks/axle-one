@@ -23,13 +23,14 @@ let worldsReady = 0, G = null, M = null, ground = null, look = null, dry = null,
 
 const data = img => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0); return x.getImageData(0, 0, c.width, c.height); };
 export async function load() {
-  if (!ALIENS) return;          // left out of this build: the planet makes do without
-  try {
-    const at = n => HEAD.dir + n, img = n => new THREE.ImageLoader().loadAsync(at(n));
-    const [meta, h, a, z, f] = await Promise.all([fetch(at('meta.json')).then(r => { if (!r.ok) throw new Error('no maps'); return r.json(); }), img('height16.png'), img('albedo.jpg'), img('zones.png'), img('features.png')]);
-    M = { meta, h: data(h), a: data(a), z: data(z), f: data(f), img: { a, z, f } };
-    G = grid(M); ground = paint(); look = build(); worldsReady = 1; worlds.forEach(dress);
-  } catch (e) { console.warn('Gnosis goes without its face:', e.message); }
+  if (ALIENS) try {
+    let at = (n) => HEAD.dir + n, img = (n) => new THREE.ImageLoader().loadAsync(at(n)), r = await fetch(at("meta.json"));
+    if (!r.ok) return;
+    let Error = await r.json(), [h, a, z, f] = await Promise.all([img("height16.png"), img("albedo.jpg"), img("zones.png"), img("features.png")]);
+    M = { meta: Error, h: data(h), a: data(a), z: data(z), f: data(f), img: { a: a, z: z, f: f } }, G = grid(M), ground = paint(), look = build(), worldsReady = 1, worlds.forEach(dress);
+  } catch (e) {
+    console.warn("Gnosis goes without its face:", e.message);
+  }
 }
 
 // ---- the colours underfoot: the same picture, laid out by latitude and longitude ----

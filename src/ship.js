@@ -1,8 +1,7 @@
 // ship.js v1.1 - the ship: a one-to-one model of the object in the video.
 // Proportions were solved from the orbit footage (units: tire radius = 1): track half 2.231, tail 1.274, nose 1.553, tube radius .151, tire half-width .291, rim .57
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { handMesh } from './pilot.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'; import { handMesh } from './pilot.js';
 export const K = 3.4, DIM = { H: 2.231, tail: 1.274, nose: 1.553, r: .151, hw: .291, rim: .57 };
 export const REST = Math.asin((1 - DIM.r) / (DIM.nose - DIM.r));      // resting pitch: nose tip on the ground, as filmed
 const V2 = (x, y) => new THREE.Vector2(x, y), std = (c, r, m, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o });

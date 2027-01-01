@@ -110,6 +110,9 @@ const DO = {
     nearby(p, { t: 'car', id: p.id, k: m.k, c: m.c, p: m.p, h: m.h, v: m.v, y: m.y, f: m.f & 15, l: near1(m.l), a: m.a, i: thing(m.i) });
   },
   cboom(p, m, now) { if (!onEarth(p) || !vec(m.p) || !num(m.r) || m.r <= 0 || !spare(p, 'cb', 200, 10, now) || dist(at(p), m.p) > 1.5) return; nearby(p, { t: 'cboom', id: p.id, p: m.p, r: Math.min(12, m.r), i: thing(m.i), c: m.c ? 1 : undefined }); },
+  // a new name in the middle of a visit
+  rename(p, m, now) { if (!spare(p, 'rn', 1500, 6, now)) return; let name = clean(m.name); if (!name) return; const taken = n => flying().some(o => o !== p && o.name.toLowerCase() === n.toLowerCase());
+    if (taken(name)) { let i = 2; const b = name.slice(0, 13); while (taken(`${b} ${i}`)) i++; name = `${b} ${i}`; } const old = p.name; if (old === name) return; p.name = name; all({ t: 'rename', id: p.id, name, old }); },
   chit(p, m, now) { const v = P.get(m.id); if (!v || v === p || !v.on || !onEarth(p) || !same(p, v) || !num(m.n) || m.n <= 0 || dist(at(p), at(v)) > 1.6 || now < v.safe || down(v, now) || held(v, now) || p.friends.has(v.id) || !spare(p, 'ch', 60, 16, now)) return; send(v, { t: 'chit', id: p.id, n: Math.min(60, m.n) }); },
   star(p, m, now) { if (!Number.isInteger(m.n) || m.n < 0 || m.n > 5 || !p.s || !spare(p, 'st', 700, 6, now)) return; const o = { t: 'star', id: p.id, n: onEarth(p) ? m.n : 0 }; nearby(p, o, 60); },
   boom(p, m, now) {                                         // I flew into the ground. Everyone hears of it. The crater travels as a 'dig'
@@ -194,7 +197,7 @@ function join(ws, ip) {
     const now = Date.now(); if (now - p.nt > 1000) { p.nt = now; p.n = 0; } if (++p.n > RATE) { if (p.n > RATE * 3) ws.terminate(); return; } let m; try { m = JSON.parse(d); } catch { return; } if (!m || typeof m !== 'object') return;
     if (m.t === 'hi') {
       let name = clean(m.name); if (!name) name = 'Pilot ' + p.id; const taken = n => flying().some(o => o !== p && o.name.toLowerCase() === n.toLowerCase()); if (taken(name)) { let i = 2; const b = name.slice(0, 13); while (taken(`${b} ${i}`)) i++; name = `${b} ${i}`; }
-      if (p.on) return;                                       /* the name is picked on the start screen and stays for the whole visit */
+      if (p.on) return;                                       /* the name is picked on the start screen; rename() changes it later */
       const used = new Set(flying().map(o => o.c)); p.name = name; p.c = COLORS.find(c => !used.has(c)) || COLORS[p.id % COLORS.length]; p.on = true; p.last = now; send(p, { t: 'you', ...info(p), list: flying().filter(o => o !== p).map(info), king, best }); send(p, hotMsg()); send(p, { t: 'gones', L: [...GONE].map(([b, g]) => ({ b, by: g.by, age: now - g.at, left: g.until - now })) }); for (const o of flying()) if (o !== p && o.s) send(p, `{"t":"ss","s":{"${o.id}":${o.js}}}`); all({ t: 'join', ...info(p) }, p); count(); return;
     }
     if (p.on && Object.hasOwn(DO, m.t)) DO[m.t](p, m, now);

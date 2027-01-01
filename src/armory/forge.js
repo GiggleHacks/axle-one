@@ -1,8 +1,7 @@
 // forge.js v1.0 - the workshop the guns are made in: metal, paint and glow, and the parts to build with. No game needed, so it can be drawn on a bench (tools/armory_bench.mjs)
 // Every gun is made in the same frame: metres, your hand round the grip at 0,0,0, the barrel along -z, up is +y. So it fits your eyes, somebody else's hands, a loot box and the ship alike.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'; import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 const V = THREE.Vector3, PI = Math.PI, TAU = PI * 2, page = typeof document !== 'undefined';
 export const rng = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 // ---------------------------------------------------------------- pictures for the metal, painted once

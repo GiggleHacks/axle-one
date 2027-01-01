@@ -1,3 +1,4 @@
+import { steelMat, coreMat } from '../pbr.js';
 // relics.js v1.0 - what glows in a box deep underground: five digging tools far too big to be sensible. forge.js has the parts, guns.js says how a gun is described
 import * as THREE from 'three';
 import { Kit, box, lathe, rod, pipe, plate, torus, ball, cable, spring, bit, grip, bolts, fins, sticker } from './forge.js';
@@ -22,6 +23,38 @@ function nuke() {
   const b = k.sub('round', [0, y, -.37]); b.add(lathe([[0, .12], [.038, .12], [.064, .084], [.118, .026], [.128, -.024], [.118, -.084], [.082, -.144], [.04, -.176], [0, -.185]], 40), 'yellow'); b.add(lathe([[.1285, -.004], [.132, -.01], [.132, -.04], [.1285, -.046]], 40), 'gun'); b.add(pipe(.129, .124, .02, 36), 'glow:ff2218:1.8', [0, 0, -.025]); b.ring(4, .064, (x, q, a) => b.add(plate([[.175, .048], [.14, .058], [.072, .036], [.036, -.012], [.14, -.012], [.175, -.005]], .01, .002), 'red', [x * .72, q * .72, 0], [0, 0, a - PI / 2]), PI / 4); b.add(pipe(.106, .098, .036, 36), 'red', [0, 0, .16]); b.add(rod(.02, .026, 18), 'glow:ff2410:2.4', [0, 0, -.188]); b.ring(10, .12, (x, q, a) => b.add(rod(.005, .008, 6), 'bright', [x * 1.04, q * 1.04, -.025], [0, PI / 2, a])); sticker(b, '☢', .076, .076, [-.126, .016, .014], [0, -PI / 2, 0], { bg: '#f0a70c', edge: false, font: '400' }); sticker(b, 'SMALL', .084, .026, [.128, .036, .0], [0, PI / 2 - .1, 0], { bg: '#f0a70c', edge: false });
   const nh = b.sub('nukeHalo', [0, 0, -.03]); nh.add(ball(.165, 18), halo(0xff2020, 1, .28)); nh.add(ball(.21, 18), halo(0xffaa20, 2, .16)); nh.add(torus(.17, .006, 32), halo(0xff3020, 3, .52), [0, 0, -.02], [PI / 2, 0, 0]);
   k.add(box(.064, .054, .12, .006), 'gun', [0, .156, .02]); k.add(box(.048, .032, .003, .001), 'glow:40ff70:1.1', [0, .16, .082]); k.add(cable([[.032, .154, .0], [.066, .134, -.05], [.054, .1, -.12], [.032, .1, -.18]], .0055), 'wire:f02020'); k.add(cable([[-.032, .154, .0], [-.066, .134, -.05], [-.054, .1, -.12], [-.032, .1, -.18]], .0055), 'wire:2060f0'); k.add(cable([[-.022, .154, -.03], [-.048, .164, -.08], [-.032, .12, -.18]], .0055), 'wire:f0d020'); k.add(plate([[-.05, .035], [-.09, .035], [-.1, -.05], [-.075, -.055]], .032, .007), 'poly'); k.add(rod(.016, .018, 20), 'red', [0, .192, .04], [PI / 2, 0, 0]); k.add(pipe(.022, .017, .013, 20), 'hazard', [0, .186, .04], [PI / 2, 0, 0]); sticker(k, 'POINT AWAY\nFROM MOON', .076, .028, [-.028, .064, .06], [0, -PI / 2, 0], { bg: '#dfe4e8' }); return k.done();
+}
+function giantNuke2(e = 14) {
+  let t = new THREE.Group();
+  t.name = "giantNuke";
+  let n = nuke();
+  n.rotation.set(PI / 2, 0, 0), n.scale.setScalar(e), n.position.y = e * 0.16, n.traverse((y) => {
+    y.frustumCulled = false;
+  }), t.add(n);
+  let o = steelMat({ color: 8160398, roughness: 0.36, metalness: 0.88, rep: 2 }), i = steelMat({ color: 3883080, roughness: 0.48, metalness: 0.84, rep: 2 }), s = new THREE.Mesh(new THREE.CylinderGeometry(e * 0.46, e * 0.56, e * 0.14, 8), i);
+  s.position.y = e * 0.02, t.add(s);
+  let a = new THREE.Mesh(new THREE.TorusGeometry(e * 0.44, e * 0.034, 10, 32), o);
+  a.rotation.x = PI / 2, a.position.y = e * 0.1, t.add(a);
+  for (let y = 0; y < 4; y++) {
+    let v = y / 4 * TAU + PI / 4, w = new THREE.Mesh(new THREE.BoxGeometry(e * 0.065, e * 0.42, e * 0.14), o);
+    w.position.set(Math.cos(v) * e * 0.38, e * 0.24, Math.sin(v) * e * 0.38), w.rotation.y = -v, w.rotation.z = 0.18, t.add(w);
+  }
+  let r = e * 0.5, l = new THREE.Group();
+  l.name = "halo", l.position.y = r;
+  let c = coreMat({ boost: 1.25 }), u = new THREE.Mesh(new THREE.SphereGeometry(e * 0.25, 24, 16), c), h = new THREE.Mesh(new THREE.SphereGeometry(e * 0.38, 24, 16), coreMat({ boost: 0.55 }));
+  l.add(u, h), t.add(l);
+  let d = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.72, 0.14), transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), m = [[e * 0.44, e * 0.02, [0.35, 0, 0.18]], [e * 0.56, e * 0.016, [-0.52, 0.4, -0.28]], [e * 0.68, e * 0.014, [PI / 2, 0, 0]]].map(([y, v, w], M) => {
+    let A = new THREE.Group();
+    A.name = "ring" + M, A.position.y = r, A.rotation.set(...w);
+    let S = new THREE.Mesh(new THREE.TorusGeometry(y, v, 10, 48), o), x = new THREE.Mesh(new THREE.TorusGeometry(y, v * 0.42, 8, 48), d);
+    return A.add(S, x), t.add(A), A;
+  }), g = new THREE.Mesh(new THREE.TorusGeometry(e * 0.52, e * 0.018, 8, 48), d);
+  return g.rotation.x = PI / 2, g.position.y = e * -0.02, t.add(g), t.traverse((y) => {
+    y.frustumCulled = false;
+  }), t.userData.tick = (y = 0.016, v = 0) => {
+    let w = 1 + 0.09 * Math.sin(v * 3.8);
+    n.rotation.z = v * 0.28, l.scale.setScalar(w), m[0].rotation.y = v * 0.75, m[0].rotation.z = 0.18 + Math.sin(v * 1.1) * 0.1, m[1].rotation.y = -v * 0.52, m[1].rotation.x = -0.52 + Math.cos(v * 0.9) * 0.12, m[2].rotation.z = v * 0.38;
+  }, t;
 }
 // ---------------------------------------------------------------- giantNuke: colossal glowing crimson/gold nuke centerpiece built from nuke() for Layer 10 & Core Chambers
 export function giantNuke(scale = 14) {
@@ -95,3 +128,4 @@ export const RELICS = [
   { id: 'thumper', make: thumper, muz: [0, .11, -.54], fore: [-.154, .11, 0, 1.3, 0, -.4], eye: [.21, -.31, -.5], turn: [.08, .24, 0], move(g, s) { n(g, 'ram').position.z = -.2 + s.charge * .08 - Math.sin(Math.min(1, s.kick) * PI) * .15; pulseScale(n(g, 'thumperHalo'), s, 1 + .3 * s.charge, .14, 7); } },
   { id: 'mole', make: mole, muz: [0, .115, -.55], fore: [0, -.01, -.075, .15, 0, -.12], eye: [.19, -.28, -.52], turn: [.06, .18, 0], move(g, s) { const r = n(g, 'round'); r.visible = s.loaded && s.kick < .5; n(g, 'spin').rotation.z -= s.dt * (1.4 + 24 * s.spin); pulseScale(n(g, 'moleHalo'), s, 1, .15, 8.5); } },
 ];
+export { giantNuke2 };

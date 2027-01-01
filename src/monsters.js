@@ -243,8 +243,8 @@ function shatter(n) {
 }
 function die(n, t, blown) {
   n.dead = 1, n.deadT = 0, n.anim = "d", n.fi = 0, n.ft = 0, MON.kills++;
-  let i = nearness(n.p, 40);
-  n.def.s?.die && snd.playUrl(n.def.s.die, 0.8 * i + 0.04, 0.9 + R() * 0.2), blown ? shatter(n) : (gibs(n.mid, n.def.bl, t, clamp(n.h * 0.45, 0.6, 1.6)), spray(n, 8)), S.shake = Math.max(S.shake, clamp(n.h * 0.35, 0.3, 1.4) * i), n.wave && MON.wave && (MON.wave.rem = Math.max(0, MON.wave.rem - 1), MON.wave.rem === 0 && MON.wave.queued === 0 && waveDone());
+  let i = nearness(n.p, 40), i2 = t && t.lengthSq() > 1e-6 ? t.clone().normalize() : new V(R() - 0.5, 0, R() - 0.5).normalize();
+  n.ragV = i2.multiplyScalar(7 + R() * 11).addScaledVector(n.up, 5.5 + R() * 6.5), n.ragSpin = (R() < 0.5 ? 1 : -1) * (5 + R() * 8), n.ragA = 0, n.ragBounce = 0, n.def.s?.die && snd.playUrl(n.def.s.die, 0.8 * i + 0.04, 0.9 + R() * 0.2), blown ? shatter(n) : (gibs(n.mid, n.def.bl, t, clamp(n.h * 0.45, 0.6, 1.6)), spray(n, 8)), S.shake = Math.max(S.shake, clamp(n.h * 0.35, 0.3, 1.4) * i), n.wave && MON.wave && (MON.wave.rem = Math.max(0, MON.wave.rem - 1), MON.wave.rem === 0 && MON.wave.queued === 0 && waveDone()), n.onDie?.(n);
 }
 function triggerWaveEvent(n = null) {
   if (MON.wave || !MON.ready || S.mode !== "WALK") return false;
@@ -381,16 +381,18 @@ function chest(n, t) {
 }
 function shoot(n, t) {
   MON.bolts.length > 48 && MON.bolts.shift().m.removeFromParent();
-  let e = n.p.clone().addScaledVector(upOf(n.p), n.h * 0.55 / 1e3), i = t.clone().sub(e).normalize(), s = n.def.pc, o = new THREE.MeshBasicMaterial({ color: new THREE.Color(s[0] * 2.5, s[1] * 2.5, s[2] * 2.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), r = new THREE.Mesh(boltG, o);
-  grp.add(r), n.def.s?.atk && snd.playUrl(n.def.s.atk, 0.36 * nearness(n.p, 38), 0.92 + R() * 0.18), MON.bolts.push({ p: e, d: i.multiplyScalar(22 + R() * 10), t: 0, m: r, dmg: clamp(Math.round(n.def.hp * 0.045 * (n.dmgMul || 1)), 6, 48), col: s });
+  let e = n.p.clone().addScaledVector(upOf(n.p), n.h * 0.55 / 1e3), i = t.clone().sub(e).normalize(), s = n.def.pc, o = new THREE.MeshBasicMaterial({ color: new THREE.Color(s[0] * 2.5, s[1] * 2.5, s[2] * 2.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), a = new THREE.Mesh(boltG, o);
+  grp.add(a), n.def.s?.atk && snd.playUrl(n.def.s.atk, 0.36 * nearness(n.p, 38), 0.92 + R() * 0.18), MON.bolts.push({ p: e, d: i.multiplyScalar(24 + R() * 10), t: 0, m: a, dmg: clamp(Math.round(n.def.hp * 0.045 * (n.dmgMul || 1)), 6, 48), col: s, under: !!n.underground });
 }
 function bolts(n) {
   let t = S.man.pos.clone().addScaledVector(upOf(S.man.pos), 1e-3);
   for (let e = MON.bolts.length - 1; e >= 0; e--) {
-    let i = MON.bolts[e]; if (!i) continue; const was = i.p.clone();
+    let i = MON.bolts[e];
+    if (!i) continue;
+    let was = i.p.clone();
     i.t += n, i.p.addScaledVector(i.d, n / 1e3), M.gun.toCam(i.p, i.m.position), i.m.rotation.y += n * 8;
-    let s = afoot() && i.p.distanceTo(t) * 1e3 < 0.9, o = i.p.length() < groundAt(i.p) || !!mpx.inside && cast(was, i.p, mpx.inside) >= 0;
-    (s || o || i.t > 5) && (s && !S.god && hurtMe(i.dmg, i.p), o && M.gun.S.add({ f: ["LENBA"], life: 8, p: i.p, s: 0.4, a: 0.7, k: 0.08, m: 2, c: i.col.map((r) => r * 2) }), i.m.removeFromParent(), i.m.material.dispose(), MON.bolts.splice(e, 1));
+    let s2 = i.under ? DG.rock(i.p) : i.p.length() < groundAt(i.p), s = afoot() && i.p.distanceTo(t) * 1e3 < 1.05, o = s2 || !!mpx.inside && cast(was, i.p, mpx.inside) >= 0;
+    (s || o || i.t > 5.5) && (s && !S.god && hurtMe(i.dmg, i.p), o && M.gun.S.add({ f: ["LENBA"], life: 8, p: i.p, s: 0.45, a: 0.75, k: 0.08, m: 2, c: i.col.map((r) => r * 2) }), i.m.removeFromParent(), i.m.material.dispose(), MON.bolts.splice(e, 1));
   }
 }
 function hurtMe(n, t) {
@@ -406,79 +408,86 @@ function chew(n, dt) {
 }
 function live(n, t, e, i) {
   if (n.dead) {
-    n.deadT += t;
-    n.mat.uniforms.uFlash.value = Math.max(0, .8 - n.deadT * 6);
-    if (n.blown) return n.mat.uniforms.uBreak.value = .001 + n.deadT, n.mat.uniforms.uAlpha.value = clamp((1.5 - n.deadT) * 2, 0, 1), seat(n), n.deadT < 1.5;
-    let d = n.def.d; n.sink = Math.max(0, n.sink - t * .5); if (!n.shown) n.shown = 1, frame(n.mat, d[0][0]);
-    { const g = groundAt(n.p), l = n.p.length(); if (l > g + 2e-5) n.fallV = (n.fallV || 0) + 12 * t, n.p.setLength(Math.max(g, l - n.fallV * t / 1e3)); }
-    n.ft += t / TIC; for (let k = 0; k < 4 && n.fi < d.length - 1 && n.ft >= clamp(d[n.fi][1], 2, 9); k++) n.ft -= clamp(d[n.fi][1], 2, 9), n.fi++, frame(n.mat, d[n.fi][0]);
-    if (n.fi >= d.length - 1 && n.deadT > .9 && !n.done) { n.done = 1; if (BURNS.has(n.def.kind) || n.def.hp >= 500) return shatter(n), seat(n), true; }
-    return n.deadT > 9 && (n.mat.uniforms.uAlpha.value = Math.max(0, 1 - (n.deadT - 9) * 0.7)), seat(n), n.deadT < 10.5;
-  }
-  let s = S.man, o = upOf(n.p).clone(), r = s.pos.clone().addScaledVector(upOf(s.pos), 12e-4), a = n.p.distanceTo(r) * 1e3;
-  if (!n.wave && a > 240) return false;
-  if (n.flinch = Math.max(0, n.flinch - t), n.atkCd -= t, n.sndCd -= t, n.sndCd <= 0 && a < 65) {
-    n.sndCd = (n.beh === "charger" && n.hostile ? 5 : 14) + R() * 16;
-    let d = nearness(n.p, 32);
-    d > 0.08 && n.def.s?.see && snd.playUrl(n.def.s.see, 0.24 * d, 0.88 + R() * 0.24);
-  }
-  let l = null, h = null, u = n.spd * 0.45;
-  if (n.hostile && (afoot() || n.wave)) {
-    let d = a;
-    afoot() && (a < 85 || n.wave) && (l = r);
-    for (let p of SG.here()) {
-      let g = n.p.distanceTo(p.p) * 1e3;
-      g < d * 0.7 && g < 45 && (d = g, h = p, l = p.p);
+    if (n.deadT += t, n.mat.uniforms.uFlash.value = Math.max(0, 0.8 - n.deadT * 6), n.blown) return n.mat.uniforms.uBreak.value = 1e-3 + n.deadT, n.mat.uniforms.uAlpha.value = clamp((1.5 - n.deadT) * 2, 0, 1), seat(n), n.deadT < 1.5;
+    let d = n.def.d;
+    if (n.sink = Math.max(0, n.sink - t * 0.5), n.shown || (n.shown = 1, frame(n.mat, d[0][0])), n.ragV) {
+      let g = upOf(n.p).clone(), y = Math.max(5, Math.min(18, S.F.b?.g || 9.8));
+      n.ragV.addScaledVector(g, -y * 1.35 * t), n.p.addScaledVector(n.ragV, t / 1e3), n.ragA = (n.ragA || 0) + (n.ragSpin || 0) * t;
+      let v = n.cavernFloor ? n.cavernFloor(n.p) : groundAt(n.p);
+      if (n.p.length() <= v + 2e-5) {
+        n.p.setLength(v);
+        let l = n.ragV.dot(g);
+        l < -1.5 && (n.ragBounce || 0) < 2 ? (n.ragBounce = (n.ragBounce || 0) + 1, n.ragV.addScaledVector(g, -l * 1.48).multiplyScalar(0.58), n.ragSpin *= 0.6, bleed(n.p.clone(), n.def.bl, g, 0.9), snd.play("bump", 0.45 * nearness(n.p, 35), 0.85 + R() * 0.3)) : (n.ragV = null, n.ragSpin = 0);
+      } else R() < t * 18 && bleed(n.p.clone(), n.def.bl, n.ragV.clone().normalize(), 0.45);
+    } else {
+      let g = n.cavernFloor ? n.cavernFloor(n.p) : groundAt(n.p), l = n.p.length();
+      l > g + 2e-5 && (n.fallV = (n.fallV || 0) + 12 * t, n.p.setLength(Math.max(g, l - n.fallV * t / 1e3)));
     }
-    l && (u = n.beh === "charger" ? n.spd * 1.25 : n.spd, n.wave && a > 90 && (u *= 2.4), n.seenPlayer || (n.seenPlayer = 1, n.def.s?.see && a < 70 && snd.playUrl(n.def.s.see, 0.34 * nearness(n.p, 40), 0.9 + R() * 0.2)));
+    n.ft += t / TIC;
+    for (let k = 0; k < 4 && n.fi < d.length - 1 && n.ft >= clamp(d[n.fi][1], 2, 9); k++) n.ft -= clamp(d[n.fi][1], 2, 9), n.fi++, frame(n.mat, d[n.fi][0]);
+    return n.fi >= d.length - 1 && n.deadT > 0.9 && !n.done && (n.done = 1, BURNS.has(n.def.kind) || n.def.hp >= 500) ? (shatter(n), seat(n), true) : (seat(n), n.ragA && (n.m.rotation.z += n.ragA), n.deadT > 9 && (n.mat.uniforms.uAlpha.value = Math.max(0, 1 - (n.deadT - 9) * 0.7)), n.deadT < 10.5);
   }
-  let A = t1; const was = MON.move && n.p.clone();
-  if (l) {
-    let d = n.p.distanceTo(l) * 1e3;
-    A.copy(l).sub(n.p), !n.fly && !n.underground && A.addScaledVector(o, -A.dot(o)), A.lengthSq() > 1e-10 && A.normalize();
-    let p = n.def.rng ? 14 : n.r + 1.4;
-    d > p && n.p.addScaledVector(A, u * t / 1e3), n.atkCd <= 0 && (h && d < 3.2 ? (n.atkCd = 1.4, n.anim = "a", n.fi = 0, n.ft = 0, SG.hurt(h, 14 * (n.dmgMul || 1))) : d < n.r + 2 && afoot() ? (n.atkCd = 1.3, n.anim = "a", n.fi = 0, n.ft = 0, n.def.s?.atk && snd.playUrl(n.def.s.atk, 0.48 * nearness(n.p, 35), 0.95), hurtMe(clamp(Math.round(n.def.hp * 0.05 * (n.dmgMul || 1)), 7, 52), n.p)) : n.def.rng && d < 75 && d > 4 && afoot() && (n.atkCd = 2.1 + R() * 1.4, n.anim = "a", n.fi = 0, n.ft = 0, shoot(n, r)));
+  let i2 = S.man, s = upOf(n.p).clone(), a = i2.pos.clone().addScaledVector(upOf(i2.pos), 12e-4), r = n.p.distanceTo(a) * 1e3;
+  if (!n.wave && r > 240) return false;
+  if (n.flinch = Math.max(0, n.flinch - t), n.atkCd -= t, n.sndCd -= t, n.sndCd <= 0 && r < 65) {
+    n.sndCd = (n.beh === "charger" && n.hostile ? 5 : 14) + R() * 16;
+    let m = nearness(n.p, 32);
+    m > 0.08 && n.def.s?.see && snd.playUrl(n.def.s.see, 0.24 * m, 0.88 + R() * 0.24);
+  }
+  let p = null, c = null, u = n.spd * 0.45;
+  if (n.hostile && (afoot() || n.wave)) {
+    let g = r;
+    afoot() && (r < 85 || n.wave) && (p = a);
+    for (let l of SG.here()) {
+      let y = n.p.distanceTo(l.p) * 1e3;
+      y < g * 0.7 && y < 45 && (g = y, c = l, p = l.p);
+    }
+    p && (u = n.beh === "charger" ? n.spd * 1.25 : n.spd, n.wave && r > 90 && (u *= 2.4), n.seenPlayer || (n.seenPlayer = 1, n.def.s?.see && r < 70 && snd.playUrl(n.def.s.see, 0.34 * nearness(n.p, 40), 0.9 + R() * 0.2)));
+  }
+  let h2 = t1, d2 = MON.move && n.p.clone();
+  if (p) {
+    let h = n.p.distanceTo(p) * 1e3;
+    h2.copy(p).sub(n.p), !n.fly && !n.underground && h2.addScaledVector(s, -h2.dot(s)), h2.lengthSq() > 1e-10 && h2.normalize();
+    let g = n.def.rng ? 14 : n.r + 1.4;
+    h > g && n.p.addScaledVector(h2, u * t / 1e3), n.atkCd <= 0 && (c && h < 3.2 ? (n.atkCd = 1.4, n.anim = "a", n.fi = 0, n.ft = 0, SG.hurt(c, 14 * (n.dmgMul || 1))) : h < n.r + 2 && afoot() ? (n.atkCd = 1.3, n.anim = "a", n.fi = 0, n.ft = 0, n.def.s?.atk && snd.playUrl(n.def.s.atk, 0.48 * nearness(n.p, 35), 0.95), hurtMe(clamp(Math.round(n.def.hp * 0.05 * (n.dmgMul || 1)), 7, 52), n.p)) : n.def.rng && h < 75 && h > 4 && afoot() && (n.atkCd = 2.1 + R() * 1.4, n.anim = "a", n.fi = 0, n.ft = 0, shoot(n, a)));
   } else {
     (n.turnT -= t) <= 0 && (n.turnT = 3 + R() * 6, n.yaw += (R() - 0.5) * 2.4);
-    let d = t2.set(1, 0, 0).addScaledVector(o, -o.x).normalize(), p = t3.crossVectors(o, d);
-    A.copy(d).multiplyScalar(Math.cos(n.yaw)).addScaledVector(p, Math.sin(n.yaw));
-    let g = n.beh === "passive" && a < 24 ? 0.15 : u * 0.5;
-    n.p.addScaledVector(A, g * t / 1e3);
+    let m = t2.set(1, 0, 0).addScaledVector(s, -s.x).normalize(), g = t3.crossVectors(s, m);
+    h2.copy(m).multiplyScalar(Math.cos(n.yaw)).addScaledVector(g, Math.sin(n.yaw));
+    let y = n.beh === "passive" && r < 24 ? 0.15 : u * 0.5;
+    n.p.addScaledVector(h2, y * t / 1e3);
   }
-  if (n.p.addScaledVector(n.kv, t / 1e3), MON.calm?.() || n.hostile && !n.underground && chew(n, t), MON.move?.(n, was, t), n.kv.multiplyScalar(Math.exp(-t * 6)), !n.underground) {
-    let d = groundAt(n.p);
-    n.fly ? n.p.setLength(d + (n.alt + Math.sin(S.time * 2.2 + n.yaw) * 0.45) / 1e3) : n.p.setLength(d);
+  if (n.p.addScaledVector(n.kv, t / 1e3), MON.calm?.() || n.hostile && !n.underground && chew(n, t), MON.move?.(n, d2, t), n.kv.multiplyScalar(Math.exp(-t * 6)), !n.underground) {
+    let m = groundAt(n.p);
+    n.fly ? n.p.setLength(m + (n.alt + Math.sin(S.time * 2.2 + n.yaw) * 0.45) / 1e3) : n.p.setLength(m);
+  } else if (n.cavernFloor) {
+    DG.rock(n.p) && n.p.copy(d2 || n.p);
+    let m = n.cavernFloor(n.p);
+    m > 0 && n.p.setLength(n.fly ? m + (2.4 + Math.sin(S.time * 2.2 + n.yaw) * 0.6) / 1e3 : m);
   }
-  let f = n.def[n.anim] || n.def.w;
-  if (n.ft += t / TIC, f.length && n.ft >= Math.max(1, f[n.fi % f.length][1])) {
-    n.ft = 0, n.fi++, n.fi >= f.length && (n.anim === "a" && (n.anim = "w"), n.fi = 0);
-    let d = n.def[n.anim] || n.def.w;
-    frame(n.mat, n.f = d[n.fi % d.length][0]);
+  let p2 = n.def[n.anim] || n.def.w;
+  if (n.ft += t / TIC, p2.length && n.ft >= Math.max(1, p2[n.fi % p2.length][1])) {
+    n.ft = 0, n.fi++, n.fi >= p2.length && (n.anim === "a" && (n.anim = "w"), n.fi = 0);
+    let m = n.def[n.anim] || n.def.w;
+    frame(n.mat, n.f = m[n.fi % m.length][0]);
   }
-  return seat(n), n.mat.uniforms.uLit.value = i, n.mat.uniforms.uFlash.value = n.flinch > 0 ? n.flinch * 5 : 0, true;
+  return seat(n), n.mat.uniforms.uLit.value = n.underground ? Math.max(0.75, i) : i, n.mat.uniforms.uFlash.value = n.flinch > 0 ? n.flinch * 5 : 0, true;
 }
 function update(n) {
   if (!grp || !MON.ready) return;
   +hurtEl.style.opacity > 0 && (hurtEl.style.opacity = Math.max(0, +hurtEl.style.opacity - n * 2));
-  let t = S.F.b, e = !!(t && S.F.rot && !small(t) && solid(t) && t.type !== "star" && S.navAlt < 2.2);
+  let t = S.F.b, e = !!(t && S.F.rot && !small(t) && solid(t) && (t.type !== "star" || S.under > 4) && S.navAlt < 2.2);
   if (grp.visible = e, !e) {
     (MON.live.length || MON.wave || MON.chest) && clearAll(true);
     return;
   }
-  if (onBody !== t.key) {
-    clearAll(true), onBody = t.key, nextAt = S.time + pace(t.key, bako(), R()).first;
-    if (!restoreWorld(t.key) && t.key !== "gnosis") mpx.waveLoad?.(t.key);
-  } else if (!MON.wave && PERSIST.has(t.key)) {
-    restoreWorld(t.key);
+  onBody !== t.key ? (clearAll(true), onBody = t.key, nextAt = S.time + pace(t.key, bako(), R()).first, !restoreWorld(t.key) && t.key !== "gnosis" && mpx.waveLoad?.(t.key)) : !MON.wave && PERSIST.has(t.key) && restoreWorld(t.key), !MON.wave && !S.hush && afoot() && S.time > nextAt && (wander(), nextAt = S.time + pace(t.key, bako(), R()).next), waves(n);
+  let r = t.q, i = clamp(0.28 + 0.85 * world.lit * (0.25 + 0.75 * (world.day ?? 1)) + (S.torchOn ? 0.35 : 0), 0.32, 1.15);
+  for (let s = MON.live.length - 1; s >= 0; s--) {
+    let a = MON.live[s];
+    a && (live(a, n, r, i) || (a.m.removeFromParent(), a.mat.dispose(), MON.live.splice(s, 1)));
   }
-  !MON.wave && !S.hush && afoot() && S.time > nextAt && (wander(), nextAt = S.time + pace(t.key, bako(), R()).next), waves(n);
-  let i = t.q, s = clamp(0.28 + 0.85 * world.lit * (0.25 + 0.75 * (world.day ?? 1)) + (S.torchOn ? 0.35 : 0), 0.32, 1.15);
-  for (let o = MON.live.length - 1; o >= 0; o--) {
-    let r = MON.live[o]; if (!r) continue;          // the one before may have killed you, and then they are all gone
-   
-    live(r, n, i, s) || (r.m.removeFromParent(), r.mat.dispose(), MON.live.splice(o, 1));
-  }
-  bolts(n), chest(n, i);
+  bolts(n), chest(n, r);
 }
 function debugSpawnMonster(n = -1, t = 12) {
   if (!MON.ready || !MON.list.length || S.mode !== "WALK") return null;

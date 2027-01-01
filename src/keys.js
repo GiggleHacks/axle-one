@@ -18,10 +18,14 @@ const FOOT = [
 const FLOAT = [[() => ['+forward', '+moveleft', '+back', '+moveright'].map(c => label(c)).join(''), 'swim'], ['+movedown', 'dive: a whole world is down there'], ['use', 'back to the ship, or call it'], ['view', 'see yourself, or not']];
 const TOWN = CITY(FOOT); let e, was = '', open = true;
 export function init() {
-  try { open = localStorage.getItem('axle.keys') !== '0'; } catch { }
-  const css = document.createElement('style'); css.textContent = `#keys{position:fixed;left:var(--pad);top:128px;z-index:3;font:500 11px/1.75 "JetBrains Mono",monospace;color:#cfe1ee;text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.7);pointer-events:none;opacity:.86}
-.out #keys{top:16px}#keys div{display:flex;gap:9px;align-items:baseline}#keys b{min-width:34px;font-weight:700;font-size:10px;line-height:15px;text-align:center;color:#eaf5fc;background:rgba(8,19,31,.72);border:1px solid var(--line2);border-radius:3px;padding:0 5px}#keys p{margin:5px 0 0;color:#9dbdd0;font-size:10px}
-@media(max-height:620px){#keys{line-height:1.45;font-size:10px}}`; document.head.append(css); e = Object.assign(document.createElement('div'), { id: 'keys' }); document.body.append(e);
+  try {
+    open = localStorage.getItem("axle.keys") !== "0";
+  } catch {
+  }
+  let css = document.createElement("style");
+  css.textContent = `#keys{position:fixed;left:var(--pad);top:128px;z-index:3;font:500 11px/1.75 "JetBrains Mono",monospace;color:#cfe1ee;text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.7);pointer-events:none;opacity:.86}
+.out #keys{top:46px}#keys div{display:flex;gap:9px;align-items:baseline}#keys b{min-width:34px;font-weight:700;font-size:10px;line-height:15px;text-align:center;color:#eaf5fc;background:rgba(8,19,31,.72);border:1px solid var(--line2);border-radius:3px;padding:0 5px}#keys p{margin:5px 0 0;color:#9dbdd0;font-size:10px}
+@media(max-height:620px){#keys{line-height:1.45;font-size:10px}}`, document.head.append(css), e = Object.assign(document.createElement("div"), { id: "keys" }), document.body.append(e);
 }
 export function toggle() { open = !open; was = ''; try { localStorage.setItem('axle.keys', open ? '1' : '0'); } catch { } }
 export const list = () => S.sea ? SWIM : S.mode === 'WALK' ? S.car ? S.car.fly ? FLY : CAR : S.hop ? null : near.sea ? FLOAT : S.F.b?.key === 'earth' && !S.sea ? S.bail ? FALL : TOWN : FOOT : S.mode === 'LANDED' && !S.stand ? DRIVE : null;

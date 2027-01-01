@@ -6,16 +6,40 @@ export const sfx = SFX;
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, R = Math.random, t1 = new V(), t2 = new V(), t3 = new V(), t1q = new THREE.Quaternion(), pick = L => L[R() * L.length | 0];
 export const score = { gems: 0, worms: 0 }; try { Object.assign(score, JSON.parse(localStorage.getItem('axle.loot')) || {}); } catch { }
 export const loot = n => { score.gems += n; save(); };
-export function shootLoot(n = 1, frac = 0) { const gain = Math.max(1, Math.round(n * veinMult(frac))); score.gems += gain; save(); SFX.gem(score.gems); return gain; }
+export function shootLoot(n = 1, frac = 0) {
+  let gain = Math.max(1, Math.round(n * veinMult(frac)));
+  return score.gems += gain, save(), gain;
+}
 const save = () => { try { localStorage.setItem('axle.loot', JSON.stringify(score)); } catch { } };
+let DRILLS = [{ idx: 0, id: "mk1", mk: "MK.I", name: "INDUSTRIAL AUGER", color: "#f2b10d", speed: 1, width: 1, cool: 1, pull: 0, scale: 1, needLayers: 0, needMeters: 0, desc: "Heavy rotary starter drill. Sparks & shrapnel." }, { idx: 1, id: "mk2", mk: "MK.II", name: "TWIN-BIT CRUSHER", color: "#56f09a", speed: 1.48, width: 1.18, cool: 1.25, pull: 0, scale: 1.12, needLayers: 1, needMeters: 120, desc: "Oversized twin-cutter head. +48% drill speed." }, { idx: 2, id: "mk3", mk: "MK.III", name: "GRAVITY SINKER", color: "#38e8ff", speed: 2.05, width: 1.32, cool: 1.5, pull: 1.75, scale: 1.22, needLayers: 2, needMeters: 450, desc: "Aim down & hold to pull straight down at 2\xD7 dive speed!" }, { idx: 3, id: "mk4", mk: "MK.IV", name: "MAGMA CORE-BORE", color: "#ff7a18", speed: 2.85, width: 1.54, cool: 1.85, pull: 1.45, scale: 1.34, needLayers: 4, needMeters: 1200, desc: "Superheated volcanic auger. Tears through deep mantle." }, { idx: 4, id: "mk5", mk: "MK.V", name: "HELLBREAKER", color: "#ff2b3b", speed: 3.95, width: 1.8, cool: 2.3, pull: 2.2, scale: 1.44, needLayers: 6, needMeters: 3e3, desc: "Colossal triple-bit planet-borer with max grav-pull." }];
+let DRILLKEY = "axle.drillprog.v1";
+let drillProg = { unlocked: 0, equipped: 0, layersBroken: 0, metersDrilled: 0, kills: 0 };
+try { Object.assign(drillProg, JSON.parse(localStorage.getItem(DRILLKEY)) || {}); } catch { }
+let saveDrills = () => {
+  try {
+    localStorage.setItem(DRILLKEY, JSON.stringify(drillProg));
+  } catch {
+  }
+};
+let activeDrill = () => DRILLS[clamp(drillProg.equipped | 0, 0, Math.min(DRILLS.length - 1, drillProg.unlocked | 0))] || DRILLS[0];
+function selectDrill(e) {
+  let t = clamp(e | 0, 0, Math.min(DRILLS.length - 1, drillProg.unlocked | 0));
+  return drillProg.equipped = t, saveDrills(), DRILLS[t];
+}
+function cycleDrill() {
+  return drillProg.unlocked <= 0 ? DRILLS[0] : selectDrill((drillProg.equipped + 1) % (drillProg.unlocked + 1));
+}
+function recordDrillProgress({ meters: t = 0, layerBroken: c = false, kill: n = false, coreBreached: o = false } = {}) {
+  t > 0 && (drillProg.metersDrilled += t), c && drillProg.layersBroken++, n && drillProg.kills++;
+  let i = null;
+  for (let s = drillProg.unlocked + 1; s < DRILLS.length; s++) {
+    let a = DRILLS[s];
+    (o || drillProg.layersBroken >= a.needLayers || drillProg.metersDrilled >= a.needMeters) && (drillProg.unlocked = s, drillProg.equipped = s, i = a);
+  }
+  return saveDrills(), i && SFX.unlock(), i;
+}
 // ---------------------------------------------------------------- permanent gem upgrades & automatic depth tiers (Mk.I - Mk.X)
-export const UPGRADES = [
-  { id: 'speed', name: 'TURBO BIT', desc: '+18% drill speed', costs: [15, 35, 70, 120, 200] },
-  { id: 'width', name: 'WIDE BORE', desc: '+16% tunnel width', costs: [15, 35, 70, 120, 200] },
-  { id: 'cool', name: 'CRYO JACKET', desc: 'cooler & longer boost', costs: [12, 30, 60, 100, 175] },
-  { id: 'magnet', name: 'ORE MAGNET', desc: '+28% ore grab reach', costs: [12, 30, 60, 100, 175] },
-  { id: 'luck', name: 'RELIC RADAR', desc: 'faster relic & geode drops', costs: [20, 45, 85, 140, 220] },
-];
+export const UPGRADES = [{ id: "speed", name: "TURBO MOTOR", desc: "+18% drill speed", costs: [15, 35, 70, 120, 200] }, { id: "width", name: "WIDE BORE", desc: "+16% tunnel width", costs: [15, 35, 70, 120, 200] }, { id: "cool", name: "CRYO JACKET", desc: "cooler & longer boost", costs: [12, 30, 60, 100, 175] }, { id: "magnet", name: "SALVAGE RIG", desc: "+25% monster salvage", costs: [12, 30, 60, 100, 175] }, { id: "luck", name: "RELIC RADAR", desc: "faster relic hollows", costs: [20, 45, 85, 140, 220] }];
 export const upgrades = { speed: 0, width: 0, cool: 0, magnet: 0, luck: 0 };
 try { Object.assign(upgrades, JSON.parse(localStorage.getItem('axle.upgrades')) || {}); } catch { }
 const saveUp = () => { try { localStorage.setItem('axle.upgrades', JSON.stringify(upgrades)); } catch { } };
@@ -63,10 +87,7 @@ function clear() { for (const a of T) free(a.o); T = []; }
 function add(o, p, data) { const a = { o, p: p.clone(), t: 0, ...data }; grp.add(o); T.push(a); return a; }
 const around = (f, o) => { o.set(R() - .5, R() - .5, R() - .5); o.addScaledVector(f, -o.dot(f)); return o.lengthSq() > 1e-6 ? o.normalize() : around(f, o); };          // a way out sideways from the line f
 // ---------------------------------------------------------------- the things
-function gem(at, k, z) {
-  const c = HUE[z][0], o = new THREE.Group(), core = part(o, 'gem', gloom(c, .9), [0, 0, 0], [.16, .26, .16]); part(o, 'gem', gloom(c, .5, .28), [0, 0, 0], [.3, .46, .3]); o.scale.setScalar(k);
-  add(o, at, { kind: 'gem', core });
-}
+
 function crystals(at, up, k, z) {
   const c = HUE[z][0], o = new THREE.Group(); for (let i = 0; i < 6; i++) { const h = .25 + R() * (i ? .55 : 1.1), a = R() * 6.28, lean = i ? .25 + R() * .5 : R() * .15; part(o, 'spike', gloom(c, i % 3 ? .28 : .6), [Math.cos(a) * lean * .5, h * .38, Math.sin(a) * lean * .5], [h * .16, h, h * .16], [Math.sin(a) * lean, 0, -Math.cos(a) * lean]); }
   face(o, up, t3.set(R() - .5, R() - .5, R() - .5)); o.scale.setScalar(k * 1.25); add(o, at, { kind: 'deco' });
@@ -100,18 +121,30 @@ function curio(at, up, f, k) {
 // ---------------------------------------------------------------- what the drill digs up. tip: the last ball cut (km), r: its radius (km), f: the way it goes
 let lastTip = null;
 export function bored(tip, r, f, under) {
-  const step = lastTip && lastTip.distanceTo(tip) < r * 3 ? lastTip.distanceTo(tip) / r : .7; (lastTip ||= new V()).copy(tip); if (under < 4) return; drilled += step;
-  const z = zone, k = clamp(r * 1000 / 1.7, 1, 4000), up = new V(), at = new V(), wall = (d = .74) => { around(f, up).negate(); return at.copy(tip).addScaledVector(up, -r * d).addScaledVector(f, r * .55); };          // ahead of your nose and inside what has been cut
-  if ((next.gem -= step) < 0) { next.gem = 3 + R() * 7; gem(t1.copy(tip).addScaledVector(f, r * .7).addScaledVector(around(f, t2), r * (.1 + R() * .35)), k, z); }
-  if ((next.deco -= step) < 0) { next.deco = (z === 2 ? .7 : 2.2) + R() * 2; const p = wall(); (z === 3 || z === 1) && R() < .5 ? shrooms(p, up, k, z) : (z > 0 || R() < .2) && crystals(p, up, k * (z === 2 ? 1.3 : .8), z); }
-  if ((next.eyes -= step) < 0) { next.eyes = 8 + R() * 14; if (z > 1) { const p = wall(.8); eyes(p, up, t2.copy(f).negate(), k); } }
-  if ((next.worm -= step) < 0) { next.worm = (z === 3 ? 4 : 16) + R() * (z === 3 ? 6 : 22); if (z > 0) worm(t1.copy(tip).addScaledVector(f, r * (.45 + R() * .3)).clone(), f, r, false); }
-  if ((next.big -= step) < 0) { next.big = 140 + R() * 220; if (z > 1) worm(t1.copy(tip).addScaledVector(f, r * .8).clone(), f, r, true); }
-  if ((next.curio -= step) < 0) { next.curio = 45 + R() * 70; const p = wall(.7); curio(p, up, f, clamp(k * .8, .8, 4000)); }
+  let step = lastTip && lastTip.distanceTo(tip) < r * 3 ? lastTip.distanceTo(tip) / r : 0.7;
+  if ((lastTip ||= new V()).copy(tip), under < 4) return;
+  drilled += step;
+  let z = zone, k = clamp(r * 1e3 / 1.7, 1, 4e3), up = new V(), at = new V(), wall = (d = 0.74) => (around(f, up).negate(), at.copy(tip).addScaledVector(up, -r * d).addScaledVector(f, r * 0.55));
+  if ((next.deco -= step) < 0) {
+    next.deco = (z === 2 ? 0.7 : 2.2) + R() * 2;
+    let p = wall();
+    (z === 3 || z === 1) && R() < 0.5 ? shrooms(p, up, k, z) : (z > 0 || R() < 0.2) && crystals(p, up, k * (z === 2 ? 1.3 : 0.8), z);
+  }
+  if ((next.eyes -= step) < 0 && (next.eyes = 8 + R() * 14, z > 1)) {
+    let p = wall(0.8);
+    eyes(p, up, t2.copy(f).negate(), k);
+  }
+  if ((next.worm -= step) < 0 && (next.worm = (z === 3 ? 4 : 16) + R() * (z === 3 ? 6 : 22), z > 0 && worm(t1.copy(tip).addScaledVector(f, r * (0.45 + R() * 0.3)).clone(), f, r, false)), (next.big -= step) < 0 && (next.big = 140 + R() * 220, z > 1 && worm(t1.copy(tip).addScaledVector(f, r * 0.8).clone(), f, r, true)), (next.curio -= step) < 0) {
+    next.curio = 45 + R() * 70;
+    let u = wall(0.7);
+    curio(u, up, f, clamp(k * 0.8, 0.8, 4e3));
+  }
 }
 let zone = 0;
 // a shot took a lump out of a wall: now and then there was something in it
-export function chip(at, r) { SFX.dink(); if (R() < .16) { gem(at, clamp(r * 1400, 1, 4000), zone); T.at(-1).come = true; } }
+export function chip(at, r) {
+  SFX.dink();
+}
 export function entered(z) { zone = z; SFX.stinger(z); if (z === 3) next.worm = Math.min(next.worm, 2), next.big = Math.min(next.big, 9); }
 export const blips = () => T.filter(a => a.kind === 'worm').map(a => a.seg[0].userData.km).filter(Boolean);
 // ---------------------------------------------------------------- every picture. H: see frame() in burrow.js
@@ -145,3 +178,4 @@ export function update(dt, H) {
   // standing about down there: now and then something comes to look
   if (!H.drill && H.depth > 12 && (idle -= dt) < 0) { idle = 5 + R() * 9; const side = around(H.f, new V()); if (zone > 1 && R() < .5) eyes(t1.copy(head).addScaledVector(side, r * .8).addScaledVector(H.f, r * 2), side.clone().negate(), t2.copy(H.f).negate(), k); else if (zone > 0) worm(t1.copy(head).addScaledVector(H.f, r * 2.2).clone(), H.f, r, false); }
 }
+export { recordDrillProgress, activeDrill, drillProg, cycleDrill, DRILLS, selectDrill };

@@ -61,11 +61,26 @@ function bfg() {
 }
 // ---------------------------------------------------------------- 5 the digging gun you hold against things: a drill as long as your arm
 function drill() {
-  const k = new Kit('drill'), y = .07; grip(k, 'poly'); k.add(plate([[.17, .0], [.17, .12], [.12, .15], [-.06, .15], [-.1, .13], [-.1, .02], [-.06, .0], [.05, .02]], .11, .02), 'yellow'); k.add(plate([[.13, .035], [.13, .115], [-.05, .115], [-.05, .035]], .12, .006), 'gun'); for (let i = 0; i < 7; i++) k.both(box(.006, .06, .008, .002), 'steel', [.061, .075, .11 - i * .02]); k.add(lathe([[0, .19], [.03, .19], [.046, .18], [.046, .165], [.052, .16]], 28), 'dark', [0, y, 0]);
-  k.add(lathe([[.05, -.09], [.066, -.1], [.066, -.135], [.058, -.145], [.058, -.165], [.066, -.175], [.066, -.2], [.05, -.212], [0, -.212]], 40), 'steel', [0, y, 0]); k.ring(10, .066, (x, q, a) => k.add(rod(.005, .012, 6), 'bright', [x, q + y, -.118], [0, 0, a])); k.add(pipe(.069, .064, .012, 40), 'hazard', [0, y, -.188]);
-  const b = k.sub('spin', [0, y, -.212]); b.add(lathe([[0, 0], [.044, 0], [.052, -.01], [.052, -.03], [0, -.03]], 36), 'dark'); b.add(bit(.06, .34, { flutes: 3, turns: 1.7, deep: .42 }), 'bright', [0, 0, -.028]); b.ring(3, .05, (x, q, a) => b.add(plate([[0, -.006], [0, .02], [-.03, .012], [-.034, -.004]], .012, .002), 'gold', [x, q, -.012], [0, 0, a - PI / 2]));
-  k.both(cable([[.05, .02, .12], [.076, .0, .06], [.074, .02, -.06], [.05, .035, -.13]], .008), 'rubber'); k.both(rod(.009, .15, 14), 'bright', [.05, .145, -.06], [.12, 0, 0]); k.both(rod(.013, .08, 16), 'dark', [.05, .152, .0], [.12, 0, 0]);
-  for (const x of [-.03, .03]) { k.add(cable([[x, .14, .1], [x, .185, .11], [x, .2, .14], [x, .2, .18]], .011), 'heat'); k.add(pipe(.014, .01, .012, 16), 'steel', [x, .2, .184]); } k.add(rod(.013, .13, 18), 'rubber', [-.125, .075, -.05], [PI / 2, 0, 0]); for (const q of [.018, .132]) k.add(cable([[-.05, q, -.05], [-.105, q, -.05], [-.125, q > .1 ? q - .003 : q + .003, -.05]], .0095), 'dark'); k.add(box(.03, .016, .002, .0005), 'glow:ffb020:2.2', [0, .135, .152], [-.5, 0, 0]); sticker(k, 'DIG', .05, .024, [.0612, .135, -.02], [0, PI / 2, 0], { bg: '#15130f', fg: '#f2b10d', edge: false }); return k.done();
+  let k = new Kit("drill"), y = 0.07;
+  grip(k, "poly"), k.add(plate([[0.17, 0], [0.17, 0.12], [0.12, 0.15], [-0.06, 0.15], [-0.1, 0.13], [-0.1, 0.02], [-0.06, 0], [0.05, 0.02]], 0.11, 0.02), "yellow"), k.add(plate([[0.13, 0.035], [0.13, 0.115], [-0.05, 0.115], [-0.05, 0.035]], 0.12, 6e-3), "gun");
+  for (let i = 0; i < 7; i++) k.both(box(6e-3, 0.06, 8e-3, 2e-3), "steel", [0.061, 0.075, 0.11 - i * 0.02]);
+  k.add(lathe([[0, 0.19], [0.03, 0.19], [0.046, 0.18], [0.046, 0.165], [0.052, 0.16]], 28), "dark", [0, y, 0]), k.add(lathe([[0.05, -0.09], [0.066, -0.1], [0.066, -0.135], [0.058, -0.145], [0.058, -0.165], [0.066, -0.175], [0.066, -0.2], [0.05, -0.212], [0, -0.212]], 40), "steel", [0, y, 0]), k.ring(10, 0.066, (x, q, a) => k.add(rod(5e-3, 0.012, 6), "bright", [x, q + y, -0.118], [0, 0, a])), k.add(pipe(0.069, 0.064, 0.012, 40), "hazard", [0, y, -0.188]);
+  let b = k.sub("spin", [0, y, -0.212]);
+  b.add(lathe([[0, 0], [0.044, 0], [0.052, -0.01], [0.052, -0.03], [0, -0.03]], 36), "dark"), b.add(bit(0.06, 0.34, { flutes: 3, turns: 1.7, deep: 0.42 }), "bright", [0, 0, -0.028]), b.ring(3, 0.05, (x, q, a) => b.add(plate([[0, -6e-3], [0, 0.02], [-0.03, 0.012], [-0.034, -4e-3]], 0.012, 2e-3), "gold", [x, q, -0.012], [0, 0, a - PI / 2]));
+  let o = b.sub("tier2", [0, 0, -0.04]);
+  o.ring(4, 0.064, (l, c, u) => o.add(plate([[0, -8e-3], [0, 0.024], [-0.048, 0.016], [-0.056, -6e-3]], 0.014, 2e-3), "gold", [l, c, -0.02], [0, 0, u - PI / 2])), o.add(torus(0.056, 5e-3, 28), "glow:56f09a:1.7", [0, 0, -0.12]);
+  let i2 = k.sub("tier3", [0, y, -0.17]);
+  i2.add(torus(0.086, 9e-3, 36), "glow:38e8ff:2.2", [0, 0, -0.02]), i2.add(torus(0.098, 6e-3, 36), "glow:a060ff:1.8", [0, 0, -0.08]), i2.ring(3, 0.084, (l, c, u) => {
+    i2.add(pipe(0.014, 0.01, 0.09, 12), "steel", [l, c, 0.03]), i2.add(ball(0.011, 10), "glow:38e8ff:2.4", [l, c, 0.078]);
+  }, PI / 6);
+  let s = b.sub("tier4", [0, 0, -0.08]);
+  s.add(bit(0.076, 0.38, { flutes: 4, turns: 1.5, deep: 0.44 }), "heat", [0, 0, -0.02]), s.add(torus(0.072, 6e-3, 32), "glow:ff7a18:2.4", [0, 0, -0.16]), s.add(ball(0.018, 12), "glow:ffaa30:2.8", [0, 0, -0.38]);
+  let a2 = k.sub("tier5", [0, y, -0.24]);
+  a2.add(torus(0.112, 0.01, 40), "glow:ff2230:2.5", [0, 0, -0.06]), a2.ring(6, 0.106, (l, c, u) => a2.add(plate([[0, -0.01], [0, 0.022], [-0.06, 0.012], [-0.068, -8e-3]], 0.012, 2e-3), "red", [l, c, -0.02], [0, 0, u - PI / 2])), b.sub("sparkTip", [0, 0, -0.36]).add(ball(0.028, 10), "glow:fff0a0:3.0"), k.both(cable([[0.05, 0.02, 0.12], [0.076, 0, 0.06], [0.074, 0.02, -0.06], [0.05, 0.035, -0.13]], 8e-3), "rubber"), k.both(rod(9e-3, 0.15, 14), "bright", [0.05, 0.145, -0.06], [0.12, 0, 0]), k.both(rod(0.013, 0.08, 16), "dark", [0.05, 0.152, 0], [0.12, 0, 0]);
+  for (let x of [-0.03, 0.03]) k.add(cable([[x, 0.14, 0.1], [x, 0.185, 0.11], [x, 0.2, 0.14], [x, 0.2, 0.18]], 0.011), "heat"), k.add(pipe(0.014, 0.01, 0.012, 16), "steel", [x, 0.2, 0.184]);
+  k.add(rod(0.013, 0.13, 18), "rubber", [-0.125, 0.075, -0.05], [PI / 2, 0, 0]);
+  for (let q of [0.018, 0.132]) k.add(cable([[-0.05, q, -0.05], [-0.105, q, -0.05], [-0.125, q > 0.1 ? q - 3e-3 : q + 3e-3, -0.05]], 95e-4), "dark");
+  return k.add(box(0.03, 0.016, 2e-3, 5e-4), "glow:ffb020:2.2", [0, 0.135, 0.152], [-0.5, 0, 0]), sticker(k, "DIG", 0.05, 0.024, [0.0612, 0.135, -0.02], [0, PI / 2, 0], { bg: "#15130f", fg: "#f2b10d", edge: false }), k.done();
 }
 // ---------------------------------------------------------------- 6 grenade launcher: a drum of six that turns
 function grenade() {
@@ -82,13 +97,36 @@ function breaker() {
   for (const x of [-.045, .045]) canister(k, [x, .222, .05], 'red', .025, .16); k.add(box(.12, .012, .1, .003), 'gun', [0, .2, .05]); k.add(cable([[-.045, .222, -.04], [-.05, .2, -.09], [-.045, .165, -.15]], .007), 'rubber'); k.add(cable([[.045, .222, -.04], [.05, .2, -.09], [.045, .165, -.15]], .007), 'rubber'); k.add(cable([[-.06, .06, -.02], [-.12, .05, -.05], [-.125, .09, -.09], [-.07, .1, -.12]], .011), 'poly'); k.add(rod(.026, .01, 28), 'white', [0, .2, .15], [-.9, 0, 0]); k.add(rod(.022, .012, 28), 'glow:ff7a18:.8', [0, .2005, .1505], [-.9, 0, 0]); sticker(k, 'EARTHBREAKER', .16, .024, [.0784, .108, .06], [0, PI / 2, 0], { bg: '#f0a70c', fg: '#15130f', edge: false }); sticker(k, 'EARTHBREAKER', .16, .024, [-.0784, .108, .06], [0, -PI / 2, 0], { bg: '#f0a70c', fg: '#15130f', edge: false }); return k.done();
 }
 // ---------------------------------------------------------------- the table. muz: the mouth of the barrel. fore: where the left hand goes (x, y, z, how it is turned). eye: where it hangs before your eyes, turn: how it lies there. two: carried in front of the body
-export const GUNS = [
-  { id: 'mg', make: machinegun, muz: [0, .085, -.68], fore: [0, -.02, -.245, .15, 0, -.12], eye: [.15, -.215, -.47], turn: [.035, .1, 0], move(g, s) { n(g, 'spin').rotation.z += s.dt * s.spin * 34; } },
-  { id: 'sniper', make: sniper, muz: [0, .07, -.93], fore: [-.004, .0, -.25, .62, 0, -.35], eye: [.14, -.2, -.44], turn: [.035, .1, 0], move(g, s) { const b = n(g, 'bolt'), c = s.cyc, k = c > .15 && c < .9 ? Math.sin((c - .15) / .75 * PI) : 0; b.position.z = .06 + k * .085; b.rotation.z = k > 0 ? .9 : 0; } },
-  { id: 'rocket', make: rocket, muz: [0, .11, -.71], fore: [-.004, .012, -.36, .62, 0, -.35], eye: [.18, -.27, -.5], turn: [.035, .1, 0], move(g, s) { const r = n(g, 'round'); r.visible = s.kick < .4 && s.loaded; r.position.z = -.6 + (1 - Math.min(1, s.cyc * 1.6)) * 0; } },
-  { id: 'shotgun', make: shotgun, muz: [0, .09, -.62], fore: [-.004, .02, -.37, .62, 0, -.35], eye: [.145, -.215, -.46], turn: [.035, .1, 0], move(g, s) { const c = s.cyc, k = c > .25 && c < .85 ? Math.sin((c - .25) / .6 * PI) : 0; n(g, 'pump').position.z = -.36 + k * .12; } },
-  { id: 'bfg', make: bfg, muz: [0, .12, -.52], fore: [0, -.03, -.115, .2, 0, -.15], eye: [.23, -.32, -.58], turn: [.09, .24, 0], move(g, s) { const c = s.charge, o = n(g, 'orb'), k = (.55 + .45 * s.full) * (1 + .5 * c + .05 * Math.sin(s.t * 9)) * (1 - .7 * s.kick); o.scale.setScalar(Math.max(.1, k)); n(g, 'ringA').rotation.x += s.dt * (1.6 + 26 * c); n(g, 'ringA').rotation.y += s.dt * (1 + 11 * c); n(g, 'ringB').rotation.y -= s.dt * (2.2 + 30 * c); n(g, 'ringB').rotation.x += s.dt * (.8 + 9 * c); } },
-  { id: 'drill', make: drill, muz: [0, .07, -.58], fore: [-.125, .075, -.05, .3, 0, 0], eye: [.23, -.3, -.46], turn: [.13, .34, 0], move(g, s) { n(g, 'spin').rotation.z -= s.dt * (.6 + 44 * s.spin); } },
-  { id: 'grenade', make: grenade, muz: [0, .111, -.51], fore: [0, -.012, -.325, .15, 0, -.12], eye: [.155, -.23, -.44], turn: [.035, .1, 0], move(g, s) { const d = n(g, 'drum'); d.userData.a ??= 0; if (s.shots !== d.userData.n) { d.userData.n = s.shots; d.userData.a += TAU / 6; } d.rotation.z += (d.userData.a - d.rotation.z) * Math.min(1, s.dt * 12); } },
-  { id: 'breaker', make: breaker, muz: [0, .11, -.5], fore: [-.118, .066, -.06, .3, 0, -.3], eye: [.25, -.35, -.56], turn: [.1, .26, 0], move(g, s) { n(g, 'ram').position.z = -.32 + s.charge * .055 - (s.kick > 0 ? Math.sin(Math.min(1, s.kick) * PI) * .09 : 0); } },
-];
+export const GUNS = [{ id: "mg", make: machinegun, muz: [0, 0.085, -0.68], fore: [0, -0.02, -0.245, 0.15, 0, -0.12], eye: [0.15, -0.215, -0.47], turn: [0.035, 0.1, 0], move(g, s) {
+  n(g, "spin").rotation.z += s.dt * s.spin * 34;
+} }, { id: "sniper", make: sniper, muz: [0, 0.07, -0.93], fore: [-4e-3, 0, -0.25, 0.62, 0, -0.35], eye: [0.14, -0.2, -0.44], turn: [0.035, 0.1, 0], move(g, s) {
+  let b = n(g, "bolt"), c = s.cyc, k = c > 0.15 && c < 0.9 ? Math.sin((c - 0.15) / 0.75 * PI) : 0;
+  b.position.z = 0.06 + k * 0.085, b.rotation.z = k > 0 ? 0.9 : 0;
+} }, { id: "rocket", make: rocket, muz: [0, 0.11, -0.71], fore: [-4e-3, 0.012, -0.36, 0.62, 0, -0.35], eye: [0.18, -0.27, -0.5], turn: [0.035, 0.1, 0], move(g, s) {
+  let r = n(g, "round");
+  r.visible = s.kick < 0.4 && s.loaded, r.position.z = -0.6 + (1 - Math.min(1, s.cyc * 1.6)) * 0;
+} }, { id: "shotgun", make: shotgun, muz: [0, 0.09, -0.62], fore: [-4e-3, 0.02, -0.37, 0.62, 0, -0.35], eye: [0.145, -0.215, -0.46], turn: [0.035, 0.1, 0], move(g, s) {
+  let c = s.cyc, k = c > 0.25 && c < 0.85 ? Math.sin((c - 0.25) / 0.6 * PI) : 0;
+  n(g, "pump").position.z = -0.36 + k * 0.12;
+} }, { id: "bfg", make: bfg, muz: [0, 0.12, -0.52], fore: [0, -0.03, -0.115, 0.2, 0, -0.15], eye: [0.23, -0.32, -0.58], turn: [0.09, 0.24, 0], move(g, s) {
+  let c = s.charge, o = n(g, "orb"), k = (0.55 + 0.45 * s.full) * (1 + 0.5 * c + 0.05 * Math.sin(s.t * 9)) * (1 - 0.7 * s.kick);
+  o.scale.setScalar(Math.max(0.1, k)), n(g, "ringA").rotation.x += s.dt * (1.6 + 26 * c), n(g, "ringA").rotation.y += s.dt * (1 + 11 * c), n(g, "ringB").rotation.y -= s.dt * (2.2 + 30 * c), n(g, "ringB").rotation.x += s.dt * (0.8 + 9 * c);
+} }, { id: "drill", make: drill, muz: [0, 0.07, -0.58], fore: [-0.125, 0.075, -0.05, 0.3, 0, 0], eye: [0.23, -0.3, -0.46], turn: [0.13, 0.34, 0], move(g, s) {
+  let n2 = s.drillTier || 0, o = s.pulling || 0, i = s.sparking || 0, s2 = n(g, "spin"), a = n(g, "tier2"), r = n(g, "tier3"), l = n(g, "tier4"), c = n(g, "tier5"), u = n(g, "sparkTip");
+  if (s2) {
+    s2.rotation.z -= s.dt * (0.6 + (42 + n2 * 10 + o * 22) * s.spin);
+    let h = 1 + n2 * 0.09;
+    s2.scale.set(h, h, 1 + n2 * 0.07);
+  }
+  if (a && (a.visible = n2 >= 1), r && (r.visible = n2 >= 2, r.visible)) {
+    r.rotation.z += s.dt * (2.5 + o * 16 + s.spin * 6);
+    let h = 1 + o * 0.16 * Math.sin(s.t * 22);
+    r.scale.set(h, h, 1);
+  }
+  l && (l.visible = n2 >= 3), c && (c.visible = n2 >= 4, c.visible && (c.rotation.z -= s.dt * (1.8 + s.spin * 9))), u && (u.visible = i > 0.15 && Math.sin(s.t * 52) > -0.2, u.visible && u.scale.setScalar(0.8 + i * 1.4 + Math.random() * 0.6));
+} }, { id: "grenade", make: grenade, muz: [0, 0.111, -0.51], fore: [0, -0.012, -0.325, 0.15, 0, -0.12], eye: [0.155, -0.23, -0.44], turn: [0.035, 0.1, 0], move(g, s) {
+  let d = n(g, "drum");
+  d.userData.a ??= 0, s.shots !== d.userData.n && (d.userData.n = s.shots, d.userData.a += TAU / 6), d.rotation.z += (d.userData.a - d.rotation.z) * Math.min(1, s.dt * 12);
+} }, { id: "breaker", make: breaker, muz: [0, 0.11, -0.5], fore: [-0.118, 0.066, -0.06, 0.3, 0, -0.3], eye: [0.25, -0.35, -0.56], turn: [0.1, 0.26, 0], move(g, s) {
+  n(g, "ram").position.z = -0.32 + s.charge * 0.055 - (s.kick > 0 ? Math.sin(Math.min(1, s.kick) * PI) * 0.09 : 0);
+} }];

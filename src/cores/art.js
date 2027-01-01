@@ -1,7 +1,6 @@
 // art.js v1.0 - what a core looks like: its own light (the sun never gets down here), the walls of the way down and of the chamber, instanced furniture, platforms, barriers, the thing in the middle. Metres throughout.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { TORCH } from '../torchu.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'; import { TORCH } from '../torchu.js';
 import { inside, bump } from './geom.js';
 import { rng } from './rules.js';
 const V = THREE.Vector3, C = THREE.Color, TAU = Math.PI * 2, clamp = THREE.MathUtils.clamp;
@@ -36,13 +35,28 @@ ${NOISE}
 void main(){
 #include <logdepthbuf_fragment>
   float dm = length(vW); vec3 rd = vW/dm, N = normalize(vN); if(dot(N,rd) > 0.) N = -N;
-  float g = uGrain > 0. ? (vn(vL*.45)*.6 + vn(vL*2.3)*.4*(1.-smoothstep(30.,90.,dm))) - .45 : 0.; vec3 col = uC*vC*(1. + g*uGrain);
-  vec3 L = uAmb*(.75 + .25*dot(N,uUp)); vec3 h = uHeart - vW; float hd = length(h); L += uHeartC*uHeartI*(max(dot(N,h/hd),0.)*.75+.25)/(1.+hd*hd/(uReach*uReach));
+  float n1 = vn(vL*.45), n2 = vn(vL*2.3), n3 = vn(vL*7.5);
+  float g = uGrain > 0. ? (n1*.55 + n2*.32*(1.-smoothstep(28.,90.,dm)) + n3*.13*(1.-smoothstep(12.,40.,dm))) - .46 : 0.;
+  if(uGrain > .05){
+    vec3 gx = dFdx(vW), gy = dFdy(vW);
+    float dnx = dFdx(g), dny = dFdy(g);
+    vec3 r1 = cross(gy, N), r2 = cross(N, gx);
+    float det = dot(gx, r1);
+    if(abs(det) > 1e-6){
+      vec3 surfG = (r1*dnx + r2*dny) / det;
+      N = normalize(N - surfG * (uGrain * 1.15 * (1. - smoothstep(18., 85., dm))));
+    }
+  }
+  float ao = 1. - clamp(-g * 1.2, 0., .35);
+  vec3 col = uC*vC*(1. + g*uGrain)*ao;
+  vec3 L = uAmb*(.68 + .32*dot(N,uUp)); vec3 h = uHeart - vW; float hd = length(h); vec3 hDir = h/max(hd, 1e-4);
+  L += uHeartC*uHeartI*(max(dot(N,hDir),0.)*.82+.18)/(1.+hd*hd/(uReach*uReach));
   L += vec3(1.,.93,.82)*uFill*(max(dot(N,-rd),0.)*.7+.3)/(1.+dm*dm*.004);
-  for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 k = uTorchP[i].xyz - vW; float ld = length(k); k /= ld; float r = uTorchP[i].w - step(6., uTorchP[i].w)*6.; L += vec3(1.,.94,.82)*r*1.8*(smoothstep(.74,.95,dot(-k,uTorchD[i]))+.16)*max(dot(N,k)*.75+.25,0.)/(1.+ld*ld*.00045); }
+  float spec = pow(max(dot(N, normalize(hDir - rd)), 0.), 26.) * uHeartI * .32 / (1. + hd*hd/(uReach*uReach));
+  for(int i = 0; i < 4; i++){ if(uTorchP[i].w <= 0.) continue; vec3 k = uTorchP[i].xyz - vW; float ld = length(k); k /= ld; float r = uTorchP[i].w - step(6., uTorchP[i].w)*6.; float cone = smoothstep(.74,.95,dot(-k,uTorchD[i]))+.16; L += vec3(1.,.94,.82)*r*1.8*cone*max(dot(N,k)*.75+.25,0.)/(1.+ld*ld*.00045); spec += pow(max(dot(N, normalize(k - rd)), 0.), 32.) * r * cone * .25 / (1. + ld*ld*.0008); }
   if(uNV > .01){ L += uNV*(vec3(.085,.095,.09) + vec3(.32,.34,.32)*(max(dot(N,-rd),0.)*.6+.4)/(1.+dm*dm*.00018)); }
   vec3 more = vec3(0.); if(uSplit > 0.){ float s = smoothstep(-3.,3.,dot(vW-uSplitP,uSplitN)); vec3 tint = mix(uCold,uHot,s); L = L*.45 + L*tint*1.4; more = tint*col*mix(.06,.45,s); }
-  vec3 lit = col*L*uPulse + more; float top = max(lit.r, max(lit.g, lit.b)); if(top > .15) lit *= (.15 + (top-.15)/(1.+(top-.15)/.2))/top;
+  vec3 lit = col*L*uPulse + (uHeartC * .65 + vec3(.35)) * spec * (.35 + .65*smoothstep(.05, .35, g + .25)) * uPulse + more; float top = max(lit.r, max(lit.g, lit.b)); if(top > .18) lit *= (.18 + (top-.18)/(1.+(top-.18)/.28))/top;
   vec3 o = lit + col*uGlow*(.75+.25*sin(uTime*1.7+vL.x*.3+vL.y*.21))*uPulse;
   if(uVein > 0.){ float w = vn(vL*.11)*.7 + vn(vL*.37)*.3; o += uVeinC*uVein*(1.-smoothstep(.005,.035,abs(w-.5)))*(.45+.55*sin(uTime*.8+vL.y*.15))*(1.+uLit*3.); }
   gl_FragColor = vec4(mix(o, uFog, 1.-exp(-dm*uDens)), uAlpha);

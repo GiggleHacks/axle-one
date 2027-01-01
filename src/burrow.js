@@ -1,3 +1,4 @@
+import { nearBed, bulletKick } from './ocean.js';
 // burrow.js v1.0 - burrowing with the digging gun. Hold it against the ground and you go where you look, as deep as you like and out the other side of the world.
 // Here: the drill, the trail back, the map of it, the jetpack out and the dark. What lives down there is in deep.js, the holes themselves are dig.js's.
 import * as THREE from 'three';
@@ -10,7 +11,7 @@ const STEP = .95, MID = .0009, BEST = 'axle.burrow';                       // km
 const rest = under => { const b = S.F.b, r = FL.reach(b); return r ? Math.abs(b.R * 1000 - under) - r : Infinity; };          // metres from there to the hollow at the middle
 export const pace = under => paceAt(S.F.b?.R || 1737, under, rest(under));           // m/s: the drill by itself, nothing helping it
 export const size = under => sizeAt(S.F.b?.R || 1737, under, rest(under));           // km: how wide the tunnel is, under: metres down
-export const B = { pause: 0, drill: null, rope: null, trail: [], top: null, last: null, body: null, depth: 0, deepest: 0, best: 0, passed: false, view: 0, zone: 0, note: null, done: null };
+export const B = { pause: 0, drill: null, rope: null, trail: [], top: null, last: null, body: null, depth: 0, deepest: 0, best: 0, passed: false, view: 0, zone: 0, note: null, done: null, pulling: 0, sparking: 0, onBreakthrough: null, breakAtLayer: -1 };
 // ---------------------------------------------------------------- depth, and what it is called down there
 export const ZONES = [        // from this many metres down: name, colour of the dark, colour of the bands of light, the screen's edge
   [0, 'TOPSOIL', [.006, .0035, .0018], [1, .6, .25], '24,12,4'],
@@ -23,7 +24,7 @@ export const ZONES = [        // from this many metres down: name, colour of the
 ];
 export const zoneOf = (under, toCore, radius) => under > 200 && toCore < radius * .15 ? 6 : ZONES.reduce((z, x, i) => i < 6 && under >= x[0] ? i : z, 0);
 // ---------------------------------------------------------------- the drill
-const live = () => S.mode === 'WALK' && !S.dead && !S.hop && !S.sea && S.F.rot;
+const live = () => S.mode === "WALK" && !S.dead && !S.hop && S.F.rot;
 export const bertha = () => M.gun.sp >= 0 && M.gun.curSpecial?.kind === 'drill' && M.gun.curSlot.ammo > 0;          // the big drill, a relic
 const sawing = () => live() && S.man.armed && S.gun && M.gun.on && (M.gun.sp >= 0 ? bertha() : M.gun.w === SAW && M.gun.want === SAW) && M.gun.trig();
 const aim = (m, up, o) => { const p = m.pitch; return Math.abs(p) > SNAP ? o.copy(up).multiplyScalar(Math.sign(p)) : o.copy(m.h).multiplyScalar(Math.cos(p)).addScaledVector(up, Math.sin(p)); };
@@ -32,34 +33,67 @@ function firstPerson() { if (!B.view) B.view = S.view; if (S.view !== 1) { S.vie
 function ownView() { if (B.view && B.view !== S.view && !S.dead) { S.view = B.view; S.cut = true; } B.view = 0; }
 // the saw bit into the ground at h, looking along d. True when this is the drill's business, so no small hole is to be cut
 export function bite(h, d) {
-  if (!live() || S.noclip || B.rope) return false; if (B.drill) return true;
-  if (!DG.rock(t1.copy(h).addScaledVector(d, .0003))) return false;          // a wall of a building, not the ground
-  const m = S.man, up = m.pos.clone().normalize(), tip = h.clone().addScaledVector(d, .0004); if (!DG.bore(tip, size(0))) return false;
-  B.drill = { p: m.pos.clone().addScaledVector(up, MID), tip, aim: h.clone().addScaledVector(d, .0012), dir: d.clone(), t: 0, rev: 0, fx: 0, speed: 0 };
-  if (!B.trail.length) B.top = m.pos.clone(); firstPerson(); WD.sfx.bite(); S.shake = Math.max(S.shake, .9); return true;
+  if (!live() || S.noclip || B.rope) return false;
+  if (B.drill) return true;
+  if (!(S.sea ? nearBed(h) : DG.rock(t1.copy(h).addScaledVector(d, 3e-4)))) return false;
+  let o = S.man, i = o.pos.clone().normalize(), s = h.clone().addScaledVector(d, 4e-4);
+  return DG.bore(s, size(0)) ? (B.drill = { p: o.pos.clone().addScaledVector(i, MID), tip: s, aim: h.clone().addScaledVector(d, 12e-4), dir: d.clone(), t: 0, rev: 0, fx: 0, speed: 0 }, B.trail.length || (B.top = o.pos.clone()), firstPerson(), WD.sfx.bite(), S.shake = Math.max(S.shake, 0.9), true) : false;
 }
+let c4e = 0;
+let f4e = 0;
+let u4e = 0;
+let lastBand = 0;
 // every picture from walk(), in place of walking. True while the drill or the rope has you
 export function drive(m, dt, core) {
-  if (B.rope) { pull(m, dt); return true; }
-  const D = B.drill; if (!D) return false; if (!sawing()) { stop(m); return false; }
-  const up = m.pos.clone().normalize(), from = m.pos.clone(), under = Math.max(0, DG.under(m.pos)); D.t += dt; D.rev = Math.min(1, D.rev + dt / 1.1);
-  aim(m, up, D.dir); FL.steer(D.dir, m, up, dt); const frac = FL.depthFrac(under), T = WD.tierFor(frac), U = WD.upStats(), go = D.t < .25 ? t2.copy(D.aim).sub(D.p).normalize() : t2.copy(D.dir), r = size(under) * (bertha() ? 1.45 : 1) * T.width * U.widthMul;
-  if (B.pause > 0) { B.pause -= dt; D.rev = .2; }          // broke into somewhere: the drill idles while you look
-  D.speed = B.pause > 0 ? 0 : pace(under) * (.35 + .65 * D.rev) * FL.speed(dt, under); D.p.addScaledVector(go, D.speed * dt / 1000);
-  const want = t4.copy(D.p).addScaledVector(go, r * .5);
-  for (let n = 0; n < 12 && !(B.pause > 0) && D.tip.distanceTo(want) > r * STEP; n++) { D.tip.add(t3.copy(want).sub(D.tip).setLength(r * STEP)); if (!DG.bore(D.tip, r)) { clank(m, D.dir); return true; } WD.bored(D.tip, r, go, under); FL.bored(D.tip, r, go, under); if (FK.dig(D.tip, r, go, under)) { B.pause = 2.8; note('YOU BROKE INTO SOMETHING', 3.5); } }
-  m.pos.copy(D.p).addScaledVector(t1.copy(D.p).normalize(), -MID); m.v.set(0, 0, 0); m.vz = 0; m.air = true; m.jh = false;
-  const hollow = FL.reach(S.F.b); if (hollow && m.pos.length() * 1000 < hollow - 4 && D.dir.dot(up) < 0) {
-    stop(m); const pb = FL.recordCoreBreach(S.F.b);
-    if (AR.AR.ready) AR.spawnRewardFountain(m.pos, 8, true);
-    note(pb.isPb ? `CORE BREACHED! NEW PB ${FL.fmtTime(pb.time)} (+150◆)` : `CORE BREACHED! ${FL.fmtTime(pb.time)} (+150◆)`, 7);
-    WD.sfx.fanfare(); S.shake = Math.max(S.shake, 2.8); JT.remember(S.F.b.key, m.pos, under); return true;
-  }          // through the roof of the hollow at the middle: the drill has done its work
-  if (from.dot(m.pos) < 0) core(m, from);                                    // past the middle: down becomes up, and you carry straight on
-  else if (D.t > .6 && D.dir.dot(up) > .1 && DG.under(m.pos) < -1.2) emerge(m, D.dir);
-  return true;
+  if (B.rope) return B.pulling = 0, B.sparking = 0, pull(m, dt), true;
+  let o = WD.activeDrill(), i = sawing() && o.pull > 0 && m.pitch < -0.32, hollow = B.drill;
+  if (!hollow) {
+    if (B.sparking = Math.max(0, (B.sparking || 0) - dt * 4), i) {
+      B.pulling = Math.min(1, (B.pulling || 0) + dt * 5);
+      let x = m.pos.clone().normalize();
+      m.air && (m.vz = Math.min(m.vz, -120) - 620 * o.pull * dt);
+      let b = m.pos.clone().addScaledVector(x, -12e-4);
+      DG.rock(b) && bite(m.pos.clone(), x.clone().negate());
+    } else B.pulling = Math.max(0, (B.pulling || 0) - dt * 5);
+    return false;
+  }
+  if (!sawing()) return stop(m), false;
+  let a = m.pos.clone().normalize(), r = m.pos.clone(), D = Math.max(0, DG.under(m.pos));
+  hollow.t += dt, hollow.rev = Math.min(1, hollow.rev + dt / 1.1), aim(m, a, hollow.dir), FL.steer(hollow.dir, m, a, dt);
+  let c = o.pull > 0 && hollow.dir.dot(a) < -0.32;
+  B.pulling += ((c ? 1 : 0) - (B.pulling || 0)) * ex(dt, 7), c && hollow.dir.lerp(t1.copy(a).negate(), Math.min(0.65, dt * 3.2 * o.pull)).normalize();
+  let under = FL.layerProgress(D), frac = WD.upStats(), d = hollow.t < 0.25 ? t2.copy(hollow.aim).sub(hollow.p).normalize() : t2.copy(hollow.dir), want = size(D) * (bertha() ? 1.45 : 1) * o.width * frac.widthMul, m2 = hollow.dir.dot(a) < -0.15, y = m2 && under.idx < 9 && D > 12 && (under.within > 0.83 || under.distToNextM < Math.max(24, hollow.speed * 2.2)) ? clamp((under.within - 0.82) / 0.16, 0.25, 1) : 0;
+  B.sparking += (y - (B.sparking || 0)) * ex(dt, 8), B.pause > 0 && (B.pause -= dt, hollow.rev = 0.2), hollow.speed = B.pause > 0 ? 0 : pace(D) * (0.35 + 0.65 * hollow.rev) * FL.speed(dt, D, c);
+  let v = hollow.speed * dt;
+  if (hollow.p.addScaledVector(d, v / 1e3), lastBand += v, lastBand >= 12) {
+    let x = WD.recordDrillProgress({ meters: lastBand });
+    lastBand = 0, x && note(`UNLOCKED: ${x.mk} ${x.name}${x.pull ? " (AIM DOWN TO PULL!)" : ""}`, 4.5);
+  }
+  let w = t4.copy(hollow.p).addScaledVector(d, want * 0.5);
+  for (let x = 0; x < 12 && !(B.pause > 0) && hollow.tip.distanceTo(w) > want * STEP; x++) {
+    if (hollow.tip.add(t3.copy(w).sub(hollow.tip).setLength(want * STEP)), !DG.bore(hollow.tip, want)) return clank(m, hollow.dir), true;
+    WD.bored(hollow.tip, want, d, D), FL.bored(hollow.tip, want, d, D), FK.dig(hollow.tip, want, d, D) && (B.pause = 2.8, note("YOU BROKE INTO SOMETHING", 3.5));
+  }
+  m.pos.copy(hollow.p).addScaledVector(t1.copy(hollow.p).normalize(), -MID), m.v.set(0, 0, 0), m.vz = 0, m.air = true, m.jh = false;
+  let M2 = Math.max(0, DG.under(m.pos)), A = FL.layerProgress(M2);
+  if (m2 && A.idx > under.idx && A.idx !== B.breakAtLayer) {
+    B.breakAtLayer = A.idx;
+    let x = layerAt(S.F.b?.key, A.frac);
+    WD.sfx.breakthrough(), dirt(m.pos, a, 26, 48), M.gun.S.spark(m.pos.clone(), a.clone().multiplyScalar(8), 36, 7), S.shake = Math.max(S.shake, 3.2), stop(m), m.vz = -140, m.air = true, B.onBreakthrough?.(A.idx, m.pos.clone(), d.clone(), want);
+    let b = WD.recordDrillProgress({ layerBroken: true });
+    return note(b ? `UNLOCKED ${b.mk} ${b.name}!` : `BROKE THROUGH \xB7 L${A.idx + 1} ${x.short}`, 4.2), true;
+  }
+  let S2 = FL.reach(S.F.b);
+  if (S2 && m.pos.length() * 1e3 < S2 - 4 && hollow.dir.dot(a) < 0) {
+    stop(m);
+    let x = FL.recordCoreBreach(S.F.b);
+    return AR.AR.ready && AR.spawnRewardFountain(m.pos, 8, true), note(x.isPb ? `CORE REACHED! ${FL.fmtTime(x.time)}` : `CORE REACHED! ${FL.fmtTime(x.time)}`, 6), WD.sfx.breakthrough(), S.shake = Math.max(S.shake, 3.2), JT.remember(S.F.b.key, m.pos, D), true;
+  }
+  return r.dot(m.pos) < 0 ? core(m, r) : hollow.t > 0.6 && hollow.dir.dot(a) > 0.1 && DG.under(m.pos) < -1.2 && emerge(m, hollow.dir), true;
 }
-function stop(m) { B.drill = null; B.pause = 0; m.air = true; m.vz = 0; m.v.set(0, 0, 0); }
+function stop(m) {
+  B.drill = null, B.pause = 0, B.pulling = 0, B.sparking = 0, m.air = true, m.vz = 0, m.v.set(0, 0, 0);
+}
 function clank(m, d) { const p = m.pos.clone().addScaledVector(d, .0016); stop(m); M.gun.S.spark(p, d.clone().multiplyScalar(-6), 24, 6); WD.sfx.thud(); S.shake = Math.max(S.shake, 1.6); note('TOO HARD TO DRILL'); }
 function dirt(at, up, speed = 14, n = 30) { DB.burst(at.clone(), null, { n, size: .16, speed, mix: [6], glow: 0, tint: M.near.al || [.35, .28, .2] }); for (let i = 0; i < 14; i++) M.emit(t1.copy(at).addScaledVector(t2.set(R() - .5, R() - .5, R() - .5), .002), t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(.006).addScaledVector(up, .004 + R() * .006), .9 + R(), 1.4 + R() * 2, M.near.al || [.45, .36, .26], .8); }
 function emerge(m, d) {                                        // out into the open: jump clear of the hole
@@ -117,7 +151,9 @@ function pull(m, dt) {
   dirt(m.pos, u, 12, 24); WD.sfx.pop(); S.shake = Math.max(S.shake, 1.2); clear(); B.top = m.pos.clone(); note('OUT IN THE OPEN', 2.5);
 }
 // ---------------------------------------------------------------- the trail: the shortest way back that you have dug or walked
-function clear() { B.trail = []; B.deepest = 0; B.passed = false; B.zone = 0; ownView(); }
+function clear() {
+  B.trail = [], B.deepest = 0, B.passed = false, B.zone = 0, B.breakAtLayer = -1, B.pulling = 0, B.sparking = 0, ownView();
+}
 export function track(m, under) {
   const L = B.trail; if (under < .4 && !B.drill) { if (L.length) { if (B.passed && L[0].p.dot(m.pos) < 0) through(); clear(); } B.top = m.pos.clone(); return; }
   if (!L.length) { if (under < (B.drill ? .4 : 1.2)) return; const top = B.top && B.top.distanceTo(m.pos) < .5 + under * .001 ? B.top : m.pos.clone().setLength(m.pos.length() + under / 1000); L.push({ p: top.clone(), d: 0 }); }
@@ -162,14 +198,24 @@ function dark(dt, z) {
   if (dk) { world.amb.intensity *= 1 - .4 * dk; world.amb.intensity += .16 * dk; world.scene.environmentIntensity *= 1 - .65 * dk; world.envK *= 1 - .65 * dk; }
 }
 function effects(dt, z) {
-  const D = B.drill, surging = FL.FL.surgeT > 0, drafting = FL.FL.draft > .15;
-  WD.sfx.grind(D ? .38 + .62 * D.rev : 0, D ? Math.min(2.8, .85 + D.speed / 110 + FL.FL.tier * .08 + (surging ? .25 : 0)) : 1);
-  if (!D) return; S.shake = Math.max(S.shake, .28 + .42 * D.rev + (surging ? .32 : 0));
-  const r = size(B.depth), al = M.near.al || [.36, .27, .18], tint = surging ? [1, .45, .92] : drafting ? [.25, .9, 1] : z > 1 ? ZONES[z][3].map(x => x * .7) : al.map(x => Math.min(1, x * 1.15 + .02)), face = t1.copy(D.p).addScaledVector(D.dir, r * 1.05).clone();
-  for (D.fx += dt * (surging ? 62 : 44); D.fx >= 1; D.fx--) { const off = t2.set(R() - .5, R() - .5, R() - .5).multiplyScalar(r * 1.5); M.emit(t3.copy(face).add(off), t4.copy(D.dir).multiplyScalar(-D.speed * .0006 - .002).addScaledVector(off, 1.8), .22 + R() * .35, (.05 + R() * .13) * r / .0017, R() < (surging ? .45 : .24) ? (surging ? [1, .6, 1] : [1, .75, .3]) : tint, .65); }
+  let D = B.drill, o = WD.activeDrill(), i = B.pulling || 0, surging = B.sparking || 0;
+  if (WD.sfx.grind(D ? 0.44 + 0.56 * D.rev : i > 0.1 ? 0.25 * i : 0, D ? Math.min(2.6, 0.88 + D.speed / 120 + o.idx * 0.09 + i * 0.22 + surging * 0.28) : 1, { tier: o.idx, pull: i, spark: surging }), !D) {
+    if (i > 0.2 && R() < dt * 28) {
+      let h = S.man, d = t1.copy(h.pos).normalize();
+      M.emit(t2.copy(h.pos).addScaledVector(t3.set(R() - 0.5, R() - 0.5, R() - 0.5), 25e-4), d.clone().multiplyScalar(0.018), 0.25 + R() * 0.2, 0.12 + R() * 0.1, [0.22, 0.92, 1], 0.85);
+    }
+    return;
+  }
+  S.shake = Math.max(S.shake, 0.32 + 0.46 * D.rev + surging * 0.85 + i * 0.25);
+  let r = size(B.depth), al = M.near.al || [0.38, 0.3, 0.22], tint = z > 4 ? [0.55, 0.22, 0.1] : z > 1 ? ZONES[z][3].map((x) => x * 0.55 + 0.18) : al.map((x) => Math.min(1, x * 1.15 + 0.06)), face = t1.copy(D.p).addScaledVector(D.dir, r * 1.02).clone(), u = 56 + o.idx * 10 + surging * 55;
+  for (D.fx += dt * u; D.fx >= 1; D.fx--) {
+    let off = t2.set(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(r * 1.4), d = R() < 0.32 + surging * 0.48, p = !d && i > 0.25 && R() < 0.35, m = d ? surging > 0.35 && R() < 0.5 ? [1, 0.95, 0.75] : [1, 0.68 + R() * 0.28, 0.18] : p ? [0.22, 0.92, 1] : tint, g = t4.copy(D.dir).multiplyScalar(-D.speed * 75e-5 - (d ? 7e-3 : 28e-4)).addScaledVector(off, d ? 3.2 : 1.7);
+    M.emit(t3.copy(face).add(off), g, d ? 0.14 + R() * 0.24 : 0.32 + R() * 0.48, (d ? 0.05 + R() * 0.08 : 0.14 + R() * 0.22) * r / 17e-4, m, d ? 0.98 : 0.52);
+  }
+  (u4e -= dt) <= 0 && (u4e = Math.max(0.08, 0.19 - o.idx * 0.018 - surging * 0.06), DB.burst(face.clone(), null, { n: 5 + o.idx * 2 + Math.round(surging * 6), size: clamp(0.09 + r * 45, 0.1, 2.4), speed: 9 + Math.min(28, D.speed * 0.25), mix: [6], glow: surging > 0.3 ? 0.35 : 0, tint: tint })), (c4e -= dt) <= 0 && (c4e = surging > 0.2 ? 0.09 + R() * 0.11 : 0.38 + R() * 0.55, M.gun.S.spark(face.clone(), D.dir.clone().multiplyScalar(-5 - surging * 6), surging > 0.2 ? 14 : 6, 4 + surging * 3), WD.sfx.spark(surging > 0.2 ? 0.38 + surging * 0.42 : 0.16)), surging > 0.25 && (f4e -= dt) <= 0 && (f4e = 0.55 + R() * 0.55, WD.sfx.crack(0.4 + surging * 0.45));
 }
 export const poke = (eye, d) => FK.poke(eye, d);          // a shot went by
-export const kick = () => B.rope ? 1.08 + .5 * (B.rope.v || 0) : B.drill ? 1 + .17 * B.drill.rev + .2 * FL.FL.od + (FL.FL.surgeT > 0 ? .28 : 0) + (FL.FL.draft > .15 ? .1 : 0) + FL.FL.tier * .025 : 1;          // how much wider you see
+export const kick = () => B.rope ? 1.08 + 0.5 * (B.rope.v || 0) : B.drill ? 1 + 0.16 * B.drill.rev + 0.18 * FL.FL.od + (B.pulling || 0) * 0.22 + (B.sparking || 0) * 0.12 + WD.activeDrill().idx * 0.03 : S.sea ? bulletKick() : 1;          // how much wider you see
 // ---------------------------------------------------------------- the fire that comes off you while the jetpack has you (not on the hook)
 let puff = 0;
 function line() {
@@ -182,19 +228,10 @@ function arrow(to) {                                           // which way on y
   const m = S.man, up = t1.copy(m.pos).normalize(), d = to.clone().sub(m.pos).normalize(), right = t2.crossVectors(m.h, up), f = t3.copy(m.h).multiplyScalar(Math.cos(m.pitch)).addScaledVector(up, Math.sin(m.pitch)), top = t4.crossVectors(right, f), x = d.dot(right), y = d.dot(top), ahead = d.dot(f);
   return ahead > .9 ? { a: 0, t: 'AHEAD' } : ahead < -.85 ? { a: 180, t: 'BEHIND' } : { a: Math.atan2(x, y) * 180 / Math.PI, t: '' };
 }
-let lowT, lowO = null, raceSig = '', raceTimeSig = '', cachedKey = '', cachedCols = null, cachedLayers = null;
+let lowT, lowO = null, raceSig = '', cachedCols = null, cachedLayers = null;
 function planetLayers(key) {
-  const k = key || 'earth';
-  if (k !== cachedKey) {
-    cachedKey = k;
-    cachedCols = layerColors(k);
-    cachedLayers = layersFor(k);
-    if (ui?.rBar) {
-      const stops = cachedCols.map((c, i) => `${c} ${i * 10}%, ${c} ${(i + 1) * 10}%`).join(',');
-      ui.rBar.style.background = `linear-gradient(180deg,${stops})`;
-    }
-  }
-  return cachedCols;
+  let k = key || "earth";
+  return k !== raceSig && (raceSig = k, cachedCols = layerColors(k), cachedLayers = layersFor(k)), cachedCols;
 }
 const rgbCache = new Map();
 function tintHex(hex, k) {
@@ -203,39 +240,40 @@ function tintHex(hex, k) {
   v = `rgb(${r},${g},${b})`; rgbCache.set(ck, v); return v;
 }
 function panel(dt, z) {
-  if (!S.ui || document.body.classList.contains('hud-hidden')) { ui.map.classList.add('off'); ui.race.classList.add('off'); ui.rope.classList.add('off'); return; }
-  const show = live() && (B.depth > 8 || (B.rope && B.deepest > 8)), done = B.done; ui.map.classList.toggle('off', !(show || done)); ui.race.classList.toggle('off', !(live() && B.depth > 6 && !document.body.classList.contains('hud-minimal'))); const out = canRope(), low = !out && (lowT = (lowT ?? 0) - dt) < 0 ? (lowT = .5, lowO = JT.lowest()) : out ? lowO = null : lowO; ui.rope.classList.toggle('off', !low || !!B.rope); document.body.classList.toggle('burrow', out);
-  if (low) { const k = label('impulse 9', '9'), t = `DIVE ${metres(low.d)}`; if (ui.key.textContent !== k) ui.key.textContent = k; const w = ui.rope.lastElementChild; if (w.textContent !== t) w.textContent = t; }
-  if (ui.map.classList.contains('off') || (mapT -= dt) > 0) return; mapT = .08;
-  const m = S.man, n = B.note, locked = B.drill && m.pitch < -SNAP, key = S.F.b?.key || 'earth';
-  planetLayers(key);
-  const frac = FL.depthFrac(B.depth), Lcur = layerAt(key, frac), layerTag = `L${Lcur.idx + 1} · ${Lcur.short}`;
-  ui.head.textContent = n ? n.text : locked ? '▼ CENTER LOCKED' : layerTag;
-  ui.head.style.color = n ? '#ffce54' : Lcur.idx === 9 ? '#ff5a5a' : '#eaf6ff';
-  ui.map.classList.toggle('flash', !!n);
-  if (!show) { ui.depth.textContent = metres(done.km * 1000); ui.speed.textContent = ''; ui.way.textContent = done.name; draw(done.pts, done.R, true, null, null, key, 9); return; }
-  ui.depth.textContent = '▼ ' + metres(B.depth); ui.speed.textContent = B.drill ? `${metres(B.drill.speed)}/s` : '';
-  const L = B.trail; let back = 0; for (let i = 1; i < L.length; i++) back += L[i].p.distanceTo(L[i - 1].p); if (L.length) back += L.at(-1).p.distanceTo(m.pos);
-  const to = L[Math.max(0, L.length - 4)]?.p; if (to) { const a = arrow(to); ui.way.innerHTML = `<i style="transform:rotate(${a.a | 0}deg)">↑</i> ${metres(back * 1000)}`; } else ui.way.textContent = '';
-  const R0 = S.F.b.R, inner = L.length && L[0].p.dot(m.pos) < 0, far = inner ? B.depth : m.pos.length() * 1000;
-  const wait = FL.eta(), when = !inner && FL.reach(S.F.b) && B.drill && Number.isFinite(wait) ? ` · ${wait > 90 ? Math.round(wait / 60) + 'm' : Math.round(wait) + 's'}` : ''; ui.goal.textContent = B.deepest > 60 ? `${inner ? 'EXIT' : 'CORE'} ${metres(far)}${when}` : `BEST ${metres(B.best)}`;
-  const pct = clamp(inner ? 100 - B.depth / (R0 * 1000) * 50 : frac * 100, 0, 100);
-  ui.bar.style.width = pct + '%';
-  const T = WD.tierFor(frac);
-  ui.loot.textContent = `${T.mk} · ◆${WD.score.gems}` + (WD.score.worms ? ` · §${WD.score.worms}` : '');
-  // live depth race strip: surface (0%) to core (100%) on the RIGHT edge below #bmap (never blocks chat)
-  if (!ui.race.classList.contains('off')) {
-    const myPct = Math.round(clamp(frac * 100, 0, 100)), pb = FL.FL.pb, D0 = Math.max(1, R0 * 1000 - FL.reach(S.F.b));
-    let sig = `${myPct}`, dots = `<i class="me" style="top:${myPct}%"><span>L${Lcur.idx + 1} ${myPct}%</span></i>`;
-    for (const o of mp.others.values()) if (o.s && !o.away && o.body === S.F.b && o.mode === 2 && o.deep > 6) {
-      const op = Math.round(clamp(o.deep / D0 * 100, 0, 100)); sig += `,${o.id}:${op}`;
-      dots += `<i class="ot" style="top:${op}%;background:${o.c}"><span>${o.name.slice(0, 6)}</span></i>`;
-    }
-    if (sig !== raceSig) { raceSig = sig; ui.rBar.innerHTML = dots; }
-    const ts = FL.fmtTime(FL.FL.diveT) + (pb ? `/${FL.fmtTime(pb)}` : '');
-    if (ts !== raceTimeSig) { raceTimeSig = ts; ui.rTime.textContent = ts; }
+  if (!S.ui || document.body.classList.contains("hud-hidden")) {
+    ui.map.classList.add("off"), ui.rope.classList.add("off");
+    return;
   }
-  draw(L.map(x => x.p).concat(m.pos), R0, B.deepest > R0 * 1000 * .02, m, L.map(x => x.d).concat(B.depth), key, Lcur.idx);
+  let show = live() && (B.depth > 6 || B.rope && B.deepest > 6), done = B.done;
+  ui.map.classList.toggle("off", !(show || done));
+  let out = canRope(), low = !out && (lowT = (lowT ?? 0) - dt) < 0 ? (lowT = 0.5, lowO = JT.lowest()) : out ? lowO = null : lowO;
+  if (ui.rope.classList.toggle("off", !low || !!B.rope), document.body.classList.toggle("burrow", out), low) {
+    let k = label("impulse 9", "9"), t = `DIVE ${metres(low.d)}`;
+    ui.key.textContent !== k && (ui.key.textContent = k);
+    let w = ui.rope.lastElementChild;
+    w.textContent !== t && (w.textContent = t);
+  }
+  if (ui.map.classList.contains("off") || (mapT -= dt) > 0) return;
+  mapT = 0.08;
+  let m = S.man, n = B.note, key = S.F.b?.key || "earth";
+  planetLayers(key);
+  let frac = FL.layerProgress(B.depth), Lcur = layerAt(key, frac.frac), layerTag = WD.activeDrill(), d = frac.idx >= 6 && frac.idx < 9, p = frac.idx === 9, n2 = n ? n.text : B.sparking > 0.25 ? `\u26A1 BREAKING INTO L${Math.min(10, frac.idx + 2)}!` : B.pulling > 0.25 ? "\u25BC GRAVITY PULL-DOWN" : `L${frac.idx + 1}/10 \xB7 ${Lcur.short}`;
+  if (ui.head.textContent = n2, ui.head.style.color = n ? "#ffce54" : B.sparking > 0.25 ? "#ffe878" : B.pulling > 0.25 ? "#38f0ff" : p ? "#ff4b4b" : d ? "#ff8240" : "#eaf6ff", ui.map.classList.toggle("flash", !!n || B.sparking > 0.35), !show) {
+    ui.depth.textContent = metres(done.km * 1e3), ui.speed.textContent = "", ui.rig.textContent = done.name, ui.way.textContent = "", draw(done.pts, done.R, true, null, null, key, 9);
+    return;
+  }
+  let g = Math.round(clamp(frac.frac * 100, 0, 100));
+  ui.depth.textContent = `\u25BC ${metres(B.depth)} (${g}%)`, ui.speed.textContent = B.drill ? `${metres(B.drill.speed)}/s` : "", ui.rig.textContent = `${layerTag.mk} ${layerTag.name}` + (layerTag.pull ? " \xB7 PULL" : "");
+  let y = B.trail, v = 0;
+  for (let L = 1; L < y.length; L++) v += y[L].p.distanceTo(y[L - 1].p);
+  y.length && (v += y.at(-1).p.distanceTo(m.pos));
+  let w2 = y[Math.max(0, y.length - 4)]?.p;
+  if (w2) {
+    let x = arrow(w2);
+    ui.way.innerHTML = `<i style="transform:rotate(${x.a | 0}deg)">\u2191</i> EXIT ${metres(v * 1e3)}`;
+  } else ui.way.textContent = "";
+  let M = S.F.b.R, A = y.length && y[0].p.dot(m.pos) < 0, S2 = A ? B.depth : m.pos.length() * 1e3;
+  ui.goal.textContent = frac.idx < 9 ? `NEXT L${frac.idx + 2}: ${metres(frac.distToNextM)}` : "\u2622 CORE NUKE", ui.loot.textContent = `${A ? "EXIT" : "CORE"} ${metres(S2)}`, ui.bar.style.width = `${g}%`, draw(y.map((x) => x.p).concat(m.pos), M, B.deepest > M * 1e3 * 0.02, m, y.map((x) => x.d).concat(B.depth), key, frac.idx);
 }
 // the map: renders ALL 10 unique planet layers (from layers.js) in BOTH whole-planet cross-section (10 concentric rings + crimson nuke core) and zoomed-in view (10 stacked horizontal strata bands + nuke dot)
 function draw(P, R0, whole, you, depth, bodyKey = S.F.b?.key, curIdx = 0) {
@@ -306,30 +344,31 @@ function draw(P, R0, whole, you, depth, bodyKey = S.F.b?.key, curIdx = 0) {
 }
 // ----------------------------------------------------------------
 export function init(w) {
-  world = w; try { B.best = +localStorage.getItem(BEST) || 0; } catch { }
-  const css = document.createElement('style'); css.textContent = `#bdark{position:fixed;inset:0;pointer-events:none;opacity:0;--edge:24,12,4;background:radial-gradient(ellipse 72% 66% at 50% 52%,rgba(var(--edge),0) 28%,rgba(var(--edge),.72) 72%,rgba(var(--edge),.97) 100%)}
+  world = w;
+  try {
+    B.best = +localStorage.getItem(BEST) || 0;
+  } catch {
+  }
+  let css = document.createElement("style");
+  css.textContent = `#bdark{position:fixed;inset:0;pointer-events:none;opacity:0;--edge:24,12,4;background:radial-gradient(ellipse 72% 66% at 50% 52%,rgba(var(--edge),0) 28%,rgba(var(--edge),.72) 72%,rgba(var(--edge),.97) 100%)}
 body:has(#bmap:not(.off)) #axes{visibility:hidden}
-#bmap{position:fixed;right:var(--pad);top:12px;width:204px;z-index:3;pointer-events:none;background:rgba(5,11,20,.84);border:1px solid var(--line2);border-radius:6px;padding:7px 8px 8px;font:600 9.5px/1.35 "JetBrains Mono",monospace;color:#bcd7e8}
-#bmap header{font-weight:800;letter-spacing:.12em;color:#eaf6ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px}#bmap.flash header{color:#ffce54;animation:bflash .34s steps(2,end) 4}@keyframes bflash{50%{opacity:.15}}
-#bmap .d{display:flex;justify-content:space-between;align-items:baseline;margin:1px 0 4px}#bmap .d b{font-size:20px;line-height:1.1;color:#eaf6ff;font-weight:800;font-variant-numeric:tabular-nums}#bmap .d span{color:#f9a46a;font-size:10px}
-#bmap canvas{display:block;width:186px;height:150px;border-radius:4px;background:#0a1b2b}#bmap .w{margin-top:4px;color:#56f09a;font-weight:800;min-height:13px;font-size:10px}#bmap .w i{display:inline-block;font-style:normal;font-size:13px;line-height:11px}
-#bmap u{display:block;height:4px;margin:4px 0 3px;background:#16344d;border-radius:2px;text-decoration:none}#bmap u i{display:block;height:100%;width:0;border-radius:2px;background:linear-gradient(90deg,#34d6f4,#f26822,#ff1e1e)}#bmap .f{display:flex;flex-wrap:nowrap;justify-content:space-between;gap:0 6px;color:#9dbdd0;white-space:nowrap;font-size:9px}#bmap .f span+span{color:#ffce54}
-#drace{position:fixed;right:var(--pad,14px);top:284px;left:auto;transform:none;z-index:3;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:4px;font:800 9px "JetBrains Mono",monospace;color:#cfe4f1;text-shadow:0 1px 4px #000}
-#drace .trk{position:relative;width:8px;height:146px;border-radius:4px;background:linear-gradient(180deg,#56f09a 0%,#34d6f4 25%,#f26822 70%,#ff1e1e 100%);opacity:.95;border:1px solid rgba(255,255,255,.22);box-shadow:0 0 10px rgba(0,0,0,.65)}
-#drace .trk::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(180deg,transparent 0 13.6px,rgba(0,0,0,.55) 13.6px 14.6px);border-radius:3px}
-#drace .trk i{position:absolute;left:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;border:2px solid #04101a;box-shadow:0 0 6px rgba(0,0,0,.85)}
-#drace .trk i.me{width:13px;height:13px;margin:-6.5px 0 0 -6.5px;background:#ff4fa3;border-color:#fff;z-index:2}
-#drace .trk i span{position:absolute;right:15px;left:auto;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:8.5px;color:#eaf6ff;background:rgba(4,10,18,.68);padding:0 4px;border-radius:3px}
-#drace .tm{font-size:9px;color:#ffce54;font-variant-numeric:tabular-nums;white-space:nowrap;background:rgba(4,10,18,.55);padding:1px 4px;border-radius:3px}
-#rope{position:fixed;left:50%;bottom:68px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:8px;padding:7px 14px;font:800 11px "JetBrains Mono",monospace;letter-spacing:.14em;color:#fff;background:rgba(242,104,34,.92);border:1px solid #ffb079;border-radius:6px;box-shadow:0 3px 0 #8a3509,0 6px 18px rgba(0,0,0,.5);cursor:pointer;white-space:nowrap}#rope kbd{font:inherit;letter-spacing:0;min-width:20px;text-align:center;background:rgba(0,0,0,.3);border-radius:3px;padding:0 4px}
-body.hud-minimal #drace,body.hud-hidden #bmap,body.hud-hidden #drace,body.hud-hidden #rope{display:none!important}
-body:not(.touch):has(#rope:not(.off)) #under-hint{bottom:30px}.touch #rope{bottom:auto;top:96px}.touch #rope kbd{display:none}.touch #bmap{top:138px;right:auto;left:10px;width:152px;padding:5px}.touch #bmap canvas{width:140px;height:100px}.touch #bmap .d b{font-size:16px}.touch #bmap .f{display:none}.touch #drace{display:none}
-@media(max-height:660px){#bmap canvas{height:112px}#drace{top:246px}#drace .trk{height:110px}}`; document.head.append(css);
-  const dk = Object.assign(document.createElement('div'), { id: 'bdark' }); document.querySelector('#gl').after(dk);
-  const el = Object.assign(document.createElement('div'), { id: 'bmap', className: 'off' }); el.innerHTML = '<header></header><div class="d"><b></b><span></span></div><canvas width="372" height="300"></canvas><div class="w"></div><u><i></i></u><div class="f"><span></span><span></span></div>';
-  const rc = Object.assign(document.createElement('div'), { id: 'drace', className: 'off' }); rc.innerHTML = '<span>L1</span><div class="trk"></div><span>NUKE</span><div class="tm">00:00</div>';
-  const rp = Object.assign(document.createElement('button'), { id: 'rope', className: 'off' }); rp.innerHTML = '<kbd>9</kbd><span>DIVE BACK DOWN</span>'; rp.dataset.a = 'rope'; rp.addEventListener('pointerdown', e => e.stopPropagation()); document.body.append(el, rc, rp);
-  const q = s => el.querySelector(s), f = el.querySelectorAll('.f span'); ui = { dark: dk, map: el, race: rc, rBar: rc.querySelector('.trk'), rTime: rc.querySelector('.tm'), rope: rp, key: rp.querySelector('kbd'), head: q('header'), depth: q('.d b'), speed: q('.d span'), cv: q('canvas'), g: q('canvas').getContext('2d'), way: q('.w'), bar: q('u i'), goal: f[0], loot: f[1] };
-  WD.init(w); FK.init(w); FL.init(w); JT.init(M.hud); DH.init(w.scene, w.hide, () => window.AX?.action('hooktap'));
+#bmap{position:fixed;right:var(--pad);top:12px;width:214px;z-index:6;pointer-events:none;background:rgba(5,11,20,.88);border:1px solid rgba(52,214,244,.34);border-radius:7px;padding:8px 9px 9px;font:600 9.5px/1.35 "JetBrains Mono",monospace;color:#bcd7e8;box-shadow:0 8px 26px rgba(0,0,0,.62)}
+#bmap header{font-weight:800;letter-spacing:.1em;color:#eaf6ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px}#bmap.flash header{color:#ffce54;animation:bflash .34s steps(2,end) 4}@keyframes bflash{50%{opacity:.25}}
+#bmap .d{display:flex;justify-content:space-between;align-items:baseline;margin:2px 0 2px}#bmap .d b{font-size:17px;line-height:1.1;color:#eaf6ff;font-weight:800;font-variant-numeric:tabular-nums}#bmap .d span{color:#ffae5c;font-size:10px;font-weight:800}
+#bmap .rig{font-size:9px;color:#62e8ff;letter-spacing:.06em;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bmap canvas{display:block;width:194px;height:148px;border-radius:4px;background:#071320;border:1px solid rgba(52,214,244,.16)}#bmap .w{margin-top:4px;color:#56f09a;font-weight:800;min-height:13px;font-size:9.5px}#bmap .w i{display:inline-block;font-style:normal;font-size:12px;line-height:11px}
+#bmap u{display:block;height:5px;margin:4px 0 4px;background:#10263a;border-radius:3px;text-decoration:none;overflow:hidden}#bmap u i{display:block;height:100%;width:0;border-radius:3px;background:linear-gradient(90deg,#34d6f4,#f26822,#ff1e1e)}#bmap .f{display:flex;flex-wrap:nowrap;justify-content:space-between;gap:0 6px;color:#9dbdd0;white-space:nowrap;font-size:9px}#bmap .f span:first-child{color:#8ae6ff;font-weight:700}#bmap .f span+span{color:#ff9470;font-weight:700}
+#rope{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:8px;padding:7px 14px;font:800 11px "JetBrains Mono",monospace;letter-spacing:.14em;color:#fff;background:rgba(242,104,34,.92);border:1px solid #ffb079;border-radius:6px;box-shadow:0 3px 0 #8a3509,0 6px 18px rgba(0,0,0,.5);cursor:pointer;white-space:nowrap}#rope kbd{font:inherit;letter-spacing:0;min-width:20px;text-align:center;background:rgba(0,0,0,.3);border-radius:3px;padding:0 4px}
+body.hud-hidden #bmap,body.hud-hidden #rope{display:none!important}
+.touch #rope{bottom:auto;top:96px}.touch #rope kbd{display:none}.touch #bmap{top:138px;right:auto;left:10px;width:156px;padding:5px}.touch #bmap canvas{width:144px;height:102px}.touch #bmap .d b{font-size:14px}.touch #bmap .f{display:none}
+@media(max-height:660px){#bmap canvas{height:112px}}`, document.head.append(css);
+  let dk = Object.assign(document.createElement("div"), { id: "bdark" });
+  document.querySelector("#gl").after(dk);
+  let el = Object.assign(document.createElement("div"), { id: "bmap", className: "off" });
+  el.innerHTML = '<header></header><div class="d"><b></b><span></span></div><div class="rig"></div><canvas width="388" height="296"></canvas><div class="w"></div><u><i></i></u><div class="f"><span></span><span></span></div>';
+  let rp = Object.assign(document.createElement("button"), { id: "rope", className: "off" });
+  rp.innerHTML = "<kbd>9</kbd><span>DIVE BACK DOWN</span>", rp.dataset.a = "rope", rp.addEventListener("pointerdown", (e) => e.stopPropagation()), document.body.append(el, rp);
+  let q = (s) => el.querySelector(s), f = el.querySelectorAll(".f span");
+  ui = { dark: dk, map: el, rope: rp, key: rp.querySelector("kbd"), head: q("header"), depth: q(".d b"), speed: q(".d span"), rig: q(".rig"), cv: q("canvas"), g: q("canvas").getContext("2d"), way: q(".w"), bar: q("u i"), goal: f[0], loot: f[1] }, WD.init(w), FK.init(w), FL.init(w), JT.init(M.hud), DH.init(w.scene, w.hide, () => window.AX?.action("hooktap"));
 }
 export const spare = () => { const g = new THREE.Group(); g.add(WD.spare(), FK.spare()); return g; };          // for warm.js

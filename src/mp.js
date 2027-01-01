@@ -16,24 +16,119 @@ export function connect() {                                 // runs from page lo
 const again = () => document.hidden ? addEventListener('visibilitychange', again, { once: true }) : (ws?.readyState > 1 && connect());          // a tab nobody looks at is thrown out after three minutes. It comes back when you do, not every three minutes
 export function leave() { mp.off = 1; ws?.close(); } export function back() { if (!mp.off) return false; mp.off = 0; wait = 1000; connect(); return true; }          // disconnect and reconnect in the console
 export function enter(name) { wantName = name; if (mp.open) tx({ t: 'hi', name }); }
+function cleanName(e) {
+  return String(e ?? "").normalize("NFKC").replace(/[^\p{L}\p{N} _.\-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 16).trim();
+}
+function rename(e) {
+  let t = cleanName(e);
+  return t ? (setName(t), wantName = t, mp.me && (mp.me.name = t), mp.open && mp.on && tx({ t: "rename", name: t }), sys(`Your name is now ${t}.`, mp.me?.c || "#34d6f4"), onList(), t) : null;
+}
 
 export function init(h, w, s, cb) { hud = h; world = w; ship = s; onList = cb; FF.init(); world.scene.add(grp); mpx.ships = ships; mpx.foot = foot; mpx.hulls = hulls; mpx.parked = A.parked; mpx.steal = A.steal; mpx.waveSave = (b, st) => tx({ t: 'wstate', b, st }); mpx.waveLoad = b => tx({ t: 'wask', b }); mpx.close = k => { for (const o of mp.others.values()) if (o.s && !o.away && o.d < k && !out3(o)) return true; return false; }; mpx.fire = (p, d, w, r, x, v) => { M.pilot.shot(w); if (mp.others.size || mpx.drones().length) tx({ t: 'fire', w, r, x: x || 0, v: v && v.lengthSq() > 1 ? v.toArray().map(x => +x.toFixed(1)) : undefined, p: p.toArray().map(x => +x.toFixed(7)), d: d.toArray().map(x => +x.toFixed(4)) }); }; mpx.hit = (id, w, n, s, d) => tx({ t: 'hit', id, w, n, s: s ? 1 : 0, k: d ? d.toArray().map(x => +x.toFixed(3)) : undefined }); mpx.self = A.harm; mpx.pilot = id => mp.others.get(id); }
 function add(i) { const o = { ...i, T: new Track(), body: null, relS: new V(), manS: new V(), galV: new V(), gal: null, wq: new QU(), mwq: new QU(), pos: new V(), q: new QU(), man: new V(), mq: new QU(), s: null, seen: performance.now(), rel: new V(), mrel: new V(), d: 1e40, md: 1e40 }; tk = 0; mp.others.set(i.id, o); return o; }
 function drop(o) { if (o.ship) { o.ship.root.removeFromParent(); o.ship.dispose(); } o.pilot?.dispose(); mp.others.delete(o.id); if (S.target?.pilot === o.id) { S.ap = null; M.setTarget(null, 1); } }
 const where = o => { const b = o.s && body(o.s[1]); return b ? (o.s[3] === 1 || o.s[3] === 2 ? 'on ' : 'near ') + b.name : 'somewhere out there'; }; export { where };
 function got(m) {
-  const now = performance.now(); switch (m.t) {
-    case 'n': mp.n = m.n; onList(); break;
-    case 'dig': case 'digs': case 'fix': DG.got(m); break; case 'wstate': mpx.waveGot?.(m.b, m.st); break; case 'core': mp.core?.(m); break; case 'boom': IM.remote(m); break; case 'rip': case 'ripno': case 'gone': case 'gones': case 'back': mpx.rip?.(m); break; case 'wdrop': case 'wdrops': case 'wtook': AR.got(m); break; case 'base': case 'bases': case 'unbase': case 'based': OP.got(m); break;
-    case 'you': FF.reset(); DG.fresh(); AR.fresh(); OP.fresh(); if (!mp.me) snd.chime(); mp.me = m; mp.on = true; S.god = S.noclip = 0; reset(i => i.lock); for (const o of [...mp.others.values()]) drop(o); m.list.forEach(add); A.A.king = m.king || 0; A.A.best = m.best || {}; A.A.pts = 0; sys(m.list.length ? `You joined as ${m.name}. ${m.list.length} other pilot${m.list.length > 1 ? 's' : ''} out here.` : `You joined as ${m.name}. You are the first one out here.`, m.c); if (!m.list.length) sys(touch ? 'CHAT talks to everyone who joins.' : `Press ${label('messagemode')} to talk to everyone who joins.`); onList(); break;
-    case 'join': if (!mp.others.has(m.id)) add(m); sys(`${m.name} joined`, m.c); snd.chime(); onList(); break;
-    case 'leave': { const o = mp.others.get(m.id); if (o) { sys(`${o.name} left`, o.c); snd.play('leave', .4); drop(o); } onList(); break; }
-    case 'ss': for (const id in m.s) { const o = mp.others.get(+id); if (o?.T.push(m.s[id], now, convert)) { o.seen = now; o.s ||= m.s[id]; } } break;
-    case 'fire': { const o = mp.others.get(m.id); if (!o || S.F.b.key !== o.s?.[1]) break; const p = new V(...m.p), d = new V(...m.d); if (S.F.rot !== !!o.s[2]) break; let from = null; if (m.w !== 8 && o.pilot?.root.parent && o.pilot.gun?.visible) { const g = o.pilot.gun; g.updateWorldMatrix(true, false); from = g.userData.hold.muzzle.clone().applyMatrix4(g.matrixWorld).multiplyScalar(.001); toF(from, from).add(M.camF); } o.pilot?.shot(m.w | 0); M.gun.other(p, d, m.id, from, m.w | 0, m.r | 0, m.x | 0, m.v ? new V(...m.v) : null); break; }
-    case 'hp': A.struck(m.hp); if (m.k && S.mode === 'WALK' && !S.hop) push(S.man, t1.set(...m.k), S.F.b.g || 1); break;
-    case 'ok': break;
-    case 'car': case 'cboom': case 'chit': case 'star': mpx.street?.(m); break; case 'asked': case 'friends': FF.got(m); break; case 'front': case 'fev': case 'strike': FR.got(m); break;
-    default: A.got(m); if (m.t === 'tag') onList();
+  let now = performance.now();
+  switch (m.t) {
+    case "n":
+      mp.n = m.n, onList();
+      break;
+    case "dig":
+    case "digs":
+    case "fix":
+      DG.got(m);
+      break;
+    case "wstate":
+      mpx.waveGot?.(m.b, m.st);
+      break;
+    case "core":
+      mp.core?.(m);
+      break;
+    case "boom":
+      IM.remote(m);
+      break;
+    case "rip":
+    case "ripno":
+    case "gone":
+    case "gones":
+    case "back":
+      mpx.rip?.(m);
+      break;
+    case "wdrop":
+    case "wdrops":
+    case "wtook":
+      AR.got(m);
+      break;
+    case "base":
+    case "bases":
+    case "unbase":
+    case "based":
+      OP.got(m);
+      break;
+    case "you":
+      FF.reset(), DG.fresh(), AR.fresh(), OP.fresh(), mp.me || snd.chime(), mp.me = m, mp.on = true, S.god = S.noclip = 0, reset((n) => n.lock);
+      for (let n of [...mp.others.values()]) drop(n);
+      m.list.forEach(add), A.A.king = m.king || 0, A.A.best = m.best || {}, A.A.pts = 0, sys(m.list.length ? `You joined as ${m.name}. ${m.list.length} other pilot${m.list.length > 1 ? "s" : ""} out here.` : `You joined as ${m.name}. You are the first one out here.`, m.c), m.list.length || sys(touch ? "CHAT talks to everyone who joins." : `Press ${label("messagemode")} to talk to everyone who joins.`), onList();
+      break;
+    case "join":
+      mp.others.has(m.id) || add(m), sys(`${m.name} joined`, m.c), snd.chime(), onList();
+      break;
+    case "rename": {
+      if (mp.me && m.id === mp.me.id) mp.me.name = m.name, setName(m.name);
+      else {
+        let n = mp.others.get(m.id);
+        n && (n.name = m.name, sys(`${m.old || "A pilot"} is now ${m.name}`, n.c));
+      }
+      onList();
+      break;
+    }
+    case "leave": {
+      let n = mp.others.get(m.id);
+      n && (sys(`${n.name} left`, n.c), snd.play("leave", 0.4), drop(n)), onList();
+      break;
+    }
+    case "ss":
+      for (let n in m.s) {
+        let o = mp.others.get(+n);
+        o?.T.push(m.s[n], now, convert) && (o.seen = now, o.s ||= m.s[n]);
+      }
+      break;
+    case "fire": {
+      let n = mp.others.get(m.id);
+      if (!n || S.F.b.key !== n.s?.[1]) break;
+      let o = new V(...m.p), i = new V(...m.d);
+      if (S.F.rot !== !!n.s[2]) break;
+      let s = null;
+      if (m.w !== 8 && n.pilot?.root.parent && n.pilot.gun?.visible) {
+        let a = n.pilot.gun;
+        a.updateWorldMatrix(true, false), s = a.userData.hold.muzzle.clone().applyMatrix4(a.matrixWorld).multiplyScalar(1e-3), toF(s, s).add(M.camF);
+      }
+      n.pilot?.shot(m.w | 0), M.gun.other(o, i, m.id, s, m.w | 0, m.r | 0, m.x | 0, m.v ? new V(...m.v) : null);
+      break;
+    }
+    case "hp":
+      A.struck(m.hp), m.k && S.mode === "WALK" && !S.hop && push(S.man, t1.set(...m.k), S.F.b.g || 1);
+      break;
+    case "ok":
+      break;
+    case "car":
+    case "cboom":
+    case "chit":
+    case "star":
+      mpx.street?.(m);
+      break;
+    case "asked":
+    case "friends":
+      FF.got(m);
+      break;
+    case "front":
+    case "fev":
+    case "strike":
+      FR.got(m);
+      break;
+    default:
+      A.got(m), m.t === "tag" && onList();
   }
 }
 // ---------------------------------------------------------------- where things are
@@ -82,3 +177,4 @@ export function labels(hud, proj, hidden, px, py) {          // name tags. Gives
   for (const o of mp.others.values()) { if (!o.s || !o.near || o.d > 1e30 || o.dead > performance.now()) continue; const r = o.near, d = r.length(); if (d > 2 && (S.mode === 'WALK' || S.mode === 'EVA' || S.stand)) continue; if (d > 3e9) continue; const p = proj(d < .06 ? t4.copy(r).addScaledVector(t2.copy(Y).applyQuaternion(o.mode >= 2 ? o.mwq : o.wq), o.mode >= 2 ? .0021 : .0042) : r); if (!p) continue; if (d > .5 && hidden(r, d, null)) continue; const say = bubble.get(o.id); if (say && d < .4) { if (performance.now() - say.t > 6500) bubble.delete(o.id); else talk(hud, p[0], p[1] - (d > .012 ? 28 : 21), say.m); } if (S.mode === 'WALK' && o.body === S.F.b && (S.under > 3 || o.mode === 2 && o.deep > 3)) continue;          /* find.js writes the name of whoever is under the ground */ const oc = FR.F.on && FR.F.st && o.mode >= 2 ? FR.F.mates.has(o.id) ? '#56f09a' : '#ff6a5a' : o.c, tx = `${A.A.king === o.id ? '\u2605 ' : ''}${o.name}${o.away ? ' (away)' : ''}${o.stars && o.body?.key === 'earth' ? '  ' + '\u2605'.repeat(o.stars) : ''}${FF.friends.has(o.id) ? '  \u00b7 friend' : ''}`, h = Math.hypot(p[0] - px, p[1] - py); if (h < hd) { hd = h; hit = o; } if (S.target?.pilot === o.id && d > .012) continue; if (d > .012) hud.tick(p[0], p[1], d < 1 ? 5 : 6, oc, .95); hud.text(p[0], p[1] - (d > .012 ? 12 : 4), d < .012 ? tx : `${tx}  ${F.dist(d)}`, { c: 1, f: oc, w: 700, s: 12, force: d < 5e4 }); }
   return hit;
 }
+export { rename };

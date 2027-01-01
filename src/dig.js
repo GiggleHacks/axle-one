@@ -73,7 +73,7 @@ function masks(W) { const t0 = now(); let late = 0;                             
 const ROCK = { earth: [[.20, .13, .08], [.15, .14, .135], [1, .62, .15]], mars: [[.34, .13, .06], [.16, .075, .05], [.2, .75, 1]], moon: [[.17, .17, .17], [.075, .075, .08], [.35, .8, 1]], mercury: [[.17, .15, .135], [.08, .07, .065], [1, .55, .15]], venus: [[.34, .2, .09], [.14, .075, .04], [1, .35, .1]], io: [[.45, .38, .12], [.2, .1, .04], [1, .4, .08]], titan: [[.26, .15, .05], [.1, .07, .05], [.4, 1, .5]] }, ICE = [[.42, .55, .66], [.2, .33, .46], [.3, .9, 1]], ORE = [[1, .62, .15], [.2, .85, 1], [.75, .3, 1], [.3, 1, .45], [1, .25, .3]];
 const rockOf = (b, al) => ROCK[b.key] || (al && (al[0] + al[1] + al[2]) / 3 > .45 ? ICE : [(al || [.3, .28, .26]).map(x => .5 * x + .09), (al || [.2, .2, .2]).map(x => .16 * x + .05), ORE[[...b.key].reduce((s, c) => s + c.charCodeAt(0), 0) % 5]]);
 function shader() {
-  return new THREE.ShaderMaterial({ uniforms: { uDetT: { value: detTex }, uQ: { value: new THREE.Matrix3() }, uSun: { value: new V(0, 1, 0) }, uUp: { value: new V(0, 1, 0) }, uSunC: { value: new V() }, uSkyC: { value: new V() }, uTop: { value: new V() }, uA: { value: new V() }, uB: { value: new V() }, uOre: { value: new V() }, uR: { value: 1e6 }, uHeat: { value: 0 }, uExp: { value: 1 }, uFill: { value: .5 }, uCave: { value: new V() }, uFog: { value: new THREE.Vector4(0, 0, 0, 0) }, uFoot: { value: new THREE.Vector4() }, uFlash: { value: new THREE.Vector4() }, uTime: { value: 0 }, uFogD: { value: 0 }, uFogC: { value: new V() }, uScale: { value: 1 }, uRing: { value: 0 }, uRingC: { value: new V() }, uFloodP: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uHaze: { value: 0 }, ...TORCH, ...GLOW }, vertexShader: `#include <common>
+  return new THREE.ShaderMaterial({ uniforms: { uDetT: { value: detTex }, uQ: { value: new THREE.Matrix3() }, uSun: { value: new V(0, 1, 0) }, uUp: { value: new V(0, 1, 0) }, uSunC: { value: new V() }, uSkyC: { value: new V() }, uTop: { value: new V() }, uA: { value: new V() }, uB: { value: new V() }, uOre: { value: new V() }, uR: { value: 1e6 }, uHeat: { value: 0 }, uExp: { value: 1 }, uFill: { value: 0.5 }, uCave: { value: new V() }, uFog: { value: new THREE.Vector4(0, 0, 0, 0) }, uFoot: { value: new THREE.Vector4() }, uFlash: { value: new THREE.Vector4() }, uTime: { value: 0 }, uFogD: { value: 0 }, uFogC: { value: new V() }, uScale: { value: 1 }, uRing: { value: 0 }, uRingC: { value: new V() }, uFloodP: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uHaze: { value: 0 }, ...TORCH, ...GLOW }, vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
 attribute vec3 aP, aL; varying vec3 vP, vB, vR, vL;
 void main(){ vP = aP; vB = normal; vL = aL; vec4 mv = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*mv; vR = (vec4(mv.xyz,0.)*viewMatrix).xyz;
@@ -99,7 +99,14 @@ void main(){
   if(uNV > .01){ L += uNV*.45*(vec3(.085,.095,.09) + vec3(.32,.34,.32)*(max(dot(N,-rd),0.)*.6+.4)/(1.+dm*dm*.00018)); }
   if(uFlash.w > 0.){ vec3 k = uFlash.xyz - vR; float ld = length(k); L += vec3(1.,.52,.2)*uFlash.w*max(dot(N,k/max(ld,.01))*.7+.3,0.)/(1.+ld*ld*.02); }
   if(uFoot.w > 0.){ vec3 k = vR-uFoot.xyz; float up = dot(k,uUp), r = length(k-uUp*up); L *= 1.-.62*(1.-smoothstep(.12,.55,r))*smoothstep(-1.2,-.0,up)*step(up,.4); }
-  vec3 o = col*L*uExp + uOre*vein*(.05+.09*sin(uTime*1.3+vP.x*.4+vP.z*.3)*.5) + heat*(vec3(1.9,.5,.07)*crack*1.15 + vec3(.05,.011,.003)); float gl = pow(max(dot(N,normalize(uSun-rd)),0.),24.)*vL.x; o += uSunC*gl*.035;
+  vec3 o = col*L*uExp + uOre*vein*(.06+.11*sin(uTime*1.3+vP.x*.4+vP.z*.3)*.5) + heat*(vec3(2.4,.62,.08)*crack*1.35 + vec3(.035,.006,.001));
+  // Micro-wetness & mineral specular sheen from headlamp/sun/cavern bounce + crevice AO darkening for realistic geological rock!
+  float ao = clamp(.58 + .42 * (v + .35), .42, 1.15);
+  o *= ao;
+  float wet = clamp(.28 + .42 * smoothstep(.15, .65, f.w + a.w + .3), .12, .72);
+  float gl = pow(max(dot(N,normalize(uSun-rd)),0.),28.)*vL.x;
+  float headSpec = pow(max(dot(N,-rd),0.), 26.) * wet * (.12 + .32 * uFill) / (1. + dm*dm*.004/(uScale*uScale));
+  o += uSunC*gl*.065 + vec3(.75,.86,.98)*headSpec*uExp;
   o = mix(o, uFog.rgb, 1.-exp(-dm*uFog.w));
   if(uRing > 0.){ float g = log(max(dep,1.))*55. + b.w*1.4; o += uRingC*uRing*pow(max(0.,sin(g)),24.)*(.75+.25*sin(uTime*5.-g*2.))*(1.-smoothstep(.25,.9,fwidth(g))); }          // bands of light round a burrow, closer together the higher up: you see how fast you go
   float fd = dm*uFogD; o = mix(uFogC, o, exp(-fd*fd));
@@ -146,12 +153,16 @@ function speed(m, from, dt) {                          // in a cavern the size o
   if (!m.air || S.under < 60 || D.calm?.(m.pos)) return; const d = t3.copy(m.pos).sub(from), l = d.length(), s = l / dt; if (s < .0004 || l === 0) return; d.divideScalar(l); const p = t2.copy(m.pos).addScaledVector(t1.copy(m.pos).normalize(), .0009).clone(), far = room(p, d) - .002; if (far < .15) return; const want = Math.min(s * (1 + (far - .15) / .15), far * .6); if (want > s) m.pos.addScaledVector(d, (want - s) * dt);
 }
 // ---------------------------------------------------------------- blowing things up
-const deepAt = p => { const P = world.planets.get(S.F.b); return P ? P.terrain(p) - p.length() : 0; }, dry = p => !S.sea && !(S.F.b.key === 'earth' && M.near.sea && P0(p) - S.F.b.R < .0012 && deepAt(p) < .002), P0 = p => world.planets.get(S.F.b).terrain(p);
+const deepAt = p => { const P = world.planets.get(S.F.b); return P ? P.terrain(p) - p.length() : 0; }, dry = (p) => S.sea || !(S.F.b.key === "earth" && M.near.sea && P0(p) - S.F.b.R < 12e-4 && deepAt(p) < 2e-3), P0 = p => world.planets.get(S.F.b).terrain(p);
 export const bigAt = (k, p) => sizeAt(k, deepAt(p));        // km
 // my own shot went off at p, flying along d. k: which gun, see SIZE in carve.js. Says how big the hole is in km, 0 if there is none
 export function blast(p, d, k, scale = 1) {
-  if (!S.F.rot || S.F.b !== S.nav || S.F.b.type === 'star' || !M.solid(S.F.b) || !world.planets.get(S.F.b)) return 0; D.shot?.(p, k); const deep = deepAt(p), r0 = D.size?.(S.F.b, p, k, deep) ?? (D.core?.(S.F.b, p, k, deep) ?? sizeAt(k, deep) / (D.hard?.(S.F.b, deep * 1000) || 1)) * scale, r = r0 * (D.soft?.(S.F.b, p, r0) ?? 1), c = p.clone().addScaledVector(d, r * .25), g = deep > -r * .8 && dry(p) && !(keep(S.F.b, c)) ? 1 : 0, town = RU.reach(c, r) || GA.reach(c, r) || NYC.reach(c, r) ? 2 : 0; if (!r || !g && !town) return 0; const e = [+c.x.toFixed(6), +c.y.toFixed(6), +c.z.toFixed(6), +(r * 1000).toFixed(2), 1 + Math.floor(R() * 99999), g | town];
-  D.own.add(e); hitWorld(S.F.b, e, true); if (mp.on) tx({ t: 'dig', d: e }); if (g) D.onBlast?.(c, r, deep * 1000); return g ? r : 0;
+  if (!S.F.rot || S.F.b !== S.nav || !M.solid(S.F.b) || !world.planets.get(S.F.b)) return 0;
+  D.shot?.(p, k);
+  let deep = deepAt(p), s = D.size?.(S.F.b, p, k, deep) ?? (D.core?.(S.F.b, p, k, deep) ?? sizeAt(k, deep) / (D.hard?.(S.F.b, deep * 1e3) || 1)) * scale, r = s * (D.soft?.(S.F.b, p, s) ?? 1), c = p.clone().addScaledVector(d, r * 0.25), g = deep > -r * 0.8 && dry(p) && !keep(S.F.b, c) ? 1 : 0, town = RU.reach(c, r) || GA.reach(c, r) || NYC.reach(c, r) ? 2 : 0;
+  if (!r || !g && !town) return 0;
+  let e = [+c.x.toFixed(6), +c.y.toFixed(6), +c.z.toFixed(6), +(r * 1e3).toFixed(2), 1 + Math.floor(R() * 99999), g | town];
+  return D.own.add(e), hitWorld(S.F.b, e, true), mp.on && tx({ t: "dig", d: e }), g && D.onBlast?.(c, r, deep * 1e3), g ? r : 0;
 }
 // my own shot from a hand gun: glass breaks at once, a wall gives after a few hits in the same place. hard: how much one hit counts
 export function chip(p, d, hard) {
@@ -167,8 +178,10 @@ export function fix(b, cells, fx = true) {
 }
 // the drill (burrow.js): one link of a tunnel, c its middle and r its size, km. False: this ground is not to be dug
 export function bore(c, r) {
-  if (!S.F.rot || S.F.b !== S.nav || S.F.b.type === 'star' || !M.solid(S.F.b) || !world.planets.get(S.F.b) || !dry(c) || keep(S.F.b, c)) return false; if (deepAt(c) < -r * .8) return true;          // nothing there to take out: the drill is in the open
-  const e = [+c.x.toFixed(6), +c.y.toFixed(6), +c.z.toFixed(6), +(r * 1000).toFixed(2), TUBE + Math.floor(R() * 99999), 1]; hitWorld(S.F.b, e, false); if (mp.on) tx({ t: 'dig', d: e }); return true;
+  if (!S.F.rot || S.F.b !== S.nav || !M.solid(S.F.b) || !world.planets.get(S.F.b) || !dry(c) || keep(S.F.b, c)) return false;
+  if (deepAt(c) < -r * 0.8) return true;
+  let n = [+c.x.toFixed(6), +c.y.toFixed(6), +c.z.toFixed(6), +(r * 1e3).toFixed(2), TUBE + Math.floor(R() * 99999), 1];
+  return hitWorld(S.F.b, n, false), mp.on && tx({ t: "dig", d: n }), true;
 }
 // a ship went into a building at v m/s (p: where): it comes down. True when there was one to take
 export function ram(p, v) {
@@ -176,12 +189,14 @@ export function ram(p, v) {
   const e = [+p.x.toFixed(6), +p.y.toFixed(6), +p.z.toFixed(6), +r.toFixed(2), 1 + Math.floor(R() * 99999), 6]; D.own.add(e); hitWorld(S.F.b, e, true); if (mp.on) tx({ t: 'dig', d: e }); return true;          // 6: buildings, rammed
 }
 // a ship that hit the ground at speed (impact.js): a wide, shallow crater, and whatever stood there comes down. p: where it hit, w: crater radius in metres. onGround: false when it hit a roof
-export function crater(p, w, onGround = true) {
-  while (w > 60 && S.F.b && byKept(S.F.b, p, w)) w *= .75;          // a big one beside a place that stays whole: as big as fits
-  if (!S.F.rot || S.F.b !== S.nav || S.F.b.type === 'star' || !M.solid(S.F.b) || !world.planets.get(S.F.b) || keep(S.F.b, p, w)) return; const u = p.clone().normalize(), base = u.clone().multiplyScalar(Math.min(P0(p), p.length())), D = dish(w, u, 1 + Math.floor(R() * 99999));
-  const send = (c, r, what) => { const e = [+c.x.toFixed(6), +c.y.toFixed(6), +c.z.toFixed(6), +(r * 1000).toFixed(2), D.seed, what]; own.add(e); hitWorld(S.F.b, e, true); if (mp.on) tx({ t: 'dig', d: e }); };
-  if (onGround && dry(p)) send(u.clone().multiplyScalar(base.length() + D.lift), D.r, 1);
-  if (RU.reach(base, w / 1000) || GA.reach(base, w / 1000) || NYC.reach(base, w / 1000)) send(base, w / 1000, 2);
+export function crater(p, base, onGround = true) {
+  for (; base > 60 && S.F.b && byKept(S.F.b, p, base); ) base *= 0.75;
+  if (!S.F.rot || S.F.b !== S.nav || !M.solid(S.F.b) || !world.planets.get(S.F.b) || keep(S.F.b, p, base)) return;
+  let w = p.clone().normalize(), send = w.clone().multiplyScalar(Math.min(P0(p), p.length())), s = dish(base, w, 1 + Math.floor(R() * 99999)), a = (r2, c, r) => {
+    let u = [+r2.x.toFixed(6), +r2.y.toFixed(6), +r2.z.toFixed(6), +(c * 1e3).toFixed(2), s.seed, r];
+    own.add(u), hitWorld(S.F.b, u, true), mp.on && tx({ t: "dig", d: u });
+  };
+  onGround && dry(p) && a(w.clone().multiplyScalar(send.length() + s.lift), s.r, 1), (RU.reach(send, base / 1e3) || GA.reach(send, base / 1e3) || NYC.reach(send, base / 1e3)) && a(send, base / 1e3, 2);
 }
 function hitWorld(b, e, fx) {
   const W = open(b), here = b === S.F.b && S.F.rot, at = t3.set(e[0], e[1], e[2]).clone(), r = e[3] / 1000, far = at.distanceTo(S.mode === 'WALK' ? S.man.pos : S.pos) * 1000, soon = here && far < 900 + e[3] * 6, c = put(W, e, soon); if (b.key === 'earth') mend.hurt(e, Date.now()); if (e[5] & 10 && W.P) { RU.blast(W, e, fx); GA.hit(W, e, fx); NYC.blast(W, e, fx); } if (e[5] & 8) return; D.onhit?.(e, fx); if (e[5] & 4 && fx && here) D.smash?.(b, at, e[3]); if (here && fx && e[3] >= 5) SR.blast(at, e[4] >= ROUND && e[5] & 1 ? e[3] / 1.6 : e[3], 1, D.own.has(e));  if (soon && c && W.F.list.includes(c)) { c.job = 1; W.jobs.unshift({ c, k: 'make' }); if (e[3] < 20) work(W, low ? 2.5 : 4); } if (!c || !here) return;          // the first few milliseconds now, the rest in the next pictures

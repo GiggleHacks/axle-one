@@ -1,3 +1,5 @@
+import * as DEEP from './deep.js'; import * as TABP from './tabp.js';
+import { isTyping, blurName, toggle, isOpen, focusName, update, init, refresh } from './tabp.js'; import * as STALKER from './stalker.js'; import { drillProg, DRILLS, selectDrill } from './deep.js';
 // app.js v1.2 - loading, main loop, targeting, info cards, cockpit screens, sound mix
 import { TORCH } from './torchu.js'; import * as NV from './night.js'; import * as M from './main.js'; import { S, THREE, R, cam, toW, relTo, small, isPl, solid, env, touch, low, qs, VERSION } from './main.js';
 import * as EP from './ephem.js'; import { bodies, list, diff, dirOf, latOf, lonOf } from './ephem.js'; import { makeDetail, tex, net, Q } from './planet.js'; import { loadStars, cat } from './sky.js'; import { World, alignStars } from './world.js'; import { Near, albedo } from './near.js'; import { Sats } from './sats.js'; import { Ship, Cockpit } from './ship.js'; import { loadHands, Pilot } from './pilot.js'; import { loadRanger, newLook } from './ranger.js';
@@ -6,27 +8,257 @@ const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smo
 let world, near, ship, cock, pilot, sats, hud, offset = 0, started = false;
 
 // a key goes to the console, the menu, the map, the help window or the title screen first. True when one of them took it
-function firstLook(k, e) {
-  if (S.quit) return true; if (k === '`') { if (started || con.isOpen()) con.isOpen() ? con.close() : (hud.isOpen && hud.close(), con.open()); return true; } if (con.isOpen()) return true; if (k === 'f2' && started) { toggleMenu(); return true; } if (menuOpen()) { if (k === 'escape') toggleMenu(false); return true; } const does = c => parts(binds.get(k) || '').includes(c); if (hud.isOpen) { if (k === 'escape' || k === 'm' || does('map') || does('players')) hud.close(); return true; }
-  if (!started) { if (k === 'enter' || k === 'space') $('#go').click(); return true; } if (AR.AR.open) { if (k === 'escape' || does('borders') || does('arsenal')) AR.toggleDrawer(false); return true; } const h = $('#help'); if (!h.classList.contains('off') && (k === 'escape' || does('help'))) { h.classList.add('off'); return true; } return chat.isOpen();
+function firstLook(e, t) {
+  if (S.quit) return true;
+  if (e === "`") return (started || con.isOpen()) && (con.isOpen() ? con.close() : (hud.isOpen && hud.close(), con.open())), true;
+  if (con.isOpen()) return true;
+  if (isTyping()) return e === "escape" && blurName(true), true;
+  if (e === "f2" && started) return toggleMenu(), true;
+  if (menuOpen()) return e === "escape" && toggleMenu(false), true;
+  let k = (i) => parts(binds.get(e) || "").includes(i);
+  if (hud.isOpen) return (e === "escape" || e === "m" || k("map")) && hud.close(), true;
+  if (!started) return (e === "enter" || e === "space") && $("#go").click(), true;
+  if (e === "tab" && !chat.isOpen()) return toggle(), true;
+  if (e === "f3" && isOpen()) return focusName(), true;
+  if (AR.AR.open) return (e === "escape" || k("borders") || k("arsenal")) && AR.toggleDrawer(false), true;
+  let o = $("#help");
+  return !o.classList.contains("off") && (e === "escape" || k("help")) ? (o.classList.add("off"), true) : chat.isOpen();
 }
-function action(c) {                                       // the buttons on the screen, and the commands in console.js
-  if (chat.isOpen()) { if (/^(Key|Digit|Tab|Space|Enter|Back|Slash|Quote|Escape|Arrow)/.test(c)) return; chat.close(); if (c === 'chat') return; } if (hud.isOpen) { if (c === 'KeyM' || c === 'Tab' || c === 'players' || c === 'Escape') hud.close(); return; } if (!started) { if (c === 'Enter' || c === 'Space') $('#go').click(); return; } const h = $('#help'); if (!h.classList.contains('off') && (c === 'KeyH' || c === 'Escape')) return h.classList.add('off');
-  if (S.dead && !/Key[MTHNUP]|Tab|map|chat|sound|help|mute|pilots/.test(c)) return; if (S.arrest && !/Key[THNUP]|chat|sound|help|mute/.test(c)) return; if (S.bust && !/^(Key[FMTHNUPLOVJ]|Tab|act|eva|map|chat|sound|help|mute|pilots|players|keys|borders|torch|nightvision|KeyG|KeyZ|fight|go|Minus|Equal)$/.test(c)) return; const seat = S.mode === 'FLY' || S.mode === 'LANDED';
-  if (BD.B.on) { if (/^Digit/.test(c)) return BD.select(+c[5] - 1); if (c === 'KeyR' || c === 'reload') return BD.rotate(); if (c === 'nextgun' || c === 'prevgun') return BD.cycle(c === 'nextgun' ? 1 : -1); if (c === 'KeyQ' || c === 'gun' || c === 'Escape') return BD.toggle(false); }
+function action(c) {
+  if (chat.isOpen() && (/^(Key|Digit|Tab|Space|Enter|Back|Slash|Quote|Escape|Arrow)/.test(c) || (chat.close(), c === "chat"))) return;
+  if (hud.isOpen) {
+    (c === "KeyM" || c === "Tab" || c === "players" || c === "Escape") && hud.close();
+    return;
+  }
+  if (!started) {
+    (c === "Enter" || c === "Space") && $("#go").click();
+    return;
+  }
+  let h = $("#help");
+  if (!h.classList.contains("off") && (c === "KeyH" || c === "Escape")) return h.classList.add("off");
+  if (S.dead && !/Key[MTHNUP]|Tab|map|chat|sound|help|mute|pilots/.test(c) || S.arrest && !/Key[THNUP]|chat|sound|help|mute/.test(c) || S.bust && !/^(Key[FMTHNUPLOVJ]|Tab|act|eva|map|chat|sound|help|mute|pilots|players|keys|borders|torch|nightvision|KeyG|KeyZ|fight|go|Minus|Equal)$/.test(c)) return;
+  let seat = S.mode === "FLY" || S.mode === "LANDED";
+  if (BD.B.on) {
+    if (/^Digit/.test(c)) return BD.select(+c[5] - 1);
+    if (c === "KeyR" || c === "reload") return BD.rotate();
+    if (c === "nextgun" || c === "prevgun") return BD.cycle(c === "nextgun" ? 1 : -1);
+    if (c === "KeyQ" || c === "gun" || c === "Escape") return BD.toggle(false);
+  }
   switch (c) {
-    case 'KeyT': case 'chat': chat.open(); break; case 'sentry': BD.sentry(); break; case 'KeyB': case 'build': BD.toggle(); break; case 'nyc': if (bodies.earth.gone) hud.toast('There is no New York right now', 'Somebody ripped Earth apart.', 'bad'); else NYC.enter({ name: 'New York City' }); break; case 'KeyZ': case 'fight': if (S.time - (S.asked ?? -9) < 5) { S.asked = -9; A.fight(); } else { S.asked = S.time; hud.toast('Jump to where the action is?', `That takes you somewhere else. ${touch ? 'Tap FIGHT' : 'Press Z'} again to go.`); } break; case 'Backspace': case 'quit': case 'quitrace': A.quit(1); break;
-    case 'KeyQ': case 'gun': if (seat && (S.stand || c === 'gun')) { M.stand(!S.stand); break; } if (S.mode !== 'WALK') break; S.gun = !S.gun; if (touch) hud.toast(S.gun ? 'Gun out' : 'Gun away'); break; case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5': case 'Digit6': case 'Digit7': case 'Digit8': case 'Digit9': case 'Digit0': if (seat && !S.stand) M.stand(true); if (S.mode !== 'WALK' && !S.stand) break; if (c === 'Digit9' && JT.lowest()) { BW.rope(); break; } S.gun = true; M.gun.pick((+c[5] + 9) % 10); break; case 'gun11': if (seat && !S.stand) M.stand(true); if (S.mode !== 'WALK' && !S.stand) break; S.gun = true; M.gun.pick(5); break; case 'nextgun': if (S.mode === 'WALK' || S.stand) { S.gun = true; M.gun.next(1); } break; case 'prevgun': if (S.mode === 'WALK' || S.stand) { S.gun = true; M.gun.next(-1); } break; case 'arsenal': if (S.mode === 'WALK' || S.stand) AR.toggleDrawer(); break; case 'dropgun': if (S.mode === 'WALK' && !S.car) AR.dropCurrent(); break; case 'pickup': if (S.mode === 'WALK' && !S.car) AR.pickupNear(); break; case 'KeyC': if (S.mode === 'WALK' && S.gun && !S.sea && !near.sea) M.callShip(); break; case 'reload': M.gun.rl = 1; break; case 'pilots': document.exitPointerLock?.(); hud.open('pilots'); I.k.clear(); break;
-    case 'Minus': case 'Equal': snd.setLevel('music', snd.lev.music + (c === 'Equal' ? .08 : -.08)); levels(); hud.toast(`Music ${Math.round(snd.lev.music * 100)}%`); break; case 'sound': $('#sound').classList.toggle('off'); levels(); document.exitPointerLock?.(); break;
-    case 'grapple': if (DH.press()) break; case 'hooktap': if (GR.can()) { GR.fire(); break; } case 'torch': if (S.car) CA.beams(); else torch.toggle(); break; case 'nightvision': NV.toggle(); break;
-    case 'KeyV': case 'view': S.view = S.view === 1 ? 3 : 1; S.cut = true; S.lookY = S.lookP = 0; snd.play('view', .8); break; case 'KeyM': case 'Tab': case 'map': document.exitPointerLock?.(); hud.open(S.under > 2 || (S.mode === 'WALK' && S.F.rot && solid(S.F.b)) || (S.mode === 'WALK' && FI.digging()) ? 'inside' : undefined); snd.play('map', .8); I.k.clear(); break; case 'players': document.exitPointerLock?.(); hud.open('pilots'); snd.play('map', .8); I.k.clear(); break;
-    case 'strike': FR.strike(); break; case 'KeyG': case 'go': if (S.mode === 'WALK') { if (S.battle && FR.F.power >= 1) FR.strike(); else if (!S.car) AR.dropCurrent(); break; } if (S.ap) { S.ap = null; S.k = 0; } else if (S.target) M.engageAP(); else if (S.aim) { M.setTarget(S.aim); M.engageAP(); } else hud.toast('No target', touch ? 'Tap something, or open the map.' : `Click on something, or press ${label('map')} for the map.`); break;
-    case 'KeyF': case 'act': M.act(); break; case 'KeyJ': case 'eva': if (S.mode === 'FLY' || S.mode === 'LANDED') { if (BN.H.on) { BN.H.on = false; BN.H.scorch = 0; } if (S.racing) A.quit(); M.stepOut(); } else M.act(); break; case 'rope': if (BW.canRope()) DH.fire(); else BW.rope(); break; case 'KeyR': if ((S.mode === 'WALK' || S.stand) && S.gun && S.man.armed) { M.gun.rl = 1; break; } case 'recall': if (S.mode === 'WALK' || S.mode === 'EVA') M.callShip(); break; case 'lift': I.hold.up = true; setTimeout(() => I.hold.up = false, 120); break;
-    case 'KeyX': if (!seat) break; case 'cruise': S.cruise = !S.cruise; $('#t-cr').classList.toggle('dn', S.cruise); snd.play('click'); break; case 'KeyY': if (S.mode !== 'WALK') cycle(); break; case 'KeyL': S.labels = !S.labels; snd.play('click'); break; case 'borders': if (S.mode === 'WALK' || S.stand) { AR.toggleDrawer(); break; } S.borders = !S.borders; snd.play('click'); hud.toast(S.borders ? 'Borders on' : 'Borders off'); break;
-    case 'KeyO': S.oz = !S.oz; snd.play('click'); hud.toast(S.oz ? 'Ozone layer visible' : 'Ozone layer hidden', S.oz ? 'Drawn far brighter than real. It sits 15 to 35 km up, and is clearest at the edge of the planet.' : ''); if (S.oz && S.nav?.key === 'earth') snd.say('ozone', 500); break;
-    case 'KeyK': S.outfit = pilot.outfit === 'suit' ? 'space' : 'suit'; snd.play('click'); break; case 'KeyN': snd.vol.narr = !snd.vol.narr; if (!snd.vol.narr) snd.hush(); hud.toast(snd.vol.narr ? 'Narrator on' : 'Narrator off'); break; case 'KeyU': case 'mute': snd.vol.muted = !snd.vol.muted; snd.sync(); levels(); break;
-    case 'KeyP': setHudMode(hudMode === 'hidden' ? 'normal' : 'hidden'); break; case 'menu': toggleMenu(); break; case 'keys': KY.toggle(); snd.play('click', .6); break; case 'horn': CA.horn(); break; case 'radio': if (S.car) RO.turn(); break; case 'KeyH': case 'help': if (S.car && $('#help').classList.contains('off')) { CA.horn(); break; } con.help(); h.classList.toggle('off'); document.exitPointerLock?.(); snd.play('click'); break; case 'again': HO.again(); break; case 'Enter': { if (h.classList.contains('off') && !con.isOpen() && HO.again()) break; const m = log.next(); if (m?.[2]) M.go(m[2]); else if (m) hud.toast(m[1], m[3]); break; }
-    case 'BracketRight': case 'BracketLeft': { const L = [-1e5, -1e4, -1000, -100, -10, 1, 10, 100, 1000, 1e4, 1e5]; S.rate = L[clamp(L.indexOf(S.rate) + (c === 'BracketRight' ? 1 : -1), 0, L.length - 1)]; hud.toast(S.rate === 1 ? 'Normal time' : `Time runs ${S.rate < 0 ? 'backwards, ' : ''}${Math.abs(S.rate).toLocaleString('en-US')} times faster`); break; } case 'Backslash': S.rate = 1; offset = 0; hud.toast('Back to right now'); break;
+    case "KeyT":
+    case "chat":
+      chat.open();
+      break;
+    case "sentry":
+      BD.sentry();
+      break;
+    case "KeyB":
+    case "build":
+      BD.toggle();
+      break;
+    case "nyc":
+      bodies.earth.gone ? hud.toast("There is no New York right now", "Somebody ripped Earth apart.", "bad") : NYC.enter({ name: "New York City" });
+      break;
+    case "KeyZ":
+    case "fight":
+      S.time - (S.asked ?? -9) < 5 ? (S.asked = -9, A.fight()) : (S.asked = S.time, hud.toast("Jump to where the action is?", `That takes you somewhere else. ${touch ? "Tap FIGHT" : "Press Z"} again to go.`));
+      break;
+    case "Backspace":
+    case "quit":
+    case "quitrace":
+      A.quit(1);
+      break;
+    case "KeyQ":
+    case "gun":
+      if (seat && (S.stand || c === "gun")) {
+        M.stand(!S.stand);
+        break;
+      }
+      if (S.mode !== "WALK") break;
+      S.gun = !S.gun, touch && hud.toast(S.gun ? "Gun out" : "Gun away");
+      break;
+    case "Digit1":
+    case "Digit2":
+    case "Digit3":
+    case "Digit4":
+    case "Digit5":
+    case "Digit6":
+    case "Digit7":
+    case "Digit8":
+    case "Digit9":
+    case "Digit0":
+      if (seat && !S.stand && M.stand(true), S.mode !== "WALK" && !S.stand) break;
+      if (c === "Digit9" && JT.lowest()) {
+        BW.rope();
+        break;
+      }
+      S.gun = true, M.gun.pick((+c[5] + 9) % 10);
+      break;
+    case "gun11":
+      if (seat && !S.stand && M.stand(true), S.mode !== "WALK" && !S.stand) break;
+      S.gun = true, M.gun.pick(5);
+      break;
+    case "nextgun":
+      (S.mode === "WALK" || S.stand) && (S.gun = true, M.gun.next(1));
+      break;
+    case "prevgun":
+      (S.mode === "WALK" || S.stand) && (S.gun = true, M.gun.next(-1));
+      break;
+    case "arsenal":
+      (S.mode === "WALK" || S.stand) && AR.toggleDrawer();
+      break;
+    case "dropgun":
+      S.mode === "WALK" && !S.car && AR.dropCurrent();
+      break;
+    case "pickup":
+      S.mode === "WALK" && !S.car && AR.pickupNear();
+      break;
+    case "KeyC":
+      S.mode === "WALK" && S.gun && !S.sea && !near.sea && M.callShip();
+      break;
+    case "reload":
+      M.gun.rl = 1;
+      break;
+    case "pilots":
+      document.exitPointerLock?.(), hud.open("pilots"), I.k.clear();
+      break;
+    case "Minus":
+    case "Equal":
+      snd.setLevel("music", snd.lev.music + (c === "Equal" ? 0.08 : -0.08)), levels(), hud.toast(`Music ${Math.round(snd.lev.music * 100)}%`);
+      break;
+    case "sound":
+      $("#sound").classList.toggle("off"), levels(), document.exitPointerLock?.();
+      break;
+    case "grapple":
+      if (DH.press()) break;
+    case "hooktap":
+      if (GR.can()) {
+        GR.fire();
+        break;
+      }
+    case "torch":
+      S.car ? CA.beams() : torch.toggle();
+      break;
+    case "nightvision":
+      NV.toggle();
+      break;
+    case "KeyV":
+    case "view":
+      S.view = S.view === 1 ? 3 : 1, S.cut = true, S.lookY = S.lookP = 0, snd.play("view", 0.8);
+      break;
+    case "KeyM":
+    case "map":
+      document.exitPointerLock?.(), hud.open(S.under > 2 || S.mode === "WALK" && S.F.rot || S.mode === "WALK" && FI.digging() ? "inside" : void 0), snd.play("map", 0.8), I.k.clear();
+      break;
+    case "Tab":
+    case "players":
+      toggle();
+      break;
+    case "strike":
+      FR.strike();
+      break;
+    case "KeyG":
+    case "go":
+      if (S.mode === "WALK") {
+        S.battle && FR.F.power >= 1 ? FR.strike() : S.car || AR.dropCurrent();
+        break;
+      }
+      S.ap ? (S.ap = null, S.k = 0) : S.target ? M.engageAP() : S.aim ? (M.setTarget(S.aim), M.engageAP()) : hud.toast("No target", touch ? "Tap something, or open the map." : `Click on something, or press ${label("map")} for the map.`);
+      break;
+    case "KeyF":
+    case "act":
+      M.act();
+      break;
+    case "KeyJ":
+    case "eva":
+      S.mode === "FLY" || S.mode === "LANDED" ? (BN.H.on && (BN.H.on = false, BN.H.scorch = 0), S.racing && A.quit(), M.stepOut()) : M.act();
+      break;
+    case "rope":
+      BW.canRope() ? DH.fire() : BW.rope();
+      break;
+    case "KeyR":
+      if ((S.mode === "WALK" || S.stand) && S.gun && S.man.armed) {
+        M.gun.rl = 1;
+        break;
+      }
+    case "recall":
+      (S.mode === "WALK" || S.mode === "EVA") && M.callShip();
+      break;
+    case "lift":
+      I.hold.up = true, setTimeout(() => I.hold.up = false, 120);
+      break;
+    case "KeyX":
+      if (!seat) break;
+    case "cruise":
+      S.cruise = !S.cruise, $("#t-cr").classList.toggle("dn", S.cruise), snd.play("click");
+      break;
+    case "KeyY":
+      S.mode !== "WALK" && cycle();
+      break;
+    case "KeyL":
+      S.labels = !S.labels, snd.play("click");
+      break;
+    case "borders":
+      if (S.mode === "WALK" || S.stand) {
+        AR.toggleDrawer();
+        break;
+      }
+      S.borders = !S.borders, snd.play("click"), hud.toast(S.borders ? "Borders on" : "Borders off");
+      break;
+    case "KeyO":
+      S.oz = !S.oz, snd.play("click"), hud.toast(S.oz ? "Ozone layer visible" : "Ozone layer hidden", S.oz ? "Drawn far brighter than real. It sits 15 to 35 km up, and is clearest at the edge of the planet." : ""), S.oz && S.nav?.key === "earth" && snd.say("ozone", 500);
+      break;
+    case "KeyK":
+      S.outfit = pilot.outfit === "suit" ? "space" : "suit", snd.play("click");
+      break;
+    case "KeyN":
+      snd.vol.narr = !snd.vol.narr, snd.vol.narr || snd.hush(), hud.toast(snd.vol.narr ? "Narrator on" : "Narrator off");
+      break;
+    case "KeyU":
+    case "mute":
+      snd.vol.muted = !snd.vol.muted, snd.sync(), levels();
+      break;
+    case "KeyP":
+      setHudMode(hudMode === "hidden" ? "normal" : "hidden");
+      break;
+    case "menu":
+      toggleMenu();
+      break;
+    case "keys":
+      KY.toggle(), snd.play("click", 0.6);
+      break;
+    case "horn":
+      CA.horn();
+      break;
+    case "radio":
+      S.car && RO.turn();
+      break;
+    case "KeyH":
+    case "help":
+      if (S.car && $("#help").classList.contains("off")) {
+        CA.horn();
+        break;
+      }
+      con.help(), h.classList.toggle("off"), document.exitPointerLock?.(), snd.play("click");
+      break;
+    case "again":
+      HO.again();
+      break;
+    case "Enter": {
+      if (h.classList.contains("off") && !con.isOpen() && HO.again()) break;
+      let m = log.next();
+      m?.[2] ? M.go(m[2]) : m && hud.toast(m[1], m[3]);
+      break;
+    }
+    case "BracketRight":
+    case "BracketLeft": {
+      let o = [-1e5, -1e4, -1e3, -100, -10, 1, 10, 100, 1e3, 1e4, 1e5];
+      S.rate = o[clamp(o.indexOf(S.rate) + (c === "BracketRight" ? 1 : -1), 0, o.length - 1)], hud.toast(S.rate === 1 ? "Normal time" : `Time runs ${S.rate < 0 ? "backwards, " : ""}${Math.abs(S.rate).toLocaleString("en-US")} times faster`);
+      break;
+    }
+    case "Backslash":
+      S.rate = 1, offset = 0, hud.toast("Back to right now");
+      break;
   }
 }
 const levels = () => { for (const e of document.querySelectorAll('[data-l]')) e.value = Math.round(snd.lev[e.dataset.l] * 100); $('#b-mute').classList.toggle('on', snd.vol.muted); $('#b-mute').textContent = snd.vol.muted ? 'SOUND IS OFF' : 'MUTE ALL'; $('#b-snd').classList.toggle('mut', snd.vol.muted); };
@@ -114,14 +346,42 @@ const earR = new THREE.Vector3(); function mix() {
 }
 // ------------------------------------------------------------------ frame
 let last = 0, scr = 0, wh = 0; const pace = new Pace(R), run = (m, dt) => { try { m.update(dt); } catch (e) { if (oops++ < 5) console.error(e); } }; /* one broken part (a walker, a car) must not take your gun with it */ export function step(dt) {
-  S.dt = dt; S.time += dt; offset += dt * 1000 * (S.rate - 1); S.ms = Date.now() + (S.freeze || 0) + offset; EP.update(S.ms); sats.update(S.ms, S.rate); const st = { x: 0, y: 0 };
-  S.racing = !!A.A.race; const burning = BN.step(dt); if (S.dead > 0) A.deadStep(dt); else if (burning || OC.step(dt)); else if (S.mode === 'FLY') { M.fly(dt); if (S.mode === 'FLY') S.vis.copy(S.q).multiply(qa.setFromEuler(eu.set((S.pitR || 0) * .035, 0, S.bank, 'YXZ'))); } else if (S.mode === 'LANDED') S.bust ? BU.step(dt) : M.landed(dt); else if (S.mode === 'WALK') M.walk(dt); else if (S.mode === 'EVA') M.eva(dt); else { I.mx = I.my = 0; I.wheel = 0; M.measure(); S.vis.copy(S.q); }
-  ship.fast = Math.abs(S.wr) * (S.mode === 'WALK' || S.mode === 'EVA' ? 0 : 1); if ((S.hp < 100 || S.bit || S.held) && S.time - (S.hpT || 0) > 6) { S.hp = S.srv = 100; S.bit = S.held = 0; } const w = M.wear(); st.x = clamp(-(S.yawR || 0) * .5, -1, 1); st.y = clamp((S.pitR || 0) * .4, -1, 1); const out = S.mode === 'WALK' || S.mode === 'EVA', idle = S.mode === 'LANDED' ? .0 : .12; ship.update(dt, out && !S.rec && !S.drift ? 0 : S.mode === 'LANDED' ? Math.abs(S.k) * .4 : Math.max(idle, Math.abs(S.k) * .8 + S.boost * .2 + (S.liftT > 0 ? .5 : 0)), S.boost, S.time, st); if (S.stand) M.standPose(dt); else if (!out) pilot.update(dt, 'sit', { yaw: st.x, pitch: st.y, look: [clamp(S.lookY * .5, -.8, .8), 0] });
-  if ((S.mode === 'WALK' || S.hot || S.stand) && !S.gs) { S.gs = 1; snd.preload(GS); snd.preload(HO.SOUNDS); for (const k of ['arm_', 'rel_', 'ui_']) snd.preload(snd.kin(k)); } M.camera(dt); adapt(dt); const e = S.nav; world.draw(S.F, M.camW, cam, { now: performance.now(), time: S.time, H: env.H, pr: env.pr, oz: S.oz, nav: S.nav, target: S.target?.b, borders: S.borders && geo.ready(), bAlpha: S.mode === 'TITLE' ? .25 : .8 }); M.place(); MP.update(dt); const re = world.rel(bodies.earth, S.F, M.camW, t1).clone(), dl = re.length(), al = Math.max(1, dl - 6371); sats.draw(re, null, al * 1000 < 1e9 ? 1 : 1e9 * (1 + Math.log(al * 1000 / 1e9)) / (al * 1000), env.pr, bodies.earth.root === S.F.b.root ? sm(-dl, -3e5, -1e5) * world.dim * (S.navAlt < 30 && e?.key === 'earth' ? .4 : 1) : 0, world.sunDir);
-  const foc = out ? S.man.pos : S.pos, P = e && world.planets.get(e), on = !!P && e === S.F.b && S.F.rot && solid(e) && S.navAlt < .4 && !S.sea && !(S.under > 300); run(DG, dt); run(FI, dt); run(LA, dt); run(RIP, dt); run(BW, dt); near.update(P || { b: e || S.F.b }, foc, t1.copy(M.camW).negate(), on); run(CA, dt); run(SR, dt); run(PE, dt); run(PO, dt); run(HU, dt); run(RP, dt); run(CH, dt); run(GR, dt); run(WA, dt); run(SH, dt); run(FR, dt); run(AP, dt); shadows(foc, on || S.sea); run(OC, dt); run(WS, dt); M.fx(dt); A.update(dt); run(IM, dt); run(BU, dt); torch.update(); run(CR, dt); run(WX, dt); run(AN, dt); run(MY, dt); run(NE, dt); run(SI, dt); OP.update(); run(BD, dt); run(HO, dt); run(AR, dt); run(MON, dt); run(CO, dt); run(RM, dt); run(GN, dt); run(RD, dt); if (started && S.F.rot && S.F.b) PM.recordTrail(S.F.b.key, foc, S.under > 1.5, S.F.b.R); PM.updateUnderBadge(); AX.update(); S.iceOn = world.hide[3]?.visible; if (!(S.under > 10)) world.env(low ? 220 : 120, performance.now());
-  if (cock.root.visible) { S.av = S.av || new THREE.Vector2(); S.av.set(clamp((S.yawR || 0) * .5, -1.4, 1.4), clamp((S.wasV || 0) - S.k - S.boost, -1, 1) * 2); S.wasV = (S.wasV ?? 0) + (S.k + S.boost - (S.wasV ?? 0)) * Math.min(1, dt * 1.5); cock.update(dt, S.time, { x: st.x, y: st.y, roll: 0, thr: Math.abs(S.k), boost: S.boost, acc: S.av, suit: w }); const g = cock.glass.uniforms; g.sun.value.copy(world.sunDir); if (world.lit < .1) g.sun.value.multiplyScalar(0); g.amb.value.copy(world.shine.color).multiplyScalar(world.shine.intensity * .06 + world.day * .1); g.heat.value = e && ['earth', 'venus', 'titan', 'mars'].includes(e.key) ? sm(S.speed, 1.5, 9) * Math.exp(-S.navAlt / 14) * .7 : 0; if ((scr -= dt) < 0) { scr = low ? .2 : .09; screens(); } }
-  if ((wh -= dt) < 0) { wh = .25; whereAmI(); } NYC.update(dt); mix(); if (!started) return;
-  overlay(dt); cardInfo(); KY.update(); if (out || S.dead) hud.life(S.dead ? 100 : RN.shown()); else hud.life(A.shipLife() * 100, 1); { const c = document.body.classList; c.toggle('foot', S.mode === 'WALK'); c.toggle('out', out || S.dead > 0 || !!S.stand); c.toggle('hot', !!S.hot); c.toggle('racing', !!A.A.race); c.toggle('stand', !!S.stand); if (touch) { const g = $('#t-gun'), l = S.stand ? 'SIT' : S.mode === 'WALK' ? 'GUN' : 'STAND'; if (g.textContent !== l) g.textContent = l; } if (S.hot && !S.saidS && S.navAlt < 8) { S.saidS = 1; hud.hint('guns', 'Guns ready', touch ? 'Hold FIRE for the laser guns. STAND gets you up to shoot in any direction.' : `Hold ${label('+attack')} for the laser guns. Press ${label('impulse 1')} to stand up and shoot in any direction.`); } } S.prompt = M.context(); const pg = S.grab ? Math.min(1, S.grab.t) : BU.progress(); hud.frame({ ui: S.ui, view: S.stand ? 3 : S.view, mode: S.mode, speed: out && S.mode === 'EVA' ? S.speed : S.speed, thr: clamp(Math.abs(S.k) * .45 + S.boost * .25 + S.warp * .3, 0, 1), boost: S.boost, altLabel: S.sea ? `${Math.max(0, Math.round((S.F.b.R - (out ? S.man.pos : S.pos).length()) * 1000))} m under the sea` : small(S.F.b) ? `${F.dist(fo2().length())} from ${S.F.b.name}` : S.under > 2 ? `${F.dist(S.under / 1000)} under ${S.nav?.key === 'moon' ? 'the Moon' : S.nav?.name}` : S.nav && S.navAlt < S.nav.R * 40 ? `${F.dist(Math.max(0, S.navAlt - (S.mode === 'LANDED' ? .0034 : 0)))} above ${S.nav.name}` : S.nearB ? `${F.dist(S.near)} from ${S.nearB.name}` : '', modeText: S.sea ? 'Diving' : S.racing ? 'Racing' : S.ap ? 'Autopilot' : S.land ? 'Landing' : S.bust ? S.bust.fix ? 'Rebuilding' : 'Wrecked' : { FLY: S.cruise ? 'Cruise' : 'Flying', LANDED: 'Landed', WALK: S.car ? 'Driving' : 'On foot', EVA: 'Spacewalk' }[S.mode], ms: S.ms, rate: S.rate, where: S.where || [], prompt: S.prompt, progress: pg >= 1 ? 0 : pg });
+  S.dt = dt, S.time += dt, offset += dt * 1e3 * (S.rate - 1), S.ms = Date.now() + (S.freeze || 0) + offset, EP.update(S.ms), sats.update(S.ms, S.rate);
+  let st = { x: 0, y: 0 };
+  S.racing = !!A.A.race;
+  let burning = BN.step(dt);
+  S.dead > 0 ? A.deadStep(dt) : burning || OC.step(dt) || (S.mode === "FLY" ? (M.fly(dt), S.mode === "FLY" && S.vis.copy(S.q).multiply(qa.setFromEuler(eu.set((S.pitR || 0) * 0.035, 0, S.bank, "YXZ")))) : S.mode === "LANDED" ? S.bust ? BU.step(dt) : M.landed(dt) : S.mode === "WALK" ? M.walk(dt) : S.mode === "EVA" ? M.eva(dt) : (I.mx = I.my = 0, I.wheel = 0, M.measure(), S.vis.copy(S.q))), ship.fast = Math.abs(S.wr) * (S.mode === "WALK" || S.mode === "EVA" ? 0 : 1), (S.hp < 100 || S.bit || S.held) && S.time - (S.hpT || 0) > 6 && (S.hp = S.srv = 100, S.bit = S.held = 0);
+  let w = M.wear();
+  st.x = clamp(-(S.yawR || 0) * 0.5, -1, 1), st.y = clamp((S.pitR || 0) * 0.4, -1, 1);
+  let out = S.mode === "WALK" || S.mode === "EVA", idle = S.mode === "LANDED" ? 0 : 0.12;
+  if (ship.update(dt, out && !S.rec && !S.drift ? 0 : S.mode === "LANDED" ? Math.abs(S.k) * 0.4 : Math.max(idle, Math.abs(S.k) * 0.8 + S.boost * 0.2 + (S.liftT > 0 ? 0.5 : 0)), S.boost, S.time, st), S.stand ? M.standPose(dt) : out || pilot.update(dt, "sit", { yaw: st.x, pitch: st.y, look: [clamp(S.lookY * 0.5, -0.8, 0.8), 0] }), (S.mode === "WALK" || S.hot || S.stand) && !S.gs) {
+    S.gs = 1, snd.preload(GS), snd.preload(HO.SOUNDS);
+    for (let k of ["arm_", "rel_", "ui_"]) snd.preload(snd.kin(k));
+  }
+  M.camera(dt), adapt(dt);
+  let e = S.nav;
+  world.draw(S.F, M.camW, cam, { now: performance.now(), time: S.time, H: env.H, pr: env.pr, oz: S.oz, nav: S.nav, target: S.target?.b, borders: S.borders && geo.ready(), bAlpha: S.mode === "TITLE" ? 0.25 : 0.8 }), M.place(), MP.update(dt);
+  let re = world.rel(bodies.earth, S.F, M.camW, t1).clone(), dl = re.length(), al = Math.max(1, dl - 6371);
+  sats.draw(re, null, al * 1e3 < 1e9 ? 1 : 1e9 * (1 + Math.log(al * 1e3 / 1e9)) / (al * 1e3), env.pr, bodies.earth.root === S.F.b.root ? sm(-dl, -3e5, -1e5) * world.dim * (S.navAlt < 30 && e?.key === "earth" ? 0.4 : 1) : 0, world.sunDir);
+  let foc = out ? S.man.pos : S.pos, P = e && world.planets.get(e), on = !!P && e === S.F.b && S.F.rot && solid(e) && S.navAlt < 0.4 && !S.sea && !(S.under > 300);
+  if (run(DG, dt), run(FI, dt), run(LA, dt), run(RIP, dt), run(BW, dt), near.update(P || { b: e || S.F.b }, foc, t1.copy(M.camW).negate(), on), run(CA, dt), run(SR, dt), run(PE, dt), run(PO, dt), run(HU, dt), run(RP, dt), run(CH, dt), run(GR, dt), run(WA, dt), run(SH, dt), run(FR, dt), run(AP, dt), shadows(foc, on || S.sea), run(OC, dt), run(WS, dt), M.fx(dt), A.update(dt), run(IM, dt), run(BU, dt), torch.update(), run(CR, dt), run(WX, dt), run(AN, dt), run(MY, dt), run(NE, dt), run(SI, dt), OP.update(), run(BD, dt), run(HO, dt), run(AR, dt), run(MON, dt), run(CO, dt), run(RM, dt), run(STALKER, dt), run(GN, dt), run(RD, dt), started && S.F.rot && S.F.b && S.mode === "WALK" && PM.recordTrail(S.F.b.key, foc, S.under > 1.5, S.F.b.R), PM.updateUnderBadge(), AX.update(), S.iceOn = world.hide[3]?.visible, S.under > 10 || world.env(low ? 220 : 120, performance.now()), cock.root.visible) {
+    S.av = S.av || new THREE.Vector2(), S.av.set(clamp((S.yawR || 0) * 0.5, -1.4, 1.4), clamp((S.wasV || 0) - S.k - S.boost, -1, 1) * 2), S.wasV = (S.wasV ?? 0) + (S.k + S.boost - (S.wasV ?? 0)) * Math.min(1, dt * 1.5), cock.update(dt, S.time, { x: st.x, y: st.y, roll: 0, thr: Math.abs(S.k), boost: S.boost, acc: S.av, suit: w });
+    let g = cock.glass.uniforms;
+    g.sun.value.copy(world.sunDir), world.lit < 0.1 && g.sun.value.multiplyScalar(0), g.amb.value.copy(world.shine.color).multiplyScalar(world.shine.intensity * 0.06 + world.day * 0.1), g.heat.value = e && ["earth", "venus", "titan", "mars"].includes(e.key) ? sm(S.speed, 1.5, 9) * Math.exp(-S.navAlt / 14) * 0.7 : 0, (scr -= dt) < 0 && (scr = low ? 0.2 : 0.09, screens());
+  }
+  if ((wh -= dt) < 0 && (wh = 0.25, whereAmI()), NYC.update(dt), update(dt), mix(), !started) return;
+  overlay(dt), cardInfo(), KY.update(), out || S.dead ? hud.life(S.dead ? 100 : RN.shown()) : hud.life(A.shipLife() * 100, 1);
+  {
+    let c = document.body.classList;
+    if (c.toggle("foot", S.mode === "WALK"), c.toggle("out", out || S.dead > 0 || !!S.stand), c.toggle("hot", !!S.hot), c.toggle("racing", !!A.A.race), c.toggle("stand", !!S.stand), touch) {
+      let g = $("#t-gun"), l = S.stand ? "SIT" : S.mode === "WALK" ? "GUN" : "STAND";
+      g.textContent !== l && (g.textContent = l);
+    }
+    S.hot && !S.saidS && S.navAlt < 8 && (S.saidS = 1, hud.hint("guns", "Guns ready", touch ? "Hold FIRE for the laser guns. STAND gets you up to shoot in any direction." : `Hold ${label("+attack")} for the laser guns. Press ${label("impulse 1")} to stand up and shoot in any direction.`));
+  }
+  S.prompt = M.context();
+  let pg = S.grab ? Math.min(1, S.grab.t) : BU.progress();
+  hud.frame({ ui: S.ui, view: S.stand ? 3 : S.view, mode: S.mode, speed: out && S.mode === "EVA" ? S.speed : S.speed, thr: clamp(Math.abs(S.k) * 0.45 + S.boost * 0.25 + S.warp * 0.3, 0, 1), boost: S.boost, altLabel: S.sea ? `${Math.max(0, Math.round((S.F.b.R - (out ? S.man.pos : S.pos).length()) * 1e3))} m under the sea` : small(S.F.b) ? `${F.dist(fo2().length())} from ${S.F.b.name}` : S.under > 2 ? `${F.dist(S.under / 1e3)} under ${S.nav?.key === "moon" ? "the Moon" : S.nav?.name}` : S.nav && S.navAlt < S.nav.R * 40 ? `${F.dist(Math.max(0, S.navAlt - (S.mode === "LANDED" ? 34e-4 : 0)))} above ${S.nav.name}` : S.nearB ? `${F.dist(S.near)} from ${S.nearB.name}` : "", modeText: S.sea ? "Diving" : S.racing ? "Racing" : S.ap ? "Autopilot" : S.land ? "Landing" : S.bust ? S.bust.fix ? "Rebuilding" : "Wrecked" : { FLY: S.cruise ? "Cruise" : "Flying", LANDED: "Landed", WALK: S.car ? "Driving" : "On foot", EVA: "Spacewalk" }[S.mode], ms: S.ms, rate: S.rate, where: S.where || [], prompt: S.prompt, progress: pg >= 1 ? 0 : pg });
 }
 const fo2 = () => S.mode === 'EVA' ? S.man.pos : S.pos;
 let gaT = 0, gaV = null, gaB = null; const groundAl = n => { if (gaB !== n || (gaT -= S.dt || .016) < 0) { gaT = .25; gaV = albedo(n, S.lat, S.lon) || (gaB === n ? gaV : null); gaB = n; } return gaV; };          // how bright the ground below is, known long before you reach it
@@ -135,23 +395,110 @@ let oops = 0; function loop(t) { requestAnimationFrame(loop); const raw = t - la
   pace.end(); if (started && !hud.isOpen && !qs.has('scale')) pace.tick(raw, dt, env, low); }
 // ------------------------------------------------------------------ start
 async function main() {
-  let done = 0; const N = 10, pc = $('#pc'), P = p => p.then(v => { done++; pc.textContent = Math.round(done / N * 100) + '%'; return v; }); makeDetail(); const te = ['earth', 'earth_night', 'earth_clouds'].map(n => new Promise(r => { const t = tex(n, n !== 'earth_clouds'); t.load(); const k = setInterval(() => { if (t.userData.ready) { clearInterval(k); r(); } }, 60); setTimeout(r, 25000); }));
-  const [eph] = await Promise.all([P(fetch('data/ephem.json').then(r => r.json())), P(loadStars()), P(loadHands()), P(loadRanger()), P(document.fonts.load('700 12px "JetBrains Mono"').catch(() => { }))]); S.freeze = 0; EP.init(eph); if (qs.has('t')) offset = +new Date(qs.get('t')) - Date.now(); S.ms = Date.now() + offset; EP.update(S.ms);
-  world = new World(R, low); world.starMap = alignStars(list.filter(b => b.root === b)); { const s = world.sky.stars.geometry; s.attributes.position.needsUpdate = s.attributes.am.needsUpdate = true; } gc.copy(GC).multiplyScalar(GCD * .72).addScaledVector(NGP, 62000); near = new Near(world.scene, low); ship = new Ship(); cock = new Cockpit(low); pilot = new Pilot(newLook()); sats = new Sats(); world.scene.add(ship.root, cock.root, sats.pts); cock.root.visible = false; pilot.onStep = () => { if (S.mode === 'WALK' && !S.man.air && !near.sea) { S.foot = -(S.foot || 1); snd.play(M.stepSnd(), .28, .94 + Math.random() * .12); if (!near.green && S.F.b.type !== 'star' && !S.F.b.d.gas) near.footprint(S.man.pos, S.man.face, S.foot); } };
-  const sun = world.sun; if (!low) { sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0008; sun.shadow.normalBias = .04; sun.shadow.camera.right = 0; } for (const o of [ship.root]) o.traverse(m => { if (m.isMesh && !m.material.transparent) { m.castShadow = true; m.receiveShadow = true; } });
-  const api = { me: () => mode0() ? null : ({ id: mp.me?.id, name: mp.me?.name || MP.getName() || 'You', c: '#f26822', where: S.where?.[0], body: S.F.b, rel: toW(S.mode === 'WALK' || S.mode === 'EVA' ? S.man.pos : S.pos, new V()), q: ship.root.quaternion, gal: S.F.b.root === bodies.sun ? null : relTo(bodies.sun, S.pos, new V()) }), pilots: MP.pilots, online: () => mp.on, go: (k, x) => A.go(k) || M.go(k, x), mute: chat.mute, play: () => ({ races: A.races(), clock: A.clock, pts: A.A.pts, isMuted: chat.isMuted }), dist: b => Math.max(0, relTo(b, S.pos, new V()).length() - (small(b) ? 0 : b.R)), here: () => { const r = relTo(bodies.sun, S.pos, new V()); return r.length() < 200 * AU ? r : null; }, closed: () => { S.fadeT = 0; }, findStars: q => { const o = []; for (const i of cat.named) { const n = cat.names[i]; if (n && n.toLowerCase().includes(q) && !world.starMap.has(i)) { o.push({ i, name: n, sp: cat.spect[i] || '?', d: Math.hypot(cat.pos[i * 3], cat.pos[i * 3 + 1], cat.pos[i * 3 + 2]) * LY }); if (o.length > 9) break; } } return o; }, findSats: q => { const o = []; if (q.length > 2) for (let i = 0; i < sats.n && o.length < 9; i++) if (sats.names[i].toLowerCase().includes(q) && !SATS[sats.ids[i]]) o.push({ id: sats.ids[i], name: sats.names[i] }); return o; } }; hud = new Hud(api); AX.init(hud, world); WS.init(world); M.boot({ world, near, ship, cock, pilot, sats, hud }); M.makeFx(); world.hide = [ship.root, cock.root, near.g, null, pilot.root, near.steps]; world.scene.traverse(o => { if (o.isInstancedMesh && o.seed) world.hide[3] = o; }); world.hide = world.hide.filter(Boolean); MP.init(hud, world, ship, online); A.init(hud, world, ship); torch.init(hud, world); CR.init(hud, world); BD.init(hud, world); KY.init(); BN.init(hud, world); const impacts = IM.init(hud, world); world.hide.push(impacts); OC.init(hud, world); RD.init(); CR.hooks({ near: BD.lair,  light: BD.lightNear, wall: BD.creatureWall }); M.mpx.buildWheel = BD.cycle; AR.init(hud, world); HO.init(hud, world).catch(e => console.error('horde', e)).then(() => MON.init(hud, world)); DG.init(hud, world); BW.init(world); FI.init(hud, world); LA.init(world); RIP.init(hud, world); M.mpx.rip = RIP.remote; M.mpx.riding = RIP.riding; M.mpx.roof = RIP.roof; M.mpx.jump = A.jump; M.mpx.ripped = by => A.got({ t: 'tag', id: mp.me?.id, by: mp.me?.id, w: 31, how: S.mode === 'WALK' || S.mode === 'EVA' ? 'f' : 's', tags: 0, pts: A.A.pts, ks: 0, got: 0 }); SR.init(hud, world); NYC.init(); CA.init(); PE.init(world.scene, world.hide); PO.init(world.scene, world.hide); WA.init(world.scene, world.hide); RP.init(world.scene, world.hide); CH.init(world.scene, world.hide); GR.init(world.scene, world.hide); SH.init(); FR.init(hud, world); AP.init(hud, world); WX.init(world); AN.init(world); MY.init(world); OP.init(); SI.init(world); BU.init(hud, world); GN.init(hud, world); NE.init(world); CO.init(hud, world); RM.init(hud, world); M.mpx.inRoom = () => !!RM.RM?.roomOpen; initMenu(); world.hide.push(MP.group, M.gun.S.m, M.marks.mesh, ...M.gun.tr.map(b => b.m)); M.post(); addEventListener('resize', M.resize);
-  // start over the daylight side, over Thailand if the sun is up there
-  const e = bodies.earth; S.F = { b: e, rot: true }; const sd = t1.copy(e.loc).negate().normalize().applyQuaternion(e.qInv).clone(), th = dirOf(9, 99, new V()); let la = 9, lo = 97; if (th.dot(sd) < .35) { la = 14; lo = lonOf(sd) + 28; } if (qs.has('at')) [la, lo] = qs.get('at').split(',').map(Number); dirOf(la, lo, S.pos); const up = S.pos.clone(); S.pos.multiplyScalar(e.R + (+qs.get('alt') || 850)); const hd = t2.set(0, 1, 0).addScaledVector(up, -up.y).normalize().clone().applyAxisAngle(up, .5).multiplyScalar(Math.cos(.3)).addScaledVector(up, -Math.sin(.3)); M.lookQ(hd, up, S.q); S.vis.copy(S.q); S.camQ.copy(S.q); S.cut = true;
-  P(geo.load()).then(() => { world.lines(); const g = setInterval(() => { if (!world.borders) return; clearInterval(g); }, 100); }); P(sats.load()); con.init({ action, bodies }); initInput(M.canvas, firstLook, () => started && !hud.isOpen && !con.isOpen() && !S.quit); document.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (b) { action(b.dataset.a); b.blur?.(); } }); addEventListener('mousemove', () => { if (I.locked || touch || !started) { document.body.style.cursor = ''; } }); let lastG = -1; const cou = geo.country; setInterval(() => { if (world.bu) { const c = S.country; world.bu.uSel.value = c ? geo.indexOf(c) : -1; } }, 200);
-  te.forEach(P); await Promise.all(te); step(.016); if (M.touch) $('#touch').classList.add('off'); requestAnimationFrame(t => { last = t; loop(t); }); $('#fade').style.opacity = 0; pc.textContent = '100%'; const go = $('#go'), nm = $('#nm'); nm.value = MP.getName(); nm.addEventListener('keydown', e => { if (e.key === 'Enter') { nm.blur(); go.click(); } }); go.disabled = false; go.textContent = 'START FLYING'; const tk = () => { if (started) return; const m = diff(bodies.moon, bodies.earth, new V()).length(), ma = diff(bodies.mars, bodies.earth, new V()).length(), iss = bodies.sat25544; $('#tk').innerHTML = `Right now the Moon is ${F.num(m)} km away and Mars is ${F.num(ma / 1e6)} million km away.${iss && geo.ready() ? `<br>The space station is over ${overName(iss)}.` : ''}${sats.n ? `<br>${F.num(sats.n)} satellites are flying in this sky, on their real orbits.` : ''}`; setTimeout(tk, 1000); }; tk(); online(); if (!qs.has('cold')) setTimeout(() => warm(world, ship, () => started), 200);
-  go.addEventListener('click', () => { if (started) return; started = true; S.pos.addScaledVector(t1.set(1, 0, 0).applyQuaternion(S.q), (Math.random() - .5) * .16).addScaledVector(t1.set(0, 0, 1).applyQuaternion(S.q), Math.random() * .12).addScaledVector(t1.set(0, 1, 0).applyQuaternion(S.q), (Math.random() - .5) * .04); MP.setName(nm.value.trim()); MP.enter(nm.value.trim()); online(); snd.start(); snd.play('ignite', .9); $('#title').classList.add('bye'); setTimeout(() => $('#title').remove(), 1100); S.mode = 'FLY'; if (touch) { $('#touch').classList.remove('off'); try { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => { })).catch(() => { }); } catch { } } else M.canvas.requestPointerLock?.()?.catch?.(() => { }); if (S.narr !== false) snd.say('hello', 900); hud.toast('You are flying', touch ? 'Left stick to move, drag to steer, tap things to select them.' : `${label('+forward')} to go, hold ${label('+speed')} to go faster and faster, mouse to steer. Press ${label('map')} for the star map, ${label('help')} for all controls.`); });
-  if (qs.has('go')) go.click(); if (qs.has('uranus')) { go.click(); HO.drop(); }
+  let done = 0, N = 10, pc = $("#pc"), P = (p) => p.then((v) => (done++, pc.textContent = Math.round(done / N * 100) + "%", v));
+  makeDetail();
+  let te = ["earth", "earth_night", "earth_clouds"].map((n) => new Promise((r) => {
+    let t = tex(n, n !== "earth_clouds");
+    t.load();
+    let k = setInterval(() => {
+      t.userData.ready && (clearInterval(k), r());
+    }, 60);
+    setTimeout(r, 25e3);
+  })), [eph] = await Promise.all([P(fetch("data/ephem.json").then((r) => r.json())), P(loadStars()), P(loadHands()), P(loadRanger()), P(document.fonts.load('700 12px "JetBrains Mono"').catch(() => {
+  }))]);
+  S.freeze = 0, EP.init(eph), qs.has("t") && (offset = +new Date(qs.get("t")) - Date.now()), S.ms = Date.now() + offset, EP.update(S.ms), world = new World(R, low), world.starMap = alignStars(list.filter((b) => b.root === b));
+  {
+    let s = world.sky.stars.geometry;
+    s.attributes.position.needsUpdate = s.attributes.am.needsUpdate = true;
+  }
+  gc.copy(GC).multiplyScalar(GCD * 0.72).addScaledVector(NGP, 62e3), near = new Near(world.scene, low), ship = new Ship(), cock = new Cockpit(low), pilot = new Pilot(newLook()), sats = new Sats(), world.scene.add(ship.root, cock.root, sats.pts), cock.root.visible = false, pilot.onStep = () => {
+    S.mode === "WALK" && !S.man.air && !near.sea && (S.foot = -(S.foot || 1), snd.play(M.stepSnd(), 0.28, 0.94 + Math.random() * 0.12), !near.green && S.F.b.type !== "star" && !S.F.b.d.gas && near.footprint(S.man.pos, S.man.face, S.foot));
+  };
+  let a = world.sun;
+  low || (a.castShadow = true, a.shadow.mapSize.set(1024, 1024), a.shadow.bias = -8e-4, a.shadow.normalBias = 0.04, a.shadow.camera.right = 0);
+  for (let S2 of [ship.root]) S2.traverse((x) => {
+    x.isMesh && !x.material.transparent && (x.castShadow = true, x.receiveShadow = true);
+  });
+  let r2 = { me: () => mode0() ? null : { id: mp.me?.id, name: mp.me?.name || MP.getName() || "You", c: "#f26822", where: S.where?.[0], body: S.F.b, rel: toW(S.mode === "WALK" || S.mode === "EVA" ? S.man.pos : S.pos, new V()), q: ship.root.quaternion, gal: S.F.b.root === bodies.sun ? null : relTo(bodies.sun, S.pos, new V()) }, pilots: MP.pilots, online: () => mp.on, go: (k, x) => A.go(k) || M.go(k, x), mute: chat.mute, play: () => ({ races: A.races(), clock: A.clock, pts: A.A.pts, isMuted: chat.isMuted }), dist: (S2) => Math.max(0, relTo(S2, S.pos, new V()).length() - (small(S2) ? 0 : S2.R)), here: () => {
+    let S2 = relTo(bodies.sun, S.pos, new V());
+    return S2.length() < 200 * AU ? S2 : null;
+  }, closed: () => {
+    S.fadeT = 0;
+  }, findStars: (S2) => {
+    let x = [];
+    for (let n of cat.named) {
+      let T = cat.names[n];
+      if (T && T.toLowerCase().includes(S2) && !world.starMap.has(n) && (x.push({ i: n, name: T, sp: cat.spect[n] || "?", d: Math.hypot(cat.pos[n * 3], cat.pos[n * 3 + 1], cat.pos[n * 3 + 2]) * LY }), x.length > 9)) break;
+    }
+    return x;
+  }, findSats: (S2) => {
+    let i = [];
+    if (S2.length > 2) for (let b = 0; b < sats.n && i.length < 9; b++) sats.names[b].toLowerCase().includes(S2) && !SATS[sats.ids[b]] && i.push({ id: sats.ids[b], name: sats.names[b] });
+    return i;
+  } };
+  hud = new Hud(r2), init(r2), AX.init(hud, world), WS.init(world), M.boot({ world: world, near: near, ship: ship, cock: cock, pilot: pilot, sats: sats, hud: hud }), M.makeFx(), world.hide = [ship.root, cock.root, near.g, null, pilot.root, near.steps], world.scene.traverse((S2) => {
+    S2.isInstancedMesh && S2.seed && (world.hide[3] = S2);
+  }), world.hide = world.hide.filter(Boolean), MP.init(hud, world, ship, online), A.init(hud, world, ship), torch.init(hud, world), CR.init(hud, world), BD.init(hud, world), KY.init(), BN.init(hud, world);
+  let l = IM.init(hud, world);
+  world.hide.push(l), OC.init(hud, world), RD.init(), CR.hooks({ near: BD.lair, light: BD.lightNear, wall: BD.creatureWall }), M.mpx.buildWheel = BD.cycle, AR.init(hud, world), HO.init(hud, world).catch((S2) => console.error("horde", S2)).then(() => MON.init(hud, world)), DG.init(hud, world), BW.init(world), FI.init(hud, world), LA.init(world), RIP.init(hud, world), M.mpx.rip = RIP.remote, M.mpx.riding = RIP.riding, M.mpx.roof = RIP.roof, M.mpx.jump = A.jump, M.mpx.ripped = (S2) => A.got({ t: "tag", id: mp.me?.id, by: mp.me?.id, w: 31, how: S.mode === "WALK" || S.mode === "EVA" ? "f" : "s", tags: 0, pts: A.A.pts, ks: 0, got: 0 }), SR.init(hud, world), CA.init(), PE.init(world.scene, world.hide), PO.init(world.scene, world.hide), WA.init(world.scene, world.hide), RP.init(world.scene, world.hide), CH.init(world.scene, world.hide), GR.init(world.scene, world.hide), SH.init(), FR.init(hud, world), AP.init(hud, world), WX.init(world), AN.init(world), MY.init(world), OP.init(), SI.init(world), BU.init(hud, world), GN.init(hud, world), NE.init(world), CO.init(hud, world), RM.init(hud, world), STALKER.init(hud, world), M.mpx.inRoom = () => !!RM.RM?.roomOpen, initMenu(), world.hide.push(MP.group, M.gun.S.m, M.marks.mesh, ...M.gun.tr.map((S2) => S2.m)), M.post(), addEventListener("resize", M.resize);
+  let c = bodies.earth;
+  S.F = { b: c, rot: true };
+  let u = t1.copy(c.loc).negate().normalize().applyQuaternion(c.qInv).clone(), h = dirOf(9, 99, new V()), sd = 9, Number2 = 97;
+  h.dot(u) < 0.35 && (sd = 14, Number2 = lonOf(u) + 28), qs.has("at") && ([sd, Number2] = qs.get("at").split(",").map(Number)), dirOf(sd, Number2, S.pos);
+  let m = S.pos.clone();
+  S.pos.multiplyScalar(c.R + (+qs.get("alt") || 850));
+  let g = t2.set(0, 1, 0).addScaledVector(m, -m.y).normalize().clone().applyAxisAngle(m, 0.5).multiplyScalar(Math.cos(0.3)).addScaledVector(m, -Math.sin(0.3));
+  M.lookQ(g, m, S.q), S.vis.copy(S.q), S.camQ.copy(S.q), S.cut = true, P(geo.load()).then(() => {
+    world.lines();
+    let S2 = setInterval(() => {
+      world.borders && clearInterval(S2);
+    }, 100);
+  }), P(sats.load()), con.init({ action: action, bodies: bodies }), initInput(M.canvas, firstLook, () => started && !hud.isOpen && !con.isOpen() && !S.quit), document.addEventListener("click", (document2) => {
+    let ev = document2.target.closest("[data-a]");
+    ev && (action(ev.dataset.a), ev.blur?.());
+  }), addEventListener("mousemove", () => {
+    (I.locked || touch || !started) && (document.body.style.cursor = "");
+  });
+  let y = -1, v2 = geo.country;
+  setInterval(() => {
+    if (world.bu) {
+      let S2 = S.country;
+      world.bu.uSel.value = S2 ? geo.indexOf(S2) : -1;
+    }
+  }, 200), te.forEach(P), await Promise.all(te), step(0.016), touch && $("#touch").classList.add("off"), requestAnimationFrame((S2) => {
+    last = S2, loop(S2);
+  }), $("#fade").style.opacity = 0, pc.textContent = "100%";
+  let w = $("#go"), go = $("#nm");
+  go.value = MP.getName(), go.addEventListener("keydown", (nm) => {
+    nm.key === "Enter" && (go.blur(), w.click());
+  }), w.disabled = false, w.textContent = "START FLYING";
+  let A2 = () => {
+    if (started) return;
+    let S2 = diff(bodies.moon, bodies.earth, new V()).length(), x = diff(bodies.mars, bodies.earth, new V()).length(), b = bodies.sat25544;
+    $("#tk").innerHTML = `Right now the Moon is ${F.num(S2)} km away and Mars is ${F.num(x / 1e6)} million km away.${b && geo.ready() ? `<br>The space station is over ${overName(b)}.` : ""}${sats.n ? `<br>${F.num(sats.n)} satellites are flying in this sky, on their real orbits.` : ""}`, setTimeout(A2, 1e3);
+  };
+  A2(), online(), qs.has("cold") || setTimeout(() => warm(world, ship, () => started), 200), w.addEventListener("click", () => {
+    if (!started) {
+      if (started = true, S.pos.addScaledVector(t1.set(1, 0, 0).applyQuaternion(S.q), (Math.random() - 0.5) * 0.16).addScaledVector(t1.set(0, 0, 1).applyQuaternion(S.q), Math.random() * 0.12).addScaledVector(t1.set(0, 1, 0).applyQuaternion(S.q), (Math.random() - 0.5) * 0.04), MP.setName(go.value.trim()), MP.enter(go.value.trim()), online(), snd.start(), snd.play("ignite", 0.9), $("#title").classList.add("bye"), setTimeout(() => $("#title").remove(), 1100), S.mode = "FLY", touch) {
+        $("#touch").classList.remove("off");
+        try {
+          document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.("landscape").catch(() => {
+          })).catch(() => {
+          });
+        } catch {
+        }
+      } else M.canvas.requestPointerLock?.()?.catch?.(() => {
+      });
+      S.narr !== false && snd.say("hello", 900), hud.toast("You are flying", touch ? "Left stick to move, drag to steer, tap things to select them." : `${label("+forward")} to go, hold ${label("+speed")} to go faster and faster, mouse to steer. Press ${label("map")} for the star map, ${label("help")} for all controls.`);
+    }
+  }), qs.has("go") && w.click(), qs.has("uranus") && (w.click(), HO.drop());
 }
-const mode0 = () => S.mode === 'TITLE'; function online() {               // how many people are out here
-  const n = mp.n, o = $('#ol'), t = $('#on'); if (o) o.textContent = !mp.open ? '' : n ? `${n} pilot${n > 1 ? 's' : ''} flying right now. Join in.` : 'Nobody is flying right now. Be the first.'; if (started) { t.classList.toggle('off', !mp.on); t.textContent = n > 1 ? `${n} pilots online` : 'Online, only you so far'; } if (hud?.isOpen && hud.tab === 'pilots') hud.fill();
+const mode0 = () => S.mode === 'TITLE'; function online() {
+  let n = mp.n, o = $("#ol"), t = $("#on");
+  o && (o.textContent = mp.open ? n ? `${n} pilot${n > 1 ? "s" : ""} flying right now. Join in.` : "Nobody is flying right now. Be the first." : ""), started && (t.classList.toggle("off", !mp.on), t.textContent = n > 1 ? `${n} pilots online` : "Online, only you so far"), hud?.isOpen && hud.tab === "pilots" && hud.fill(), refresh();
 }
 MP.connect();
-window.AX = { FL: FLOW, DH, FI, JT, LA, RIP, AX, PM, WS, SND: snd, SFX, SH, RP, CH, GR, HU, CA, PE, PO, WA, EA, RO, FR, DG, BW, IM, RU, SR, NYC, BU, AP, GO, KY, BN, OC, WX, AN, MY, NE, SI, OP, POI: () => POI, GL: M.R, CR, BD, RD, HO, RN, SG, AR, MON, CO, RM, GN, MP, mp, A, chat,  sky: { GC, NGP, GCD }, S, M, con, cv, step, render, bodies, net, get world() { return world; }, get hud() { return hud; }, get sats() { return sats; }, action, Q, R, I, geo, snd, toggleMenu, jumpToPlanet, jumpToLayer, setHudMode };
+window.AX = { FL: FLOW, WD: DEEP, STALKER, TABP, DH, FI, JT, LA, RIP, AX, PM, WS, SND: snd, SFX, SH, RP, CH, GR, HU, CA, PE, PO, WA, EA, RO, FR, DG, BW, IM, RU, SR, NYC, BU, AP, GO, KY, BN, OC, WX, AN, MY, NE, SI, OP, POI: () => POI, GL: M.R, CR, BD, RD, HO, RN, SG, AR, MON, CO, RM, GN, MP, mp, A, chat,  sky: { GC, NGP, GCD }, S, M, con, cv, step, render, bodies, net, get world() { return world; }, get hud() { return hud; }, get sats() { return sats; }, action, Q, R, I, geo, snd, toggleMenu, jumpToPlanet, jumpToLayer, setHudMode };
 main().catch(e => { console.error(e); $('#go').textContent = 'COULD NOT START'; $('#tk').textContent = 'This browser could not start the 3D engine. Try Chrome, Edge, Safari or Firefox with graphics acceleration turned on.'; });
 
 // ------------------------------------------------------------------ mid-game switcher / menu (#gamemenu)
@@ -198,47 +545,41 @@ function jumpToPlanet(key, onSurface = true) {
   hud?.toast?.(b.name, canWalk ? 'Surface' : 'Orbit');
 }
 function jumpToLayer(idx) {
-  const b = S.F.b || bodies.earth; if (!b || !world) return;
-  const clamped = clamp(idx | 0, 0, 9);
-  BW.B.drill = BW.B.rope = null;
-  S.dead = 0; S.car = null; S.sea = 0; S.ap = null; S.land = null; S.bust = null; S.grab = null; S.hop = null; S.rec = null;
-  const hollow = FLOW.reach(b) || 45;
-  const maxD = Math.max(20, b.R * 1000 - hollow);
-  const frac = clamped === 9 ? 0.94 : (clamped + 0.45) / 10;
-  const dM = clamp(maxD * frac, 14, maxD);
-  const up = (S.man?.pos?.lengthSq() > 1e-6 ? S.man.pos : S.pos).clone().normalize();
-  if (up.lengthSq() < 1e-6) up.set(0, 1, 0);
-  const side = new V(0, 1, 0).cross(up); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize();
-  const targetR = Math.max(0.05, b.R - dM / 1000);
-  S.F = { b, rot: true }; S.nav = b;
-  S.man.pos.copy(up).multiplyScalar(targetR);
-  S.man.h.copy(side); S.man.face.copy(side); S.man.dir.copy(side); S.man.pitch = 0;
-  S.man.v.set(0, 0, 0); S.man.vz = 0; S.man.air = false; S.man.jh = false; S.man.tb = null; S.man.open = null; S.man.lost = 0;
-  S.mode = 'WALK'; S.view = 1; S.gun = true; S.hp = 100; S.under = dM; S.cut = true;
-  BW.B.depth = dM; BW.B.deepest = Math.max(BW.B.deepest, dM);
-  BW.B.trail = [{ p: up.clone().multiplyScalar(b.R), d: 0 }, { p: S.man.pos.clone(), d: dM }];
-  DG.bore(S.man.pos.clone(), Math.max(0.018, BW.size(dM) * 2.4));
-  RM.enterLayer?.(clamped);
-  if (clamped === 9) RM.showNuke?.(true);
-  else RM.showNuke?.(false);
-  try { refreshMenu(); } catch { }
+  let b = S.F.b || bodies.earth;
+  if (!b || !world) return;
+  let clamped = clamp(idx | 0, 0, 9);
+  BW.B.drill = BW.B.rope = null, S.dead = 0, S.car = null, S.sea = 0, S.ap = null, S.land = null, S.bust = null, S.grab = null, S.hop = null, S.rec = null;
+  let hollow = FLOW.reach(b) || 45, maxD = Math.max(20, b.R * 1e3 - hollow), frac = clamped === 9 ? 0.94 : (clamped + 0.45) / 10, dM = clamp(maxD * frac, 14, maxD), up = (S.man?.pos?.lengthSq() > 1e-6 ? S.man.pos : S.pos).clone().normalize();
+  up.lengthSq() < 1e-6 && up.set(0, 1, 0);
+  let side = new V(0, 1, 0).cross(up);
+  side.lengthSq() < 1e-6 && side.set(1, 0, 0), side.normalize();
+  let targetR = Math.max(0.05, b.R - dM / 1e3);
+  S.F = { b: b, rot: true }, S.nav = b, S.pos.copy(up).multiplyScalar(b.R + 4e-3), S.vel.set(0, 0, 0), S.k = S.boost = S.warp = 0, S.man.pos.copy(up).multiplyScalar(targetR), S.man.h.copy(side), S.man.face.copy(side), S.man.dir.copy(side), S.man.pitch = 0, S.man.v.set(0, 0, 0), S.man.vz = 0, S.man.air = false, S.man.jh = false, S.man.tb = null, S.man.open = null, S.man.lost = 0, S.mode = "WALK", S.view = 1, S.gun = true, S.hp = 100, S.under = dM, S.cut = true, BW.B.depth = dM, BW.B.deepest = Math.max(BW.B.deepest, dM), BW.B.trail = [{ p: up.clone().multiplyScalar(b.R), d: 0 }, { p: S.man.pos.clone(), d: dM }], DG.bore(S.man.pos.clone(), Math.max(0.018, BW.size(dM) * 2.4)), RM.enterLayer?.(clamped), clamped === 9 ? RM.showNuke?.(true) : RM.showNuke?.(false);
+  try {
+    refreshMenu();
+  } catch {
+  }
 }
 function refreshMenu() {
   if (!menuEl) return;
-  const curKey = S.F.b?.key || 'earth';
-  const sel = menuEl.querySelector('#gm-world'); if (sel && sel.value !== curKey && bodies[curKey]) sel.value = curKey;
-  menuEl.querySelectorAll('[data-pl]').forEach(btn => btn.classList.toggle('on', btn.dataset.pl === curKey));
-  const L = layersFor(curKey);
-  menuEl.querySelectorAll('[data-ly]').forEach(btn => {
-    const i = +btn.dataset.ly;
+  let curKey = S.F.b?.key || "earth", sel = menuEl.querySelector("#gm-world");
+  sel && sel.value !== curKey && bodies[curKey] && (sel.value = curKey), menuEl.querySelectorAll("[data-pl]").forEach((btn) => btn.classList.toggle("on", btn.dataset.pl === curKey));
+  let L = layersFor(curKey);
+  menuEl.querySelectorAll("[data-ly]").forEach((btn) => {
+    let i = +btn.dataset.ly;
     btn.title = L[i]?.name || `Layer ${i + 1}`;
+  }), menuEl.querySelectorAll("[data-dr]").forEach((c) => {
+    let u = +c.dataset.dr, h = u <= drillProg.unlocked;
+    c.disabled = !h, c.classList.toggle("on", u === drillProg.equipped);
   });
-  const muteBtn = menuEl.querySelector('#gm-mute');
-  if (muteBtn) { muteBtn.textContent = snd.vol.muted ? 'MUTED' : 'SOUND ON'; muteBtn.classList.toggle('on', snd.vol.muted); }
-  const fov = menuEl.querySelector('#gm-fov'), fovN = menuEl.querySelector('#gm-fov-n');
-  if (fov) { fov.value = cv.fov; fovN.textContent = Math.round(cv.fov); }
-  const sn = menuEl.querySelector('#gm-sens'), snN = menuEl.querySelector('#gm-sens-n');
-  if (sn) { sn.value = cv.sensitivity; snN.textContent = (+cv.sensitivity).toFixed(1); }
+  let muteBtn = menuEl.querySelector("#gm-mute");
+  muteBtn && (muteBtn.textContent = snd.vol.muted ? "MUTED" : "SOUND ON", muteBtn.classList.toggle("on", snd.vol.muted));
+  let fov = menuEl.querySelector("#gm-fov"), fovN = menuEl.querySelector("#gm-fov-n");
+  fov && (fov.value = cv.fov, fovN.textContent = Math.round(cv.fov));
+  let sn = menuEl.querySelector("#gm-sens"), snN = menuEl.querySelector("#gm-sens-n");
+  sn && (sn.value = cv.sensitivity, snN.textContent = (+cv.sensitivity).toFixed(1));
+  let l = menuEl.querySelector("#gm-name");
+  l && document.activeElement !== l && (l.value = mp.me?.name || MP.getName() || "");
 }
 function toggleMenu(force) {
   if (!menuEl) return;
@@ -256,8 +597,8 @@ function toggleMenu(force) {
 }
 function initMenu() {
   if (menuEl || !document.body) return;
-  const css = document.createElement('style'); css.id = 'gamemenu-css';
-  css.textContent = `
+  let css = document.createElement("style");
+  css.id = "gamemenu-css", css.textContent = `
 #b-menu{position:fixed;left:var(--pad,14px);top:12px;z-index:4;padding:5px 10px;border:1px solid var(--line2);border-radius:4px;background:rgba(5,11,20,.78);color:#eaf6ff;font:800 10px "JetBrains Mono",monospace;letter-spacing:.16em;cursor:pointer;backdrop-filter:blur(4px);text-shadow:0 1px 2px #000}
 #b-menu:hover{border-color:var(--acc);color:#fff;background:rgba(12,30,48,.92)}
 body:has(#title:not(.bye)) #b-menu{display:none!important}
@@ -288,23 +629,21 @@ body:not(.out) #b-menu{left:calc(var(--pad,16px) + 256px);top:12px}
 #gamemenu .gm-foot{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid #16344d}
 #gamemenu .gm-foot button{flex:1;min-width:110px}
 body.hud-hidden #flow,body.hud-hidden #pop,body.hud-hidden #under-hint,body.hud-hidden #axes{display:none!important}
-`;
-  document.head.append(css);
-
-  menuBtn = Object.assign(document.createElement('button'), { id: 'b-menu', textContent: 'MENU', title: 'Game Menu (F2)' });
-  menuBtn.addEventListener('pointerdown', e => e.stopPropagation());
-  menuBtn.addEventListener('click', e => { e.stopPropagation(); toggleMenu(); menuBtn.blur(); });
-  document.body.append(menuBtn);
-
-  menuEl = Object.assign(document.createElement('div'), { id: 'gamemenu', className: 'off' });
-  const allKeys = Object.keys(bodies).filter(k => bodies[k] && (bodies[k].type === 'planet' || bodies[k].type === 'moon' || bodies[k].type === 'star')).sort((a, b) => bodies[a].name.localeCompare(bodies[b].name));
+`, document.head.append(css), menuBtn = Object.assign(document.createElement("button"), { id: "b-menu", textContent: "MENU", title: "Game Menu (F2)" }), menuBtn.addEventListener("pointerdown", (e) => e.stopPropagation()), menuBtn.addEventListener("click", (e) => {
+    e.stopPropagation(), toggleMenu(), menuBtn.blur();
+  }), document.body.append(menuBtn), menuEl = Object.assign(document.createElement("div"), { id: "gamemenu", className: "off" });
+  let allKeys = Object.keys(bodies).filter((k) => bodies[k] && (bodies[k].type === "planet" || bodies[k].type === "moon" || bodies[k].type === "star")).sort((a, b) => bodies[a].name.localeCompare(bodies[b].name));
   menuEl.innerHTML = `<div class="gm-card">
     <header><div><b>MENU</b><span>F2</span></div><button id="gm-x">CLOSE</button></header>
+    <h4>Pilot Name (Change Anytime)</h4>
+    <div class="gm-row"><input id="gm-name" maxlength="16" placeholder="Your pilot name" style="flex:1;min-width:0;background:#050b14;border:1px solid #1f4a6b;border-radius:4px;color:#eaf6ff;font:inherit;font-size:11px;padding:5px 8px;user-select:text;-webkit-user-select:text"><button class="pill" id="gm-name-save" style="border-color:#34d6f4;color:#8ae6ff;padding:5px 12px">SAVE NAME</button></div>
     <h4>Switch Planet</h4>
-    <div class="gm-grid">${FEATURED_WORLDS.filter(k => bodies[k]).map(k => `<button class="pill" data-pl="${k}">${bodies[k].name}</button>`).join('')}</div>
-    <select id="gm-world" aria-label="All worlds">${allKeys.map(k => `<option value="${k}">${bodies[k].name}</option>`).join('')}</select>
+    <div class="gm-grid">${FEATURED_WORLDS.filter((k) => bodies[k]).map((k) => `<button class="pill" data-pl="${k}">${bodies[k].name}</button>`).join("")}</div>
+    <select id="gm-world" aria-label="All worlds">${allKeys.map((k) => `<option value="${k}">${bodies[k].name}</option>`).join("")}</select>
     <h4>Jump to Layer</h4>
-    <div class="gm-layers">${Array.from({ length: 10 }, (_, i) => `<button class="pill" data-ly="${i}">L${i + 1}</button>`).join('')}<button class="pill nuke" data-ly="9">☢ CORE / NUKE</button></div>
+    <div class="gm-layers">${Array.from({ length: 10 }, (_, i) => `<button class="pill" data-ly="${i}">L${i + 1}</button>`).join("")}<button class="pill nuke" data-ly="9">\u2622 CORE / NUKE</button></div>
+    <h4>Drill Rig (Unlock by Drilling)</h4>
+    <div class="gm-grid">${DRILLS.map((s, a) => `<button class="pill" data-dr="${a}" title="${s.desc}">${s.mk}${s.pull ? " \u25BC" : ""}</button>`).join("")}</div>
     <h4>HUD Mode</h4>
     <div class="gm-row">
       <button class="pill on" data-hm="normal">NORMAL</button>
@@ -320,21 +659,37 @@ body.hud-hidden #flow,body.hud-hidden #pop,body.hud-hidden #under-hint,body.hud-
       <button class="pill" id="gm-shop">DRILL SHOP (M)</button>
       <button class="pill" id="gm-close">RESUME</button>
     </div>
-  </div>`;
-  menuEl.addEventListener('pointerdown', e => { if (e.target === menuEl) toggleMenu(false); e.stopPropagation(); });
-  menuEl.addEventListener('wheel', e => e.stopPropagation());
-  menuEl.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape' || e.key === 'F2') { e.preventDefault(); toggleMenu(false); } });
-  menuEl.querySelector('#gm-x').addEventListener('click', () => toggleMenu(false));
-  menuEl.querySelector('#gm-close').addEventListener('click', () => toggleMenu(false));
-  menuEl.querySelector('#gm-surf').addEventListener('click', () => { toggleMenu(false); jumpToPlanet(S.F.b?.key || 'earth', true); });
-  menuEl.querySelector('#gm-shop').addEventListener('click', () => { toggleMenu(false); document.exitPointerLock?.(); hud.open('inside'); });
-  menuEl.querySelector('#gm-mute').addEventListener('click', () => { snd.vol.muted = !snd.vol.muted; snd.sync(); levels(); refreshMenu(); });
-  menuEl.querySelector('#gm-world').addEventListener('change', e => { const k = e.target.value; toggleMenu(false); jumpToPlanet(k, true); });
-  menuEl.querySelectorAll('[data-pl]').forEach(btn => btn.addEventListener('click', () => { toggleMenu(false); jumpToPlanet(btn.dataset.pl, true); }));
-  menuEl.querySelectorAll('[data-ly]').forEach(btn => btn.addEventListener('click', () => { toggleMenu(false); jumpToLayer(+btn.dataset.ly); }));
-  menuEl.querySelectorAll('[data-hm]').forEach(btn => btn.addEventListener('click', () => setHudMode(btn.dataset.hm)));
-  menuEl.querySelector('#gm-fov').addEventListener('input', e => { setCvar('fov', e.target.value); refreshMenu(); });
-  menuEl.querySelector('#gm-sens').addEventListener('input', e => { setCvar('sensitivity', e.target.value); refreshMenu(); });
-  document.body.append(menuEl);
-  refreshMenu();
+  </div>`, menuEl.addEventListener("pointerdown", (e) => {
+    e.target === menuEl && toggleMenu(false), e.stopPropagation();
+  }), menuEl.addEventListener("wheel", (s) => s.stopPropagation()), menuEl.addEventListener("keydown", (s) => {
+    s.stopPropagation(), (s.key === "Escape" || s.key === "F2") && (s.preventDefault(), toggleMenu(false));
+  }), menuEl.querySelector("#gm-x").addEventListener("click", () => toggleMenu(false)), menuEl.querySelector("#gm-close").addEventListener("click", () => toggleMenu(false)), menuEl.querySelector("#gm-surf").addEventListener("click", () => {
+    toggleMenu(false), jumpToPlanet(S.F.b?.key || "earth", true);
+  }), menuEl.querySelector("#gm-shop").addEventListener("click", () => {
+    toggleMenu(false), document.exitPointerLock?.(), hud.open("inside");
+  }), menuEl.querySelector("#gm-mute").addEventListener("click", () => {
+    snd.vol.muted = !snd.vol.muted, snd.sync(), levels(), refreshMenu();
+  }), menuEl.querySelector("#gm-world").addEventListener("change", (s) => {
+    let e = s.target.value;
+    toggleMenu(false), jumpToPlanet(e, true);
+  }), menuEl.querySelectorAll("[data-pl]").forEach((s) => s.addEventListener("click", () => {
+    toggleMenu(false), jumpToPlanet(s.dataset.pl, true);
+  })), menuEl.querySelectorAll("[data-ly]").forEach((s) => s.addEventListener("click", () => {
+    toggleMenu(false), jumpToLayer(+s.dataset.ly);
+  })), menuEl.querySelectorAll("[data-dr]").forEach((s) => s.addEventListener("click", () => {
+    selectDrill(+s.dataset.dr) && refreshMenu();
+  })), menuEl.querySelectorAll("[data-hm]").forEach((s) => s.addEventListener("click", () => setHudMode(s.dataset.hm))), menuEl.querySelector("#gm-fov").addEventListener("input", (s) => {
+    setCvar("fov", s.target.value), refreshMenu();
+  }), menuEl.querySelector("#gm-sens").addEventListener("input", (s) => {
+    setCvar("sensitivity", s.target.value), refreshMenu();
+  });
+  let n = menuEl.querySelector("#gm-name"), o = menuEl.querySelector("#gm-name-save"), i2 = () => {
+    let s = MP.rename(n.value);
+    s && (n.value = s, o.textContent = "SAVED!", setTimeout(() => {
+      o.textContent = "SAVE NAME";
+    }, 1200));
+  };
+  n.addEventListener("keydown", (s) => {
+    s.stopPropagation(), s.key === "Enter" && (s.preventDefault(), i2());
+  }), o.addEventListener("click", i2), document.body.append(menuEl), refreshMenu();
 }

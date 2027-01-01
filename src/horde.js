@@ -28,27 +28,39 @@ function bodyDist(p) {
 
 // ---------------------------------------------------------------- loading
 async function loadHead() {
-  const [buf, tex] = await Promise.all([fetch('horde/head.bin').then(r => r.arrayBuffer()), new THREE.TextureLoader().loadAsync('horde/head.jpg')]);
-  const [nv, nt] = new Uint32Array(buf, 0, 2), pos = new Float32Array(buf, 8, nv * 3), uv = new Float32Array(buf, 8 + nv * 12, nv * 2), idx = new Uint32Array(buf, 8 + nv * 20, nt * 3);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
-  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; geo = g;
-  headMat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: .62, roughness: .72, side: THREE.DoubleSide });
+  let r = await fetch("horde/head.bin").catch(() => null);
+  if (!r || !r.ok) return false;
+  let buf = await r.arrayBuffer(), tex = await new THREE.TextureLoader().loadAsync("horde/head.jpg").catch(() => null);
+  if (!tex) return false;
+  let [nv, nt] = new Uint32Array(buf, 0, 2), pos = new Float32Array(buf, 8, nv * 3), uv = new Float32Array(buf, 8 + nv * 12, nv * 2), idx = new Uint32Array(buf, 8 + nv * 20, nt * 3), g = new THREE.BufferGeometry();
+  return g.setAttribute("position", new THREE.BufferAttribute(pos, 3)), g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)), g.setIndex(new THREE.BufferAttribute(idx, 1)), g.computeVertexNormals(), tex.colorSpace = THREE.SRGBColorSpace, tex.anisotropy = 4, geo = g, headMat = new THREE.MeshStandardMaterial({ map: tex, emissive: 16777215, emissiveMap: tex, emissiveIntensity: 0.62, roughness: 0.72, side: THREE.DoubleSide }), true;
 }
 export async function init(h, world) {
-  hud = h; grp = new THREE.Group(); world.scene.add(grp);
-  gib = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: .4, emissive: 0x401522, emissiveIntensity: 1 }), GIBS); gib.frustumCulled = false; gib.instanceMatrix.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < GIBS; i++) { gib.setColorAt(i, col.set(0xffffff)); gib.setMatrixAt(i, m4.makeScale(0, 0, 0)); gibs.push({ t: 0, p: new V(), v: new V(), r: new V(), s: 0, a: 0 }); } grp.add(gib);
-  const ball = new THREE.SphereGeometry(1, 18, 12), ring = new THREE.RingGeometry(.82, 1, 48); ring.rotateX(-Math.PI / 2);
-  const add = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  for (let i = 0; i < 12; i++) { const a = new THREE.Mesh(ball, add(new THREE.Color(4, 2.2, .9))), b = new THREE.Mesh(ring, add(new THREE.Color(1.6, 2.6, 2.8))); a.visible = b.visible = false; a.frustumCulled = b.frustumCulled = false; grp.add(a, b); flashes.push({ m: a, t: 1, p: new V(), s: 1 }); rings.push({ m: b, t: 1, p: new V(), s: 1 }); }
-  light = new THREE.PointLight(0xffb060, 0, 40, 1.6); grp.add(light);
-  dom();
-  RN.init(hud, { over: () => { if (H.body) SAVED.delete(H.body.key); clear(); SG.clear(H.body || S.F.b); gone = S.time + 4; }, lost: () => { if (H.body) SAVED.delete(H.body.key); clear(); gone = S.time + 4; hud.toast('The heads got you', 'They are drifting back.'); } });
-  const sg = await SG.init(world.scene, { toast: (a, b) => hud.toast(a, b), hit: (o, n, by) => damage(o, n, by) }); world.hide.push(grp, sg);
-  if (!ALIENS) return;
-  await loadHead();
-  const drones = mpx.drones, dhit = mpx.dhit;
-  mpx.drones = () => { const d = drones(); return H.heads.length ? [...d, ...H.heads] : d; };
-  mpx.dhit = (o, w, n) => { if (!o.head) return dhit(o, w, n); damage(o, { 0: n, 2: 6 * n, 3: 2.5, 5: 2.5, 8: 4, 9: 2.2, 10: 2.2, 11: 5 * n, 12: 20 * n, 13: 4 * n, 14: 3, 15: 14 * n, 16: 1.6, 17: 3, 29: 18 * n }[w] ?? n, 'you'); };
+  hud = h, grp = new THREE.Group(), world.scene.add(grp), gib = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.4, emissive: 4199714, emissiveIntensity: 1 }), GIBS), gib.frustumCulled = false, gib.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  for (let c = 0; c < GIBS; c++) gib.setColorAt(c, col.set(16777215)), gib.setMatrixAt(c, m4.makeScale(0, 0, 0)), gibs.push({ t: 0, p: new V(), v: new V(), r: new V(), s: 0, a: 0 });
+  grp.add(gib);
+  let n2 = new THREE.SphereGeometry(1, 18, 12), o = new THREE.RingGeometry(0.82, 1, 48);
+  o.rotateX(-Math.PI / 2);
+  let i2 = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  for (let i = 0; i < 12; i++) {
+    let u = new THREE.Mesh(n2, i2(new THREE.Color(4, 2.2, 0.9))), a = new THREE.Mesh(o, i2(new THREE.Color(1.6, 2.6, 2.8)));
+    u.visible = a.visible = false, u.frustumCulled = a.frustumCulled = false, grp.add(u, a), flashes.push({ m: u, t: 1, p: new V(), s: 1 }), rings.push({ m: a, t: 1, p: new V(), s: 1 });
+  }
+  light = new THREE.PointLight(16756832, 0, 40, 1.6), grp.add(light), dom(), RN.init(hud, { over: () => {
+    H.body && SAVED.delete(H.body.key), clear(), SG.clear(H.body || S.F.b), gone = S.time + 4;
+  }, lost: () => {
+    H.body && SAVED.delete(H.body.key), clear(), gone = S.time + 4, hud.toast("The heads got you", "They are drifting back.");
+  } });
+  let s = await SG.init(world.scene, { toast: (c, u) => hud.toast(c, u), hit: (by, u, h2) => damage(by, u, h2) });
+  if (world.hide.push(grp, s), !ALIENS || !await loadHead()) return;
+  let r = mpx.drones, drones = mpx.dhit;
+  mpx.drones = () => {
+    let c = r();
+    return H.heads.length ? [...c, ...H.heads] : c;
+  }, mpx.dhit = (c, u, n) => {
+    if (!c.head) return drones(c, u, n);
+    damage(c, { 0: n, 2: 6 * n, 3: 2.5, 5: 2.5, 8: 4, 9: 2.2, 10: 2.2, 11: 5 * n, 12: 20 * n, 13: 4 * n, 14: 3, 15: 14 * n, 16: 1.6, 17: 3, 29: 18 * n }[u] ?? n, "you");
+  };
 }
 function dom() {
   const css = document.createElement('style'); css.textContent = `#horde{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:5;display:none;gap:14px;align-items:center;font:700 13px "JetBrains Mono",monospace;color:#eaf5fc;background:rgba(4,10,18,.72);border:1px solid #1f4a6b;border-radius:8px;padding:7px 14px;white-space:nowrap}

@@ -54,30 +54,102 @@ const wrapPi = a => a > Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI *
 const kx = () => cv.sensitivity / 3 * cv.m_yaw / .022, ky = () => cv.sensitivity / 3 * cv.m_pitch / .022;          // 1 at the default settings. A negative m_pitch flies like a plane
 function mouseTurn(dt, sens) { const mx = I.mx * sens * kx(), my = I.my * sens * ky(); I.mx = I.my = 0; return [mx, my]; }
 function fly(dt) {
-  const a = axis(), man = a.fwd || a.up || a.roll; measure(); if (S.ap && (a.fwd || a.up)) { S.ap = null; hud.toast('Autopilot off', 'You have the controls.'); } if (S.land && (a.fwd > 0 || a.up > 0)) S.land = null;
-  const [mx, my] = mouseTurn(dt, .0016), free = I.free || S.ap || S.land || S.stand; if (S.stand) { standAim(mx * 1.375, my * 1.375); S.lookY = S.lookP = S.wx = S.wy = 0; } else if (free) { S.lookY = S.view === 1 ? clamp(S.lookY - mx * 1.1, -2.7, 2.7) : wrapPi(S.lookY - mx * 1.1); S.lookP = clamp(S.lookP - my * 1.1, -1.54, 1.54); S.wx = S.wy = 0; } else { S.lookY *= 1 - ex(dt, 5); S.lookP *= 1 - ex(dt, 5); S.wy += (-mx / Math.max(dt, .004) - S.wy) * ex(dt, 13); S.wx += (-my / Math.max(dt, .004) - S.wx) * ex(dt, 13); }
-  const yaw = (free ? 0 : clamp(S.wy, -3.2, 3.2)) - a.side * .85, pit = free ? 0 : clamp(S.wx, -3, 3); S.yawR = lerp(S.yawR || 0, yaw, ex(dt, 9)); S.pitR = pit; if (!S.ap && !S.land) { qa.setFromEuler(eu.set(pit * dt, S.yawR * dt, S.stand ? 0 : -a.roll * 1.5 * dt, 'YXZ')); S.q.multiply(qa).normalize(); }
-  const up = upF(new V()); if (up && !a.roll && !S.ap && !S.land && S.nav && !S.nav.d.bh) { const w = sm(-S.navAlt / S.nav.R, -.9, -.25); if (w > 0) { t1.copy(X).applyQuaternion(S.q); t2.copy(Y).applyQuaternion(S.q); const e = Math.atan2(t1.dot(up), t2.dot(up)), fz = Math.abs(fwdOf(S.q, t3).dot(up)); qa.setFromAxisAngle(Z, -e * ex(dt, 1.7) * w * (1 - fz ** 6)); S.q.multiply(qa); } }
-  if (!a.roll && !S.ap && !S.land && !S.stand) { const b = bodies.gnosis; if (b && !b.gone && b.root === S.F.b.root) { const d = relTo(b, S.pos, t1).length() / b.R, w = (1 - sm(d, 30, 50)) * sm(d, 1.7, 2.4); if (w > 0) { const c = crown(t3); t1.copy(X).applyQuaternion(S.q); t2.copy(Y).applyQuaternion(S.q); const e = Math.atan2(t1.dot(c), t2.dot(c)), fz = Math.abs(fwdOf(S.q, t1).dot(c)); qa.setFromAxisAngle(Z, -e * ex(dt, 1.7) * w * (1 - fz ** 6)); S.q.multiply(qa); } } }          // Gnosis is a head: from out here his crown is up
-  if (S.stand && up && S.nav && S.navAlt < S.nav.R * .3 && !S.ap && !S.land) { lookQ(headingOf(up).clone(), up, qb); S.q.slerp(qb, ex(dt, 1.6)); }          // nobody at the wheel: she levels out by herself
-  S.bank += (clamp(S.yawR * .42, -.75, .75) - S.bank) * ex(dt, 4.5);
-  // throttle
-  if (S.cruise && (a.fwd < 0)) S.cruise = false; const want = S.cruise ? 1 : a.fwd < 0 ? a.fwd * .5 : a.fwd, bo = a.boost && want > 0 ? 1 : 0; S.wasB = bo; S.boost += (bo - S.boost) * ex(dt, bo ? 2.2 : 3); S.warp = bo && !S.ap && !S.land && !S.stand ? Math.min(1, S.warp + dt / WARP_T) : S.warp * (1 - ex(dt, 3)); const pk = S.k; S.k += (want - S.k) * ex(dt, want ? 2.6 : 2.1); if (Math.abs(S.k) < .002) S.k = 0; if (want > 0 && pk < .02) snd.play('ignite', .35, .8); if (!want && S.wasS > .5) snd.play('cut', .5); S.wasS = want; S.up += (a.up - S.up) * ex(dt, 4);
-  let apActive = false; if (S.ap) { autopilot(dt, up); apActive = true; } else if (S.land) { landing(dt, up); apActive = true; }
-  if (!apActive) {
-    const v = pace(S.boost); t1.copy(Y).applyQuaternion(S.q); if (up && S.nav && S.navAlt < S.nav.R) t1.copy(up); fwdOf(S.q, t2).multiplyScalar(v * S.k).addScaledVector(t1, S.up * Math.max(v * .55, .03)); if (S.liftT > 0) { S.liftT -= dt; t2.addScaledVector(up || t1, .024 * sm(S.liftT, 0, .8)); }
-    if (up && solid(S.nav) && !IM.diving(up)) { const dn = t2.dot(up), hard = a.fwd > 0 || S.cruise, lim = -(Math.max(0, S.navAlt - .0036) * (hard ? 2.4 : 1.1) + (hard ? .05 : .0045)); if (dn < lim) t2.addScaledVector(up, lim - dn); } S.vel.lerp(t2, ex(dt, S.loose && !a.fwd && !a.up && !a.side && !S.cruise ? 1.2 : 5)); if (S.warp > .02) { const c = toW(S.vel, t1).dot(S.nearD), m = Math.max(.9, S.near * WARP_IN * 1.25); if (c > m) S.vel.multiplyScalar(m / c); }
+  let a = axis(), man = a.fwd || a.up || a.roll;
+  measure(), S.ap && (a.fwd || a.up) && (S.ap = null, hud.toast("Autopilot off", "You have the controls.")), S.land && (a.fwd > 0 || a.up > 0) && (S.land = null);
+  let [mx, my] = mouseTurn(dt, 16e-4), free = I.free || S.ap || S.land || S.stand;
+  S.stand ? (standAim(mx * 1.375, my * 1.375), S.lookY = S.lookP = S.wx = S.wy = 0) : free ? (S.lookY = S.view === 1 ? clamp(S.lookY - mx * 1.1, -2.7, 2.7) : wrapPi(S.lookY - mx * 1.1), S.lookP = clamp(S.lookP - my * 1.1, -1.54, 1.54), S.wx = S.wy = 0) : (S.lookY *= 1 - ex(dt, 5), S.lookP *= 1 - ex(dt, 5), S.wy += (-mx / Math.max(dt, 4e-3) - S.wy) * ex(dt, 13), S.wx += (-my / Math.max(dt, 4e-3) - S.wx) * ex(dt, 13));
+  let yaw = (free ? 0 : clamp(S.wy, -3.2, 3.2)) - a.side * 0.85, pit = free ? 0 : clamp(S.wx, -3, 3);
+  S.yawR = lerp(S.yawR || 0, yaw, ex(dt, 9)), S.pitR = pit, !S.ap && !S.land && (qa.setFromEuler(eu.set(pit * dt, S.yawR * dt, S.stand ? 0 : -a.roll * 1.5 * dt, "YXZ")), S.q.multiply(qa).normalize());
+  let up = upF(new V());
+  if (up && !a.roll && !S.ap && !S.land && S.nav && !S.nav.d.bh) {
+    let w = sm(-S.navAlt / S.nav.R, -0.9, -0.25);
+    if (w > 0) {
+      t1.copy(X).applyQuaternion(S.q), t2.copy(Y).applyQuaternion(S.q);
+      let e = Math.atan2(t1.dot(up), t2.dot(up)), fz = Math.abs(fwdOf(S.q, t3).dot(up));
+      qa.setFromAxisAngle(Z, -e * ex(dt, 1.7) * w * (1 - fz ** 6)), S.q.multiply(qa);
+    }
   }
-  S.pos.addScaledVector(S.vel, dt); S.speed = S.vel.length(); if (S.kick.lengthSq() > 1e-12) { S.pos.addScaledVector(S.kick, dt); S.kick.multiplyScalar(1 - ex(dt, 1.5)); }
-  if (S.loose && up && S.nav) {                              // thrown up by a bounce: gravity decides until the engine takes over again
-    const g = holdG(5) / 1000, on = a.fwd || a.up || S.cruise || S.ap; if (on && S.imp <= 0) { S.imp *= 1 - ex(dt, 4); if (S.imp > -.0004) S.loose = S.imp = 0; } else S.imp = Math.max(-.06, S.imp - g * dt); S.pos.addScaledVector(up, S.imp * dt); if (S.navAlt > 2) S.loose = 0; } else S.imp = 0;
-  if (S.lev) { S.lev.t -= dt; S.q.slerp(S.lev.q, ex(dt, 7)); if (S.lev.t <= 0) S.lev = null; }
-  bumpShips(); S.wr += (Math.sign(S.k || 1) * Math.min(1, Math.abs(S.k)) * 11 + S.boost * 24 + S.warp * 10 - S.wr) * ex(dt, S.k || S.boost > .05 ? 1.6 : .7); S.skid = S.burn = S.slip = 0; ship.spin += S.wr * dt;
-  if (S.F.b.type === 'bh') { const l = S.pos.length(), m = S.F.b.R * 2.2; if (l < m) { S.pos.multiplyScalar(m / l); if (!S.warned) { S.warned = 1; hud.toast('As close as it gets', 'Any nearer and even light could not find a way back out.'); } } } else if (small(S.F.b)) { const l = S.pos.length(), m = S.F.b.R * .55 + .009; if (l < m) { S.pos.multiplyScalar(m / Math.max(l, 1e-6)); knock(t1.copy(S.pos).normalize(), .8); } }
-  if (city() && S.navAlt < 1) { const d = S.vel.length() * dt, n = Math.min(16, Math.ceil(d / .008)), v = S.vel.length() * 1000; let w = null; for (let i = n - 1; i >= 0 && !w; i--) { t3.copy(S.pos).addScaledVector(S.vel, -dt * i / n); if (S.lastR && t3.length() > S.lastR + .02) continue; const q = ram(t3, S.vel, v, 4.5, 0); if (q === 2) return; if (q) break; w = city().wall(t3, 4.5, 0, .003, isRam(v) || (NYC.isLoaded() && v >= 18)); if (w) S.pos.copy(t3); } if (w) { const vn = -S.vel.dot(w) * 1000, sp = S.vel.length() * 1000, how = S.ap || S.land || S.god ? 'knock' : wallVerdict(vn, sp); if (NYC.isLoaded() && sp >= 10) NYC.crashBump(S.pos, sp); if (how === 'crash' && IM.crash(up, sp, true)) return; if (how === 'bust') { const v = S.vel.clone().multiplyScalar(1000).addScaledVector(w, 1.25 * vn).multiplyScalar(.6); IM.smash(S.pos, w, vn); if (BU.bust(v, w)) return; } knock(w, .8); S.vel.multiplyScalar(.7); S.loose = 0; } }
-  if (S.F.rot && S.navAlt < .03 && !S.ap && !S.land) low2(up);
-  if (S.nav && S.F.b === S.nav && S.F.rot && solid(S.nav)) { const p = world.planets.get(S.nav), g = p ? DG.hull(S.pos, knock) || p.ground(S.pos, S.lastR, WIDE) : S.nav.R, l = S.lastR = S.pos.length(), c = SK / 1000 + .0001; const roof = l < g + c && !isCrash(-(S.vel.dot(up) + S.imp) * 1000) ? ram(S.pos, S.vel, S.vel.length() * 1000, 1, c + .001, true) : 0; if (roof === 2) return; if (l < g + c && !roof) { S.pos.multiplyScalar((g + c) / l); const flat2 = Math.sqrt(Math.max(0, S.vel.lengthSq() - S.vel.dot(up) ** 2)) * 1000; const vn = -(S.vel.dot(up) + S.imp) * 1000; if (S.nav.type === 'star' && !S.land && !BN.H.safe && !S.god) { BN.start(); return; } if (!S.ap && OC.wet()) { OC.plunge(up, vn); return; } const how = S.ap || S.land || S.god ? '' : verdict(vn, flat2); if (how === 'crash' && IM.crash(up, vn)) return; if (how === 'bust' && BU.bust(S.vel.clone().multiplyScalar(1000).addScaledVector(up, S.imp * 1000 + vn * 1.35), null, 'land')) return; if (S.ap) { S.pos.addScaledVector(up, .002); } else if (S.land || vn < SOFT) touchdown(up, Math.max(vn, S.land ? 5 : 1)); else bounce(up, vn); } }
-  if (up && S.navAlt < .4 && S.nav?.type !== 'star' && !S.nav?.d.gas) warnFast(up); chooseFrame(); const t = S.nav && S.navAlt < .3 && S.F.b === S.nav; near.fly = t;
+  if (!a.roll && !S.ap && !S.land && !S.stand) {
+    let b = bodies.gnosis;
+    if (b && !b.gone && b.root === S.F.b.root) {
+      let d = relTo(b, S.pos, t1).length() / b.R, w = (1 - sm(d, 30, 50)) * sm(d, 1.7, 2.4);
+      if (w > 0) {
+        let c = crown(t3);
+        t1.copy(X).applyQuaternion(S.q), t2.copy(Y).applyQuaternion(S.q);
+        let e = Math.atan2(t1.dot(c), t2.dot(c)), fz = Math.abs(fwdOf(S.q, t1).dot(c));
+        qa.setFromAxisAngle(Z, -e * ex(dt, 1.7) * w * (1 - fz ** 6)), S.q.multiply(qa);
+      }
+    }
+  }
+  S.stand && up && S.nav && S.navAlt < S.nav.R * 0.3 && !S.ap && !S.land && (lookQ(headingOf(up).clone(), up, qb), S.q.slerp(qb, ex(dt, 1.6))), S.bank += (clamp(S.yawR * 0.42, -0.75, 0.75) - S.bank) * ex(dt, 4.5), S.cruise && a.fwd < 0 && (S.cruise = false);
+  let c2 = S.cruise ? 1 : a.fwd < 0 ? a.fwd * 0.5 : a.fwd, u = a.boost && c2 > 0 ? 1 : 0;
+  S.wasB = u, S.boost += (u - S.boost) * ex(dt, u ? 2.2 : 3), S.warp = u && !S.ap && !S.land && !S.stand ? Math.min(1, S.warp + dt / WARP_T) : S.warp * (1 - ex(dt, 3));
+  let h = S.k;
+  S.k += (c2 - S.k) * ex(dt, c2 ? 2.6 : 2.1), Math.abs(S.k) < 2e-3 && (S.k = 0), c2 > 0 && h < 0.02 && snd.play("ignite", 0.35, 0.8), !c2 && S.wasS > 0.5 && snd.play("cut", 0.5), S.wasS = c2, S.up += (a.up - S.up) * ex(dt, 4);
+  let up2 = false;
+  if (S.ap ? (autopilot(dt, up), up2 = true) : S.land && (landing(dt, up), up2 = true), !up2) {
+    let m = pace(S.boost);
+    if (t1.copy(Y).applyQuaternion(S.q), up && S.nav && S.navAlt < S.nav.R && t1.copy(up), fwdOf(S.q, t2).multiplyScalar(m * S.k).addScaledVector(t1, S.up * Math.max(m * 0.55, 0.03)), S.liftT > 0 && (S.liftT -= dt, t2.addScaledVector(up || t1, 0.024 * sm(S.liftT, 0, 0.8))), up && solid(S.nav) && !IM.diving(up)) {
+      let g = t2.dot(up), hard = a.fwd > 0 || S.cruise, v = -(Math.max(0, S.navAlt - 36e-4) * (hard ? 2.4 : 1.1) + (hard ? 0.05 : 45e-4));
+      g < v && t2.addScaledVector(up, v - g);
+    }
+    if (S.vel.lerp(t2, ex(dt, S.loose && !a.fwd && !a.up && !a.side && !S.cruise ? 1.2 : 5)), S.warp > 0.02) {
+      let g = toW(S.vel, t1).dot(S.nearD), y = Math.max(0.9, S.near * WARP_IN * 1.25);
+      g > y && S.vel.multiplyScalar(y / g);
+    }
+  }
+  if (S.pos.addScaledVector(S.vel, dt), S.speed = S.vel.length(), S.kick.lengthSq() > 1e-12 && (S.pos.addScaledVector(S.kick, dt), S.kick.multiplyScalar(1 - ex(dt, 1.5))), S.loose && up && S.nav) {
+    let m = holdG(5) / 1e3;
+    (a.fwd || a.up || S.cruise || S.ap) && S.imp <= 0 ? (S.imp *= 1 - ex(dt, 4), S.imp > -4e-4 && (S.loose = S.imp = 0)) : S.imp = Math.max(-0.06, S.imp - m * dt), S.pos.addScaledVector(up, S.imp * dt), S.navAlt > 2 && (S.loose = 0);
+  } else S.imp = 0;
+  if (S.lev && (S.lev.t -= dt, S.q.slerp(S.lev.q, ex(dt, 7)), S.lev.t <= 0 && (S.lev = null)), bumpShips(), S.wr += (Math.sign(S.k || 1) * Math.min(1, Math.abs(S.k)) * 11 + S.boost * 24 + S.warp * 10 - S.wr) * ex(dt, S.k || S.boost > 0.05 ? 1.6 : 0.7), S.skid = S.burn = S.slip = 0, ship.spin += S.wr * dt, S.F.b.type === "bh") {
+    let m = S.pos.length(), g = S.F.b.R * 2.2;
+    m < g && (S.pos.multiplyScalar(g / m), S.warned || (S.warned = 1, hud.toast("As close as it gets", "Any nearer and even light could not find a way back out.")));
+  } else if (small(S.F.b)) {
+    let m = S.pos.length(), g = S.F.b.R * 0.55 + 9e-3;
+    m < g && (S.pos.multiplyScalar(g / Math.max(m, 1e-6)), knock(t1.copy(S.pos).normalize(), 0.8));
+  }
+  if (city() && S.navAlt < 1) {
+    let m = S.vel.length() * dt, g = Math.min(16, Math.ceil(m / 8e-3)), y = S.vel.length() * 1e3, v = null;
+    for (let w = g - 1; w >= 0 && !v; w--) {
+      if (t3.copy(S.pos).addScaledVector(S.vel, -dt * w / g), S.lastR && t3.length() > S.lastR + 0.02) continue;
+      let M = ram(t3, S.vel, y, 4.5, 0);
+      if (M === 2) return;
+      if (M) break;
+      v = city().wall(t3, 4.5, 0, 3e-3, isRam(y) || NYC.isLoaded() && y >= 18), v && S.pos.copy(t3);
+    }
+    if (v) {
+      let w2 = -S.vel.dot(v) * 1e3, w = S.vel.length() * 1e3, sp = S.ap || S.land || S.god ? "knock" : wallVerdict(w2, w);
+      if (NYC.isLoaded() && w >= 10 && NYC.crashBump(S.pos, w), sp === "crash" && IM.crash(up, w, true)) return;
+      if (sp === "bust") {
+        let vn = S.vel.clone().multiplyScalar(1e3).addScaledVector(v, 1.25 * w2).multiplyScalar(0.6);
+        if (IM.smash(S.pos, v, w2), BU.bust(vn, v)) return;
+      }
+      knock(v, 0.8), S.vel.multiplyScalar(0.7), S.loose = 0;
+    }
+  }
+  if (S.F.rot && S.navAlt < 0.03 && !S.ap && !S.land && low2(up), S.nav && S.F.b === S.nav && S.F.rot && solid(S.nav)) {
+    let m = world.planets.get(S.nav), g = m ? DG.hull(S.pos, knock) || m.ground(S.pos, S.lastR, WIDE) : S.nav.R, y = S.lastR = S.pos.length(), v = SK / 1e3 + 1e-4, w = y < g + v && !isCrash(-(S.vel.dot(up) + S.imp) * 1e3) ? ram(S.pos, S.vel, S.vel.length() * 1e3, 1, v + 1e-3, true) : 0;
+    if (w === 2) return;
+    if (y < g + v && !w) {
+      S.pos.multiplyScalar((g + v) / y);
+      let c = Math.sqrt(Math.max(0, S.vel.lengthSq() - S.vel.dot(up) ** 2)) * 1e3, how = -(S.vel.dot(up) + S.imp) * 1e3;
+      if (S.nav.type === "star" && !S.land && !BN.H.safe && !S.god) {
+        BN.start();
+        return;
+      }
+      if (!S.ap && OC.wet()) {
+        OC.plunge(up, how, S.vel.clone());
+        return;
+      }
+      let S2 = S.ap || S.land || S.god ? "" : verdict(how, c);
+      if (S2 === "crash" && IM.crash(up, how) || S2 === "bust" && BU.bust(S.vel.clone().multiplyScalar(1e3).addScaledVector(up, S.imp * 1e3 + how * 1.35), null, "land")) return;
+      S.ap ? S.pos.addScaledVector(up, 2e-3) : S.land || how < SOFT ? touchdown(up, Math.max(how, S.land ? 5 : 1)) : bounce(up, how);
+    }
+  }
+  up && S.navAlt < 0.4 && S.nav?.type !== "star" && !S.nav?.d.gas && warnFast(up), chooseFrame();
+  let p = S.nav && S.navAlt < 0.3 && S.F.b === S.nav;
+  near.fly = p;
 }
 const crown = o => toF(o.copy(Y).applyQuaternion(bodies.gnosis.q), o);
 function autopilot(dt, up) {
@@ -228,27 +300,71 @@ function parked() {                                        // sharper ground cam
 function callShip() { const m = S.man; let to; if (S.noShip) return; S.drift = null; if (S.mode === 'WALK') { to = m.pos.clone().addScaledVector(m.h, .013); const deep = S.under > 4; to.setLength(topAt(to) + SK / 1000); to = site(m.pos)?.park(m.pos, SK / 1000) || to; if (deep) { S.rec = { a: S.pos.clone(), b: to, t: 0, d: clamp(S.pos.distanceTo(to) * 6, 1.6, 4) }; snd.play('ignite', .3); return hud.toast('Your ship waits up at the surface', `${F.dist(S.under / 1000)} above your head.`); } } else to = m.pos.clone().addScaledVector(fwdOf(m.q, t1), .014); S.rec = { a: S.pos.clone(), b: to, t: 0, d: clamp(S.pos.distanceTo(to) * 6, 1.6, 4) }; snd.play('ignite', .5); hud.toast('Ship on its way'); }
 const still = m => { m.v.set(0, 0, 0); m.vz = m.mv = m.jt = m.jhold = 0; m.air = m.jh = false; m.tb = null; }, ENV = { ground: p => SR.floor(p, mpx.floor ? mpx.floor(p, groundAt(p)) : groundAt(p)), normal: p => mpx.normal?.(p) || slope(p, S.man.h, .5), block: (m, up) => { const p = t5.copy(m.pos).clone(), n = blockWalk(m, up, p); DG.body(m, up); if (n) return n; p.subVectors(m.pos, p); return p.lengthSq() > 1e-18 ? p.normalize() : null; }, hull: (m, up, dt, ev) => { const c = city(); if (!c?.sites.on) return false; for (const s of c.sites.L) if (s.st === 2 && s.move(m, dt, ev)) { mpx.built?.(m); return true; } return false; } };
 function foothold(m) { m.te = world.planets.get(S.F.b)?.terrain(m.pos) || 0; m.tb = S.F.b; m.low = (m.te - m.pos.length()) * 1000 > 1.6; (m.tp ||= new V()).copy(m.pos); }          // where the ground was when you last stood on it. low: in a hole
-function walk(dt) { if (S.arrest) return mpx.held(dt); if (S.car && !S.hop) return mpx.ride(dt);                                        // the rules of moving are in quake.js. Here: what the player wants, and how it looks and sounds
-  const m = S.man, a = axis(), [mx, my] = mouseTurn(dt, .0022 / gun.zs), up = t1.copy(m.pos).normalize().clone(), yaw = (held('left') - held('right')) * cv.cl_yawspeed * Math.PI / 180 * dt; S.navPos = m.pos; measure2(m.pos); recall(dt); parked(); m.h.applyAxisAngle(up, yaw - mx); m.h.addScaledVector(up, -m.h.dot(up)).normalize(); m.pitch = clamp(m.pitch - my + (held('lookup') - held('lookdown')) * 2.4 * dt, -1.56, 1.56);
-  if (S.hop) { hopping(dt); pilot.update(dt, 'jump', {}); still(m); foothold(m); m.open ??= !m.low; return bodyWalk(dt, up); }
-  if (m.open != null) { if (m.open && S.under > 0) { m.pos.setLength(world.planets.get(S.F.b)?.terrain(m.pos) || m.pos.length()); foothold(m); S.under = 0; } m.open = null; }          // you jumped down onto open ground, and the ground came in sharper and higher meanwhile
-  if (m.tb === S.F.b && !m.low && S.under > 0 && !site(m.pos) && m.tp.equals(m.pos)) { const T = world.planets.get(S.F.b)?.terrain(m.pos) || 0; if (T > m.te + 1e-6) { m.pos.setLength(m.pos.length() + T - m.te); m.te = T; m.tp.copy(m.pos); S.under = 0; } }          // sharper ground came in higher than your head: that is not a hole, up you go
-  if (S.under > 0 && !S.noclip && !DG.near(m.pos, .004) && !site(m.pos) && !mpx.inRoom?.()) { if ((m.lost = (m.lost || 0) + dt) > .4) { m.lost = 0; m.pos.setLength(groundAt(m.pos)); still(m); m.v.set(0, 0, 0); m.vz = 0; S.under = 0; } } else m.lost = 0;          // in solid rock with no hole anywhere near: back to the top
-  const b = S.F.b, deep = S.under > 0, g0 = Q1.footG(b.g, b.R) * (S.under > 500 ? clamp(m.pos.length() / b.R, .02, 1) : 1), g = mpx.gee?.(m.pos, g0) ?? g0, P = world.planets.get(b), te = P?.terrain(m.pos) || 0; if (m.tb === b && !site(m.pos) && m.tp.equals(m.pos) && Math.abs(te - m.te) > 1e-6 && !(S.under > 0)) m.pos.setLength(m.pos.length() + te - m.te);      // sharper ground came in: stay as high above it as before
-  if (near.sea && a.up < 0 && !m.air && OC.wet()) return OC.dive(); const sea = near.sea && (m.pos.length() - groundAt(m.pos)) * 1000 < 1.5, C1 = Q1.CV, slow = a.boost || cv.cl_alwaysrun ? 1 : .5, run = I.sx || I.sy ? 1 : slow, wish = m.h.clone().multiplyScalar(a.fwd * (a.fwd < 0 ? C1.cl_backspeed : C1.cl_forwardspeed) * run).addScaledVector(new V().crossVectors(m.h, up), a.side * C1.cl_sidespeed * (run < 1 ? .55 : 1)), l = wish.length(); if (l > 0) wish.divideScalar(l);
-  const up0 = a.up > 0, taken = up0 && !S.jp.t && !!(mpx.leap?.() || mpx.chuteKey?.()) || up0 && !!S.bail && !!mpx.chuteKey && S.F.b.key === 'earth' && !deep, jet = Q1.jetHold(S.jp, up0, m.air, dt, { high: deep || m.air && (m.pos.length() - groundAt(m.pos)) * 1000 > 1.9, taken }) || !!held('jet'),          /* jump and keep holding: the jetpack */ armed = S.gun && !near.sea; S.jet = jet;
-  if (S.noclip) { const d = fwdOf(lookQ(m.h, up, qa).multiply(qb.setFromAxisAngle(X, m.pitch)), new V()).multiplyScalar(a.fwd).addScaledVector(new V().crossVectors(m.h, up), a.side).addScaledVector(up, a.up); m.pos.addScaledVector(d, dt * (slow < 1 ? .01 : .04)); m.v.set(0, 0, 0); m.vz = 0; m.air = true; const gr = groundAt(m.pos); if (S.noclip === 2 && m.pos.length() < gr) m.pos.setLength(gr); }
-  else if (!BW.drive(m, dt, core)) {          // the saw and the rope move you themselves, see burrow.js
-    mpx.rope?.(m, up, dt, a, Q1.gravity(g)); const from = m.pos.clone(), ev = Q1.move(m, { wish, speed: Math.min(l, C1.sv_maxspeed * (sea ? .7 : 1)) * (jet && !sea && S.jetx || 1), jump: a.up > 0, hop: cv.cl_autohop, jet: jet && !sea, boost: S.jetx, down: a.up < 0 && g < 3, g }, ENV, dt); if (deep) { DG.rush(m, from, dt); if (from.dot(m.pos) < 0) core(m, from); } if (ev.jump) snd.play('jump', .7); if (jet && !sea) { m.air = true; m.jt = 1; S.jetSnd = S.time; jetFx(m, up, dt); }
-    const fell = S.bail; if (S.bail) falling(m, up, dt, a);
-    if (ev.land < -400 && near.sea && OC.wet()) return OC.dive(4); if (ev.land) { m.jt = 0; const v = -ev.land / 32; if (v > 2.5) snd.play('land', Math.min(.6, v * .05), 1.3); else snd.play(stepSnd(), .6); if (ev.land < -650 && !sea && !deep) mpx.self(20, fell && ev.land < -1100 ? 38 : 5); SR.stomp(v); }
+function walk(dt) {
+  if (S.arrest) return mpx.held(dt);
+  if (S.car && !S.hop) return mpx.ride(dt);
+  let m = S.man, a = axis(), [mx, my] = mouseTurn(dt, 22e-4 / gun.zs), up = t1.copy(m.pos).normalize().clone(), yaw = (held("left") - held("right")) * cv.cl_yawspeed * Math.PI / 180 * dt;
+  if (S.navPos = m.pos, measure2(m.pos), recall(dt), parked(), m.h.applyAxisAngle(up, yaw - mx), m.h.addScaledVector(up, -m.h.dot(up)).normalize(), m.pitch = clamp(m.pitch - my + (held("lookup") - held("lookdown")) * 2.4 * dt, -1.56, 1.56), S.hop) return hopping(dt), pilot.update(dt, "jump", {}), still(m), foothold(m), m.open ??= !m.low, bodyWalk(dt, up);
+  if (m.open != null && (m.open && S.under > 0 && (m.pos.setLength(world.planets.get(S.F.b)?.terrain(m.pos) || m.pos.length()), foothold(m), S.under = 0), m.open = null), m.tb === S.F.b && !m.low && S.under > 0 && !site(m.pos) && m.tp.equals(m.pos)) {
+    let T = world.planets.get(S.F.b)?.terrain(m.pos) || 0;
+    T > m.te + 1e-6 && (m.pos.setLength(m.pos.length() + T - m.te), m.te = T, m.tp.copy(m.pos), S.under = 0);
   }
-  foothold(m); m.mv = m.v.length() / 32; if (m.air) m.jt = (m.jt || 0) + dt; else m.jt = 0; const flat = t2.copy(m.v); if (m.mv > .3) m.dir.lerp(flat.normalize(), ex(dt, 14)).addScaledVector(up, -m.dir.dot(up)).normalize(); m.face.lerp(armed || S.view === 1 ? m.h : m.dir, ex(dt, 16)).addScaledVector(up, -m.face.dot(up)).normalize();
-  S.speed = Math.hypot(m.mv, m.air ? m.vz / 32 : 0) / 1000; const st = sea && !m.air ? 'swim' : m.air ? (m.jt > .15 || g < 3 ? 'jump' : 'run') : m.mv < .25 ? 'idle' : 'run'; m.st = st; m.sp = (m.dir.dot(m.face) < -.35 ? -1 : 1) * (st === 'run' ? 11 * clamp(m.mv / 9.5, .4, 1.6) : .8); m.armed = armed && st !== 'swim'; pilot.update(dt, st, { speed: m.sp, aim: m.armed ? m.pitch : undefined, kick: gun.kick }); bodyWalk(dt, up);
+  S.under > 0 && !S.noclip && !DG.near(m.pos, 4e-3) && !site(m.pos) && !mpx.inRoom?.() ? (m.lost = (m.lost || 0) + dt) > 0.4 && (m.lost = 0, m.pos.setLength(groundAt(m.pos)), still(m), m.v.set(0, 0, 0), m.vz = 0, S.under = 0) : m.lost = 0;
+  let b = S.F.b, deep = S.under > 0, g = Q1.footG(b.g, b.R) * (S.under > 500 ? clamp(m.pos.length() / b.R, 0.02, 1) : 1), u = mpx.gee?.(m.pos, g) ?? g, P = world.planets.get(b), te = P?.terrain(m.pos) || 0;
+  if (m.tb === b && !site(m.pos) && m.tp.equals(m.pos) && Math.abs(te - m.te) > 1e-6 && !(S.under > 0) && m.pos.setLength(m.pos.length() + te - m.te), near.sea && a.up < 0 && !m.air && OC.wet()) return OC.dive(1.2, m.v.clone().multiplyScalar(1 / 32).addScaledVector(up, -8));
+  let sea = near.sea && (m.pos.length() - groundAt(m.pos)) * 1e3 < 1.5, C = Q1.CV, slow = a.boost || cv.cl_alwaysrun ? 1 : 0.5, run = I.sx || I.sy ? 1 : slow, wish = m.h.clone().multiplyScalar(a.fwd * (a.fwd < 0 ? C.cl_backspeed : C.cl_forwardspeed) * run).addScaledVector(new V().crossVectors(m.h, up), a.side * C.cl_sidespeed * (run < 1 ? 0.55 : 1)), l = wish.length();
+  l > 0 && wish.divideScalar(l);
+  let M = a.up > 0, taken = M && !S.jp.t && !!(mpx.leap?.() || mpx.chuteKey?.()) || M && !!S.bail && !!mpx.chuteKey && S.F.b.key === "earth" && !deep, jet = Q1.jetHold(S.jp, M, m.air, dt, { high: deep || m.air && (m.pos.length() - groundAt(m.pos)) * 1e3 > 1.9, taken: taken }) || !!held("jet"), armed = S.gun && !near.sea;
+  if (S.jet = jet, S.noclip) {
+    let d = fwdOf(lookQ(m.h, up, qa).multiply(qb.setFromAxisAngle(X, m.pitch)), new V()).multiplyScalar(a.fwd).addScaledVector(new V().crossVectors(m.h, up), a.side).addScaledVector(up, a.up);
+    m.pos.addScaledVector(d, dt * (slow < 1 ? 0.01 : 0.04)), m.v.set(0, 0, 0), m.vz = 0, m.air = true;
+    let R = groundAt(m.pos);
+    S.noclip === 2 && m.pos.length() < R && m.pos.setLength(R);
+  } else if (!BW.drive(m, dt, core)) {
+    mpx.rope?.(m, up, dt, a, Q1.gravity(u));
+    let E = m.pos.clone(), R = Q1.move(m, { wish: wish, speed: Math.min(l, C.sv_maxspeed * (sea ? 0.7 : 1)) * (jet && !sea && S.jetx || 1), jump: a.up > 0, hop: cv.cl_autohop, jet: jet && !sea, boost: S.jetx, down: a.up < 0 && u < 3, g: u }, ENV, dt);
+    deep && (DG.rush(m, E, dt), E.dot(m.pos) < 0 && core(m, E)), R.jump && snd.play("jump", 0.7), jet && !sea && (m.air = true, m.jt = 1, S.jetSnd = S.time, jetFx(m, up, dt));
+    let k = S.bail;
+    if (S.bail && falling(m, up, dt, a), R.land < -140 && near.sea && OC.wet()) {
+      let Y = m.v.clone().multiplyScalar(0.03125).addScaledVector(up, R.land / 32);
+      return OC.dive(clamp(-R.land / 90, 1.5, 9), Y);
+    }
+    if (R.land) {
+      m.jt = 0;
+      let Y = -R.land / 32;
+      Y > 2.5 ? snd.play("land", Math.min(0.6, Y * 0.05), 1.3) : snd.play(stepSnd(), 0.6), R.land < -650 && !sea && !deep && mpx.self(20, k && R.land < -1100 ? 38 : 5), SR.stomp(Y);
+    }
+  }
+  foothold(m), m.mv = m.v.length() / 32, m.air ? m.jt = (m.jt || 0) + dt : m.jt = 0;
+  let b2 = t2.copy(m.v);
+  m.mv > 0.3 && m.dir.lerp(b2.normalize(), ex(dt, 14)).addScaledVector(up, -m.dir.dot(up)).normalize(), m.face.lerp(armed || S.view === 1 ? m.h : m.dir, ex(dt, 16)).addScaledVector(up, -m.face.dot(up)).normalize(), S.speed = Math.hypot(m.mv, m.air ? m.vz / 32 : 0) / 1e3;
+  let m2 = sea && !m.air ? "swim" : m.air ? m.jt > 0.15 || u < 3 ? "jump" : "run" : m.mv < 0.25 ? "idle" : "run";
+  m.st = m2, m.sp = (m.dir.dot(m.face) < -0.35 ? -1 : 1) * (m2 === "run" ? 11 * clamp(m.mv / 9.5, 0.4, 1.6) : 0.8), m.armed = armed && m2 !== "swim", pilot.update(dt, m2, { speed: m.sp, aim: m.armed ? m.pitch : void 0, kick: gun.kick }), bodyWalk(dt, up);
 }
 function core(m, from) { m.vz = -m.vz; m.pitch = -m.pitch; S.turn = Math.PI; const u = m.pos.clone().normalize(); for (const d of [m.h, m.dir, m.face]) d.addScaledVector(u, -d.dot(u)).normalize(); if (S.cored !== S.F.b.key) { S.cored = S.F.b.key; snd.play('found', .8); hud.toast(`The middle of ${S.F.b.name}`, 'Nothing pulls on you here. From now on every way is up.', 'good'); } }          // past the centre, down becomes up
-function blockWalk(m, up, from) { if (SR.riding(m) && m.v.length() < 1.2) return; SR.push(m.pos, .3); mpx.shoulder?.(m.pos, .3);          // up there nothing beside the road reaches him
-  if (S.under > 3) return mpx.walls?.(m, up, from, 0); const h = (m.pos.length() - groundAt(m.pos)) * 1000; for (const o of near.solid) { const k = (o.tree ? .28 : o.s * .82) + .25; if (h > (o.tree ? 5 : o.s * .8)) continue; const d = t2.copy(m.pos).sub(o.p); d.addScaledVector(up, -d.dot(up)); const l = d.length() * 1000; if (l < k && l > .001) m.pos.addScaledVector(d.normalize(), (k - l) / 1000); } return mpx.walls?.(m, up, from, h); }
+function blockWalk(m, up, from) {
+  if (SR.riding(m) && m.v.length() < 1.2) return;
+  if (SR.push(m.pos, 0.3), mpx.shoulder?.(m.pos, 0.3), S.under > 3) return mpx.walls?.(m, up, from, 0);
+  let h = (m.pos.length() - groundAt(m.pos)) * 1e3, i = m.mv > 10.5;
+  for (let o of [...near.solid]) {
+    let k = (o.tree ? 0.28 : o.s * 0.82) + 0.25;
+    if (h > (o.tree ? 5 : o.s * 0.8)) continue;
+    let d = t2.copy(m.pos).sub(o.p);
+    d.addScaledVector(up, -d.dot(up));
+    let l = d.length() * 1e3;
+    if (l < k && l > 1e-3) {
+      if (i) {
+        let c = near.hits.find((u) => u.key === o.key);
+        if (c) {
+          gun.rock(c, 999, up, true, m.pos, m.v.clone().normalize());
+          continue;
+        }
+      }
+      m.pos.addScaledVector(d.normalize(), (k - l) / 1e3);
+    }
+  }
+  return mpx.walls?.(m, up, from, h);
+}
 function bodyWalk(dt, up) { const m = S.man; lookQ(m.face, up, qb); qa.setFromAxisAngle(Y, Math.PI); qb.multiply(qa); if (m.st === 'swim' && !S.hop) { qa.setFromAxisAngle(X, 1.25); qb.multiply(qa); } m.body.slerp(qb, ex(dt, 14)); }
 function measure2(p) { const s = S.pos; S.pos = p; measure(); S.pos = s; }
 function eva(dt) {
@@ -395,4 +511,7 @@ function fx(dt) {
 export { THREE, R, cam, world, near, ship, cock, pilot, sats, hud, camW, camF, camO, foc as focus, toW, toF, relTo, setFrame, measure, chooseFrame, go, setTarget, engageAP, starTarget, mission, visit, context, act, stepOut, board, callShip, fly, landed, walk, eva, camera, place, fx, wear, makeFx, small, isPl, solid, lookQ, fwdOf, upF, canLand, touch, low, qs, canvas, resize, touchdown, here, emit, puff, dust, smokeAt, groundAt, marks, gun, wrapPi, slope, city, settle, stand, standPose, still, mouseTurn, measure2, recall };
 export const env = { get W() { return W; }, get H() { return H; }, get pr() { return pr; }, set pr(v) { pr = v; R.setPixelRatio(v); comp?.setPixelRatio(v); }, get prMax() { return prMax; }, get comp() { return comp; }, get bloom() { return bloom; } };
 export function boot(parts) { ({ world, near, ship, cock, pilot, sats, hud } = parts); }
-export function post() { const rt = FR.deep(R, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 })); comp = new EffectComposer(R, rt); comp.addPass(new RenderPass(world.scene, cam)); bloom = new UnrealBloomPass(new THREE.Vector2(192, 192), .13, .45, 1.5); comp.addPass(bloom); comp.addPass(new OutputPass()); pr = 0; resize(); }
+export function post() {
+  let rt = FR.deep(R, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 }));
+  comp = new EffectComposer(R, rt), comp.addPass(new RenderPass(world.scene, cam)), bloom = new UnrealBloomPass(new THREE.Vector2(192, 192), 0.22, 0.52, 1.12), comp.addPass(bloom), comp.addPass(new OutputPass()), pr = 0, resize();
+}

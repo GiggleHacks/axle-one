@@ -1,3 +1,4 @@
+import { burst } from './debris.js'; import { bleed, gibs } from './blood.js'; import { drive, B as B2, note } from './burrow.js'; import { blast } from './dig.js';
 // ocean.js v1.0 - under the sea. Crash into the ocean, or dive from the surface, and there is a whole world down there: reefs, kelp, a trench that glows, fish, whales, ruins.
 // It is a flat piece of sea around the place where you went in: x and z along the bottom, y up, 0 at the surface, in metres. Only you see your fish.
 import * as THREE from 'three';
@@ -17,60 +18,93 @@ function lay(x, z) {                                         // height, how much
 export const bed = (x, z) => lay(x, z)[0];
 const toL = (p, o) => { const d = t3.copy(p).sub(A.o), x = d.dot(A.e), y = d.dot(A.u), z = d.dot(A.z); return o.set(x, y, z).multiplyScalar(1000); };
 const fromL = (l, o) => { const { x, y, z } = l; return o.copy(A.o).addScaledVector(A.e, x / 1000).addScaledVector(A.u, y / 1000).addScaledVector(A.z, z / 1000); }, dirF = (l, o) => { const { x, y, z } = l; return o.set(0, 0, 0).addScaledVector(A.e, x).addScaledVector(A.u, y).addScaledVector(A.z, z); };
-const lq = new V(); export const floorAt = p => { toL(p, lq); return A.R + (bed(lq.x, lq.z) + (lq.x * lq.x + lq.z * lq.z) / (2000 * A.R)) / 1000; };
+const lq = new V(); export const floorAt = (p) => A ? (toL(p, lq), A.R + (bed(lq.x, lq.z) + (lq.x * lq.x + lq.z * lq.z) / (2e3 * A.R)) / 1e3) : S.F.b?.R || 6371;
+let nearBed = (e) => !O.on || !A ? false : (toL(e, lq), lq.y <= bed(lq.x, lq.z) + 3.5);
+let bulletKick = () => O.on ? 1 + clamp((vel.length() - 14) / 90, 0, 0.48) : 1;
 export function wet() {                                       // is there open sea right below?
   const n = S.nav; if (n?.key !== 'earth' || S.F.b !== n || !S.F.rot) return false; const P = world.planets.get(n), p = S.mode === 'WALK' ? S.man.pos : S.pos; if (!P || S.under > 1) return false; if (NYC.isWater(p)) return true; if (P.terrain(p) - n.R > .0005) return false; return M.near.sea || !(geoData.ready() && geoData.country(S.lat, S.lon));
 }
 
 // ---------------------------------------------------------------- light in the water
-const SEA = `uniform vec3 uUpC, uMid, uLow, uSun, uSunD, uCam; uniform float uT, uDay, uNight; vec3 sea(vec3 d){ vec3 c = mix(uMid,uUpC,pow(max(d.y,0.),.85)); c = mix(c,uLow,smoothstep(0.,-.75,d.y)); float s = max(dot(d,uSunD),0.); return c+uSun*(pow(s,5.)*.35+pow(s,40.)*.7); }
-float caus(vec2 p){ p = mod(p*.42,6.2831853)-250.; vec2 i = p; float c = 1.; for(int n=0;n<4;n++){ float t = uT*.55*(1.-3.5/float(n+1)); i = p+vec2(cos(t-i.x)+sin(t+i.y),sin(t-i.y)+cos(t+i.x)); c += 1./length(vec2(p.x/(sin(i.x+t)/.005),p.y/(cos(i.y+t)/.005))); } c = 1.17-pow(c/4.,1.4); return min(pow(abs(c),8.),3.); }`;
+const SEA = `uniform vec3 uUpC, uMid, uLow, uSun, uSunD, uCam; uniform float uT, uDay, uNight;
+float h31(vec3 p){ p = fract(p*.3183099+vec3(.1,.17,.13)); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float vn3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x), mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y), mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x), mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y), f.z); }
+vec3 sea(vec3 d){ vec3 c = mix(uMid,uUpC,pow(max(d.y,0.),.78)); c = mix(c,uLow,smoothstep(.04,-.72,d.y)); float s = max(dot(d,uSunD),0.); return c+uSun*(pow(s,6.)*.32+pow(s,48.)*.85); }
+float caus1(vec2 p){ p = mod(p*.44,6.2831853)-250.; vec2 i = p; float c = 1.; for(int n=0;n<4;n++){ float t = uT*.58*(1.-3.4/float(n+1)); i = p+vec2(cos(t-i.x)+sin(t+i.y),sin(t-i.y)+cos(t+i.x)); c += 1./length(vec2(p.x/(sin(i.x+t)/.0052),p.y/(cos(i.y+t)/.0052))); } c = 1.16-pow(c/4.,1.42); return min(pow(abs(c),7.5),3.2); }
+vec3 causRGB(vec2 p){ float r = caus1(p + vec2(.04, .02)), g = caus1(p), b = caus1(p - vec2(.04, .03)); return vec3(r*.88, g*1.04, b*1.12); }`;
 const SWAY = { reef: 'transformed.xz += vec2(sin(uT*1.1+fract(ip.x*.17)*9.+position.y*1.6),cos(uT*.9+fract(ip.z*.13)*9.+position.y*1.3))*position.y*position.y*.05;', soft: 'transformed.xz += vec2(sin(uT*1.5+ip.x*.6+position.y*2.),cos(uT*1.2+ip.z*.6+position.y*2.4))*position.y*.2;', kelp: 'transformed.xz += vec2(sin(uT*.7+ip.x*.12+position.y*.32),cos(uT*.55+ip.z*.12+position.y*.27))*position.y*.075;', fish: 'transformed.x += sin(position.z*5.-uT*13.+float(gl_InstanceID)*1.7)*.09*smoothstep(-.3,.6,position.z)*uAlive;', shark: 'transformed.x += sin(position.z*1.1-uT*3.4)*.2*smoothstep(-1.5,2.4,position.z)*uAlive;', whale: 'transformed.y += sin(position.z*.28-uT*1.05)*.75*smoothstep(-5.,9.,position.z)*uAlive;', manta: 'float ax = abs(position.x); transformed.y += sin(uT*1.7-ax*.75)*ax*ax*.13*uAlive;', jelly: 'float jq = sin(uT*2.1+float(gl_InstanceID)*2.3); transformed.xz *= 1.+(.13*jq)*step(-.1,position.y); transformed.y += jq*.05; float jd = max(0.,-position.y); transformed.xz += vec2(sin(jd*2.2-uT*1.8+float(gl_InstanceID)),cos(jd*1.8-uT*1.5+float(gl_InstanceID)*1.3))*jd*.13;' };
-function mat(sway = '', o = {}, sand = 0) {                    // an ordinary material that knows it is under water
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, ...o }), alive = m.alive = { value: 1 }; m.fog = false; m.customProgramCacheKey = () => 'sea' + sway + sand; m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, U, { uAlive: alive }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT, uAlive; uniform mat4 uInv; varying vec3 vL;').replace('#include <begin_vertex>', `#include <begin_vertex>
+function mat(sway = "", o = {}, sand = 0) {
+  let m = sway === "fish" || sway === "shark" || sway === "whale" || sway === "manta", i = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: m ? 0.26 : sand ? 0.86 : 0.74, metalness: m ? 0.24 : 0.04, ...o }), s = i.alive = { value: 1 };
+  return i.fog = false, i.customProgramCacheKey = () => "seapbr_" + sway + "_" + sand, i.onBeforeCompile = (a) => {
+    Object.assign(a.uniforms, U, { uAlive: s }), a.vertexShader = a.vertexShader.replace("#include <common>", `#include <common>
+uniform float uT, uAlive; uniform mat4 uInv; varying vec3 vL;`).replace("#include <begin_vertex>", `#include <begin_vertex>
 #ifdef USE_INSTANCING
 vec3 ip = instanceMatrix[3].xyz;
 #else
 vec3 ip = vec3(0.);
 #endif
-${SWAY[sway] || ''}`).replace('#include <project_vertex>', `#include <project_vertex>
+${SWAY[sway] || ""}`).replace("#include <project_vertex>", `#include <project_vertex>
 vec4 wq = vec4(transformed,1.);
 #ifdef USE_INSTANCING
 wq = instanceMatrix*wq;
 #endif
 vL = (uInv*(modelMatrix*wq)).xyz;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vL; uniform vec3 uUpV;\n${SEA}`).replace('#include <color_fragment>', `#include <color_fragment>${sand ? '\nfloat rp = sin(vL.x*3.1+vL.z*5.2+sin(vL.x*.7)*2.+sin(vL.z*.9)*1.6); diffuseColor.rgb *= .92+.1*rp;' : ''}
-float gw = max(max(vColor.r,vColor.g),vColor.b); if(gw>1.7) diffuseColor.rgb *= .5/gw;`).replace('#include <opaque_fragment>', `float up1 = dot(normal,uUpV)*(gl_FrontFacing||${o.side === THREE.FrontSide ? 'true' : 'false'}?1.:1.); outgoingLight += diffuseColor.rgb*uSun*caus(vL.xz+vL.y*.25)*max(0.,.25+.75*up1)*exp(vL.y*.034)*1.5;
-if(gw>1.7) outgoingLight += vColor.rgb*(.16+uNight*.3)*(.8+.2*sin(uT*1.6+vL.x*.7+vL.z*.5));
-#include <opaque_fragment>`).replace('#include <fog_fragment>', 'vec3 fd = vL-uCam; float fl = length(fd); vec3 fT = exp(-fl*vec3(.046,.0215,.0165)); gl_FragColor.rgb = gl_FragColor.rgb*fT+sea(fd/max(fl,.001))*(1.-fT);');
-  }; return m;
+    let r = sand ? "float r1 = sin(vL.x*3.6+vL.z*5.4+sin(vL.x*.7)*2.2+sin(vL.z*.9)*1.7); float r2 = vn3(vL*2.4)*0.65 + vn3(vL*9.5)*0.35; sH = r1*0.14 + r2*0.22; diffuseColor.rgb *= (.84 + .16*r1) * (.82 + .34*r2);" : m ? "float sc = vn3(vL*18.)*0.5 + vn3(vL*42.)*0.5; sH = sc*0.08; diffuseColor.rgb *= (.88 + .22*sc);" : "float gr = vn3(vL*1.8)*0.55 + vn3(vL*7.2)*0.45; sH = gr*0.24; diffuseColor.rgb *= (.78 + .42*gr);";
+    a.fragmentShader = a.fragmentShader.replace("#include <common>", `#include <common>
+varying vec3 vL; uniform vec3 uUpV; float sH;
+${SEA}`).replace("#include <color_fragment>", `#include <color_fragment>
+  { ${r} }
+  float gw = max(max(vColor.r,vColor.g),vColor.b);
+  if(gw>1.7) diffuseColor.rgb *= .52/gw;
+  // Naturalize overly bright vertex colors & apply Beer-Lambert vertical red-light absorption with depth
+  float depthM = max(0., -vL.y);
+  vec3 vAbsorb = exp(-depthM * vec3(.026, .009, .0045));
+  if(gw <= 1.7) diffuseColor.rgb *= mix(vec3(1.), vAbsorb, .65);`).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+  { vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition); float dhx = dFdx(sH), dhy = dFdy(sH); vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float dt = dot(dpx, r1);
+    if(abs(dt) > 1e-6) normal = normalize(abs(dt)*normal - sign(dt)*(dhx*r1+dhy*r2)*${sand ? "1.35" : m ? "0.65" : "1.45"}); }`).replace("#include <opaque_fragment>", `
+  float up1 = dot(normal,uUpV);
+  float cFade = exp(vL.y*.032) * max(0., .22 + .78*up1);
+  vec3 cWeb = causRGB(vL.xz + vL.y*.28);
+  outgoingLight += diffuseColor.rgb * uSun * cWeb * cFade * 1.65;
+  // Wet Fresnel rim scatter & iridescent sheen on swimming marine life
+  float ndv = clamp(dot(normalize(normal), normalize(vViewPosition)), 0., 1.);
+  float rim = pow(1. - ndv, 3.2);
+  outgoingLight += (uUpC * .45 + uSun * .28 * cFade) * rim * ${m ? "0.85" : "0.28"};
+  if(gw>1.7) outgoingLight += vColor.rgb*(.24+uNight*.42)*(.8+.2*sin(uT*1.6+vL.x*.7+vL.z*.5));
+  #include <opaque_fragment>`).replace("#include <fog_fragment>", "vec3 fd = vL-uCam; float fl = length(fd); vec3 fT = exp(-fl*vec3(.062,.024,.0145)); gl_FragColor.rgb = gl_FragColor.rgb*fT+sea(fd/max(fl,.001))*(1.-fT);");
+  }, i;
 }
 const LV = '#include <common>\n#include <logdepthbuf_pars_vertex>\n', LF = '#include <common>\n#include <logdepthbuf_pars_fragment>\n', shader = (v, f, o) => new THREE.ShaderMaterial({ uniforms: U, vertexShader: LV + v.replace('END', '\n#include <logdepthbuf_vertex>\n'), fragmentShader: LF + SEA + f.replace('BEGIN', '\n#include <logdepthbuf_fragment>\n'), ...o });
 
 function make() {
-  ready = true; U = { uT: { value: 0 }, uDay: { value: 1 }, uNight: { value: 0 }, uUpC: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uSunD: { value: new V(0, 1, 0) }, uCam: { value: new V() }, uInv: { value: new THREE.Matrix4() }, uUpV: { value: new V() }, uPx: { value: 1 } }; fogC = new THREE.Color();
-  floorMat = mat('', { side: THREE.FrontSide }, 1); const cap = low ? .45 : 1; for (const [k, f] of Object.entries(FLORA)) { const n = Math.round(({ grass: 3600, rock: 900, kelp: 420 }[k] || 700) * cap); const o = flora[k] = new THREE.InstancedMesh(f(), mat({ kelp: 'kelp', grass: 'soft', anemone: 'soft', fan: 'reef', bulb: 'reef' }[k] || ''), n); o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); o.count = 0; o.frustumCulled = false; grp.add(o); }
-  FISH.forEach((s, i) => { s.i = i; s.n = Math.round(s.n * (low ? .5 : 1)); const n = s.n * 2, o = s.m = new THREE.InstancedMesh(s.geo(), mat('fish'), n); o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.count = 0; grp.add(o); });
-  jelly = new THREE.InstancedMesh(BIG.jelly(), mat('jelly', { transparent: true, opacity: .62, depthWrite: false }), low ? 8 : 20); jelly.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(jelly.count * 3).fill(1), 3); jelly.frustumCulled = false; jelly.renderOrder = 4; grp.add(jelly);
-  dome = new THREE.Mesh(new THREE.SphereGeometry(420, 32, 20), shader('varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);END}', 'varying vec3 vD; void main(){BEGIN gl_FragColor = vec4(sea(normalize(vD)),1.); }', { side: THREE.BackSide, depthWrite: false })); dome.renderOrder = -20; dome.frustumCulled = false; grp.add(dome);
-  // the surface seen from below: a bright round window straight up, a mirror everywhere else
-  top = new THREE.Mesh(new THREE.PlaneGeometry(800, 800).rotateX(Math.PI / 2), shader('varying vec3 vP; uniform mat4 uInv; void main(){ vec4 w = modelMatrix*vec4(position,1.); vP = (uInv*w).xyz; gl_Position = projectionMatrix*viewMatrix*w;END}', `varying vec3 vP; float wv(vec2 p){ return sin(p.x*.9+uT*1.3)+.7*sin(p.y*1.3-uT*1.1+p.x*.4)+.5*sin(p.x*2.3+p.y*1.9+uT*2.1)+.3*sin(p.y*4.1-p.x*2.7-uT*2.9); }
+  ready = true, U = { uT: { value: 0 }, uDay: { value: 1 }, uNight: { value: 0 }, uUpC: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uSunD: { value: new V(0, 1, 0) }, uCam: { value: new V() }, uInv: { value: new THREE.Matrix4() }, uUpV: { value: new V() }, uPx: { value: 1 } }, fogC = new THREE.Color(), floorMat = mat("", { side: THREE.FrontSide }, 1);
+  let e = low ? 0.45 : 1;
+  for (let [u, k] of Object.entries(FLORA)) {
+    let d = Math.round(({ grass: 3600, rock: 900, kelp: 420 }[u] || 700) * e), p = flora[u] = new THREE.InstancedMesh(k(), mat({ kelp: "kelp", grass: "soft", anemone: "soft", fan: "reef", bulb: "reef" }[u] || ""), d);
+    p.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(d * 3).fill(1), 3), p.count = 0, p.frustumCulled = false, grp.add(p);
+  }
+  FISH.forEach((u, s) => {
+    u.i = s, u.n = Math.round(u.n * (low ? 0.5 : 1));
+    let d = u.n * 2, p = u.m = new THREE.InstancedMesh(u.geo(), mat("fish"), d);
+    p.frustumCulled = false, p.instanceMatrix.setUsage(THREE.DynamicDrawUsage), p.count = 0, grp.add(p);
+  }), jelly = new THREE.InstancedMesh(BIG.jelly(), mat("jelly", { transparent: true, opacity: 0.62, depthWrite: false }), low ? 8 : 20), jelly.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(jelly.count * 3).fill(1), 3), jelly.frustumCulled = false, jelly.renderOrder = 4, grp.add(jelly), dome = new THREE.Mesh(new THREE.SphereGeometry(420, 32, 20), shader("varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);END}", "varying vec3 vD; void main(){BEGIN gl_FragColor = vec4(sea(normalize(vD)),1.); }", { side: THREE.BackSide, depthWrite: false })), dome.renderOrder = -20, dome.frustumCulled = false, grp.add(dome), top = new THREE.Mesh(new THREE.PlaneGeometry(800, 800).rotateX(Math.PI / 2), shader("varying vec3 vP; uniform mat4 uInv; void main(){ vec4 w = modelMatrix*vec4(position,1.); vP = (uInv*w).xyz; gl_Position = projectionMatrix*viewMatrix*w;END}", `varying vec3 vP; float wv(vec2 p){ return sin(p.x*.9+uT*1.3)+.7*sin(p.y*1.3-uT*1.1+p.x*.4)+.5*sin(p.x*2.3+p.y*1.9+uT*2.1)+.3*sin(p.y*4.1-p.x*2.7-uT*2.9); }
 void main(){BEGIN vec3 d = vP-uCam; float l = length(d); d /= l; vec2 e = vec2(.08,0.); float f = 1./(1.+l*.03), h = wv(vP.xz); vec2 g = vec2(wv(vP.xz+e)-h,wv(vP.xz+e.yx)-h)/.08; vec3 n = normalize(vec3(-g.x*.085*f,1.,-g.y*.085*f)); float c = dot(d,n), w = smoothstep(.56,.76,c);
-vec3 sky = mix(vec3(.12,.5,.72),vec3(.42,.78,.95),smoothstep(.66,1.,c))*(.05+uDay*1.05); float sp = pow(max(dot(normalize(d+vec3(n.x,0.,n.z)*.7),uSunD),0.),90.); vec3 m = sea(vec3(d.x,-d.y*.35,d.z))*1.15; vec3 k = mix(m,sky,w)+uSun*(sp*7.+caus(vP.xz*.8)*.22*(1.-w*.5)); vec3 T = exp(-l*vec3(.034,.014,.011)); gl_FragColor = vec4(k*T+sea(d)*(1.-T),1.); }`, { side: THREE.DoubleSide })); top.frustumCulled = false; grp.add(top);
-  // shafts of light
-  const n = low ? 16 : 44, rg = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1, 1, 8); rg.index = q.index; rg.setAttribute('position', q.attributes.position); const sd = new Float32Array(n * 4); for (let i = 0; i < sd.length; i++) sd[i] = R(); rg.setAttribute('sd', new THREE.InstancedBufferAttribute(sd, 4)); rg.instanceCount = n;
-  rays = new THREE.Mesh(rg, shader(`attribute vec4 sd; uniform vec3 uCam, uSunD; uniform float uT; uniform mat4 uInv; varying vec2 vU; varying float vK; void main(){ float k = 46.; vec2 c = (fract(sd.xy-uCam.xz/(k*2.))-.5)*k*2.; float y = position.y+.5; vec3 b = vec3(uCam.x+c.x,0.,uCam.z+c.y), a = normalize(vec3(uSunD.x*.9,-1.*uSunD.y,uSunD.z*.9)*vec3(-1.,1.,-1.)); float len = 24.+sd.w*26.; vec3 p = b+a*(1.-y)*len; vec3 s = normalize(cross(a,uCam-p)); p += s*position.x*(1.2+sd.z*3.8)*(1.+(1.-y)*1.1); vU = vec2(position.x*2.,y); float r = length(c); vK = (.35+.65*pow(.5+.5*sin(uT*(.25+sd.z*.4)+sd.w*20.),2.))*smoothstep(k,k*.55,r)*smoothstep(1.5,8.,r); gl_Position = projectionMatrix*viewMatrix*(modelMatrix*vec4(p,1.));END}`, 'varying vec2 vU; varying float vK; void main(){BEGIN float a = pow(max(0.,1.-abs(vU.x)),1.6)*smoothstep(0.,.75,vU.y)*vK*(.8+.2*sin(vU.x*9.+uT)); gl_FragColor = vec4(uSun*vec3(.55,.95,1.)*a*.2,1.); }', { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); rays.frustumCulled = false; rays.renderOrder = 6; grp.add(rays);
-  // what floats in the water, and at night it shines
-  const N = low ? 500 : 1700, sg = new THREE.BufferGeometry(), sp = new Float32Array(N * 3); for (let i = 0; i < sp.length; i++) sp[i] = R(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-  snow = new THREE.Points(sg, shader('uniform vec3 uCam; uniform float uT, uPx; varying float vK, vS; void main(){ float k = 15.; vec3 p = (fract(position+vec3(sin(uT*.2+position.z*30.)*.02,-uT*.007,uT*.006)-uCam/(k*2.))-.5)*k*2.+uCam; vec4 m = viewMatrix*(modelMatrix*vec4(p,1.)); float d = max(.2,-m.z); gl_Position = projectionMatrix*m; vS = fract(position.x*91.); gl_PointSize = clamp((.012+vS*.022)*uPx/d,1.,14.); vK = smoothstep(k,k*.4,d)*smoothstep(.2,1.4,d)*step(p.y,-.1);END}', 'varying float vK, vS; void main(){BEGIN float r = length(gl_PointCoord*2.-1.); if(r>1.) discard; vec3 c = mix(uMid*2.4+uSun*.22,vec3(.15,1.5,1.3)*(.5+.5*sin(uT*2.+vS*60.)),uNight*step(.6,vS)); gl_FragColor = vec4(c*(1.-r*r)*vK,1.); }', { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); snow.frustumCulled = false; snow.renderOrder = 7; grp.add(snow);
-  const NB = low ? 300 : 900, bg = new THREE.BufferGeometry(); B = Array.from({ length: NB }, () => ({ l: 0, p: new V(), v: new V(), s: .1, w: 0 })); bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NB * 3), 3)); bg.setAttribute('s', new THREE.BufferAttribute(new Float32Array(NB), 1));
-  bub = new THREE.Points(bg, shader('attribute float s; uniform float uPx; varying float vK; void main(){ vec4 m = viewMatrix*(modelMatrix*vec4(position,1.)); gl_Position = s > 0. ? projectionMatrix*m : vec4(2.,2.,2.,1.); float d = max(.15,-m.z); gl_PointSize = clamp(s*2.*uPx/d,1.5,160.); vK = exp(-d*.03)*smoothstep(.15,.5,d);END}', 'varying float vK; void main(){BEGIN vec2 p = gl_PointCoord*2.-1.; float r = length(p); if(r>1.) discard; float e = smoothstep(.55,1.,r)*(1.-smoothstep(.93,1.,r)), g = smoothstep(.3,0.,length(p-vec2(-.36,-.4))); gl_FragColor = vec4((uUpC*1.6+.05)*(e*.9+.08)+(uSun*.8+uUpC*1.5)*g,1.)*vK; }', { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); bub.frustumCulled = false; bub.renderOrder = 8; grp.add(bub);
+vec3 sky = mix(vec3(.08,.36,.52),vec3(.36,.68,.84),smoothstep(.64,1.,c))*(.04+uDay*1.12); float sp = pow(max(dot(normalize(d+vec3(n.x,0.,n.z)*.7),uSunD),0.),110.); vec3 m = sea(vec3(d.x,-d.y*.38,d.z))*1.12; vec3 k = mix(m,sky,w)+uSun*(sp*9.+caus1(vP.xz*.8)*.28*(1.-w*.5)); vec3 T = exp(-l*vec3(.052,.019,.013)); gl_FragColor = vec4(k*T+sea(d)*(1.-T),1.); }`, { side: THREE.DoubleSide })), top.frustumCulled = false, grp.add(top);
+  let t = low ? 16 : 44, n = new THREE.InstancedBufferGeometry(), o = new THREE.PlaneGeometry(1, 1, 1, 8);
+  n.index = o.index, n.setAttribute("position", o.attributes.position);
+  let i = new Float32Array(t * 4);
+  for (let u = 0; u < i.length; u++) i[u] = R();
+  n.setAttribute("sd", new THREE.InstancedBufferAttribute(i, 4)), n.instanceCount = t, rays = new THREE.Mesh(n, shader("attribute vec4 sd; uniform vec3 uCam, uSunD; uniform float uT; uniform mat4 uInv; varying vec2 vU; varying float vK; void main(){ float k = 46.; vec2 c = (fract(sd.xy-uCam.xz/(k*2.))-.5)*k*2.; float y = position.y+.5; vec3 b = vec3(uCam.x+c.x,0.,uCam.z+c.y), a = normalize(vec3(uSunD.x*.9,-1.*uSunD.y,uSunD.z*.9)*vec3(-1.,1.,-1.)); float len = 24.+sd.w*26.; vec3 p = b+a*(1.-y)*len; vec3 s = normalize(cross(a,uCam-p)); p += s*position.x*(1.2+sd.z*3.8)*(1.+(1.-y)*1.1); vU = vec2(position.x*2.,y); float r = length(c); vK = (.35+.65*pow(.5+.5*sin(uT*(.25+sd.z*.4)+sd.w*20.),2.))*smoothstep(k,k*.55,r)*smoothstep(1.5,8.,r); gl_Position = projectionMatrix*viewMatrix*(modelMatrix*vec4(p,1.));END}", "varying vec2 vU; varying float vK; void main(){BEGIN float a = pow(max(0.,1.-abs(vU.x)),1.6)*smoothstep(0.,.75,vU.y)*vK*(.8+.2*sin(vU.x*9.+uT)); gl_FragColor = vec4(uSun*vec3(.55,.95,1.)*a*.2,1.); }", { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })), rays.frustumCulled = false, rays.renderOrder = 6, grp.add(rays);
+  let s2 = low ? 500 : 1700, a = new THREE.BufferGeometry(), N = new Float32Array(s2 * 3);
+  for (let u = 0; u < N.length; u++) N[u] = R();
+  a.setAttribute("position", new THREE.BufferAttribute(N, 3)), snow = new THREE.Points(a, shader("uniform vec3 uCam; uniform float uT, uPx; varying float vK, vS; void main(){ float k = 15.; vec3 p = (fract(position+vec3(sin(uT*.2+position.z*30.)*.02,-uT*.007,uT*.006)-uCam/(k*2.))-.5)*k*2.+uCam; vec4 m = viewMatrix*(modelMatrix*vec4(p,1.)); float d = max(.2,-m.z); gl_Position = projectionMatrix*m; vS = fract(position.x*91.); gl_PointSize = clamp((.012+vS*.022)*uPx/d,1.,14.); vK = smoothstep(k,k*.4,d)*smoothstep(.2,1.4,d)*step(p.y,-.1);END}", "varying float vK, vS; void main(){BEGIN float r = length(gl_PointCoord*2.-1.); if(r>1.) discard; vec3 c = mix(uMid*2.4+uSun*.22,vec3(.15,1.5,1.3)*(.5+.5*sin(uT*2.+vS*60.)),uNight*step(.6,vS)); gl_FragColor = vec4(c*(1.-r*r)*vK,1.); }", { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })), snow.frustumCulled = false, snow.renderOrder = 7, grp.add(snow);
+  let l = low ? 300 : 900, c = new THREE.BufferGeometry();
+  B = Array.from({ length: l }, () => ({ l: 0, p: new V(), v: new V(), s: 0.1, w: 0 })), c.setAttribute("position", new THREE.BufferAttribute(new Float32Array(l * 3), 3)), c.setAttribute("s", new THREE.BufferAttribute(new Float32Array(l), 1)), bub = new THREE.Points(c, shader("attribute float s; uniform float uPx; varying float vK; void main(){ vec4 m = viewMatrix*(modelMatrix*vec4(position,1.)); gl_Position = s > 0. ? projectionMatrix*m : vec4(2.,2.,2.,1.); float d = max(.15,-m.z); gl_PointSize = clamp(s*2.*uPx/d,1.5,160.); vK = exp(-d*.03)*smoothstep(.15,.5,d);END}", "varying float vK; void main(){BEGIN vec2 p = gl_PointCoord*2.-1.; float r = length(p); if(r>1.) discard; float e = smoothstep(.55,1.,r)*(1.-smoothstep(.93,1.,r)), g = smoothstep(.3,0.,length(p-vec2(-.36,-.4))); gl_FragColor = vec4((uUpC*1.6+.05)*(e*.9+.08)+(uSun*.8+uUpC*1.5)*g,1.)*vK; }", { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })), bub.frustumCulled = false, bub.renderOrder = 8, grp.add(bub);
 }
 export function bubble(p, n = 1, sp = .2, s = .05, v) { for (let i = 0; i < n; i++) { const b = B[bi = (bi + 1) % B.length]; b.l = 14; b.p.set(p.x + rnd(sp), p.y + rnd(sp), p.z + rnd(sp)); b.s = s * (.35 + R() * R() * 1.6); b.v.set(rnd(.4), 0, rnd(.4)); if (v) b.v.add(v); b.w = R() * 6; } }
 
 // ---------------------------------------------------------------- pieces of sea bed with what grows on them
-const PAL = { coral: [[1.45, .16, .12], [1.5, .42, .05], [1.35, .16, .62], [.6, .16, 1.15], [1.45, .9, .1], [.12, .95, .75], [1.35, .55, .42], [.12, .3, 1.35]], grass: [[.35, .7, .2], [.5, .8, .25], [.25, .55, .3]], bulb: [[.15, 1, .95], [.25, .45, 1.2], [1, .25, .95], [.3, 1.1, .45]] };
+const PAL = { coral: [[0.74, 0.46, 0.32], [0.68, 0.54, 0.34], [0.58, 0.44, 0.38], [0.62, 0.34, 0.28], [0.72, 0.62, 0.42], [0.38, 0.48, 0.38], [0.66, 0.48, 0.42], [0.52, 0.46, 0.36]], grass: [[0.18, 0.34, 0.14], [0.24, 0.38, 0.16], [0.14, 0.28, 0.18]], bulb: [[0.18, 0.92, 0.88], [0.26, 0.48, 1.05], [0.82, 0.28, 0.78], [0.28, 0.95, 0.42]] };
 function chunk(cx, cz) {
   const s = CH / NC, w = NC + 1, pos = new Float32Array(w * w * 3), nor = new Float32Array(w * w * 3), col = new Float32Array(w * w * 3), ix = [], H = [], K = []; for (let j = -1; j <= w; j++) for (let i = -1; i <= w; i++) { const l = lay(cx * CH + i * s, cz * CH + j * s); H.push(l[0]); K.push(l); } const W = w + 2, at = (i, j) => H[(j + 1) * W + i + 1];
   for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const n = (j * w + i) * 3, h = at(i, j), [, reef, tr] = K[(j + 1) * W + i + 1], g = vn((cx * CH + i * s) / 3, (cz * CH + j * s) / 3); pos.set([cx * CH + i * s, h, cz * CH + j * s], n); t1.set(at(i - 1, j) - at(i + 1, j), 2 * s, at(i, j - 1) - at(i, j + 1)).normalize(); nor.set([t1.x, t1.y, t1.z], n); const k = Math.min(1, reef * 1.1 * (.55 + g * .8)); col.set([lerp(lerp(.86, .42, k), .22, tr), lerp(lerp(.78, .36, k), .24, tr), lerp(lerp(.58, .36, k), .34, tr)], n); if (i < NC && j < NC) { const a = j * w + i; ix.push(a, a + w, a + 1, a + 1, a + w, a + w + 1); } }
@@ -91,7 +125,14 @@ function around(l, all) {
   const cx = Math.floor(l.x / CH), cz = Math.floor(l.z / CH); if (cx !== O.cx || cz !== O.cz) { O.cx = cx; O.cz = cz; dirty = true; } for (const [k, c] of O.chunks) if (Math.max(Math.abs(c.cx - cx), Math.abs(c.cz - cz)) > RAD + 1) { c.m.removeFromParent(); c.m.geometry.dispose(); O.chunks.delete(k); dirty = true; }
   let n = 0; for (let r = 0; r <= RAD; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const k = `${cx + i},${cz + j}`; if (O.chunks.has(k)) continue; O.chunks.set(k, chunk(cx + i, cz + j)); if (++n >= (all ? 99 : 1)) return fill(); } if (dirty) fill();
 }
-function site(kind, x, z) { const s = SITES[kind](), y = bed(x, z), a = R() * 6.28, c = Math.cos(a), k = Math.sin(a); s.geo.rotateY(a); s.geo.translate(x, y, z); const m = new THREE.Mesh(s.geo, mats.site ||= mat()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; grp.add(m); const t = ([X, Yy, Z, r]) => [x + X * c + Z * k, y + Yy, z - X * k + Z * c, r]; O.sites.push({ kind, x, y, z, m, solid: s.solid.map(t), jets: (s.jets || []).map(t) }); }
+function site(kind, x, z) {
+  let s = SITES[kind](), y = bed(x, z), a = R() * 6.28, c = Math.cos(a), k = Math.sin(a);
+  s.geo.rotateY(a), s.geo.translate(x, y, z);
+  let m = new THREE.Mesh(s.geo, mats.site ||= mat());
+  m.castShadow = m.receiveShadow = true, m.frustumCulled = false, grp.add(m);
+  let c2 = ([h, d, X, Yy]) => [x + h * c + X * k, y + d, z - h * k + X * c, Yy], u = { kind: kind, x: x, y: y, z: z, m: m, hp: 28, gone: 0, solid: s.solid.map(c2), jets: (s.jets || []).map(c2) };
+  u.target = { sea: 1, structure: 1, local: 1, tame: true, siteObj: u, l: new V(x, y + 3.5, z), p: fromL(new V(x, y + 3.5, z), new V()), r: 6.5, hp: 28, blood: [0.55, 0.5, 0.42] }, O.sites.push(u);
+}
 
 // ---------------------------------------------------------------- the animals
 function animal(kind, far = 30) {
@@ -106,41 +147,128 @@ function stock() {
 }
 const cloud = (p, col, n, s) => { for (let i = 0; i < n; i++) M.emit(t1.copy(p).addScaledVector(t2.set(rnd(1), rnd(1), rnd(1)), s * .00025), t3.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(s * .0008).clone(), s * (.35 + R() * .6), 1.6 + R() * 2.6, col, .55); };
 function chunks(o, n, cols, size) { const g = new THREE.Group(); for (let i = 0; i < n; i++) { const c = cols[i % cols.length], k = c.join(), m = new THREE.Mesh(chunks.g ||= new THREE.IcosahedronGeometry(1, 0), (chunks.m ||= {})[k] ||= new THREE.MeshLambertMaterial({ color: new THREE.Color(...c), emissive: new THREE.Color(...c).multiplyScalar(.12) })); m.position.set(rnd(size), rnd(size), rnd(size)); m.scale.set(size * (.15 + R() * .3), size * (.12 + R() * .2), size * (.15 + R() * .35)); g.add(m); } g.position.copy(o.l); grp.add(g); g.updateMatrixWorld(true); GO.apart(g, o.p, .5, null, o.blood || [.6, .03, .04], n, 1); g.removeFromParent(); }
-export function hurt(o, w, n = 1, d = CR.power(w, n)) {        // you shot it
-  if (!(d > 0)) return; const heavy = w === 2 || w === 12 || w === 13 || w === 8 || d > 9; if (o.gone) return; o.hp -= d; cloud(o.p, o.blood || [.6, .02, .03], o.big ? 7 : 5, o.big && !o.jel ? 1.3 : .6); bubble(o.l, 4, .2, .04); if (S.time - (hurt.t || 0) > .08) { hurt.t = S.time; snd.play('h_splat', .32, 1.2 + R() * .5); }
-  for (const f of O.fish) if (!f.dead && f.l.distanceToSquared(o.l) < 180) f.sc.panic = 2.6; if (o.hp > 0) { if (o.kind === 'shark') o.angry = 14; else if (o.kind) o.flee = 6; return; }
-  if (o.dead) { if (d < 3) return; o.gone = 1; } else { O.kills++; o.dead = S.time; }
-  if (o.fish) { if (heavy || R() < .45) { o.gone = 1; O.pops++; chunks(o, 5, [[.75, .08, .06], o.s.i === 1 ? [.08, .3, 1] : o.s.i === 2 ? [.7, .8, .9] : [1.1, .6, .15]], o.size * .55); cloud(o.p, [.7, .03, .03], 12, .8); bubble(o.l, 10, .3, .05); snd.play('h_boom', .25, 1.7); } else o.v.set(rnd(2), 1, rnd(2)); return; }
-  if (o.jel) { o.gone = 1; cloud(o.p, [.7, .5, 1.2], 22, 1.3); bubble(o.l, 14, .5, .06); snd.play('h_splat', .5, .7); return; }
-  if (heavy && o.kind !== 'whale') { o.gone = 1; O.pops++; chunks(o, 16, [[.75, .07, .06], [.9, .85, .8], [.4, .45, .5], [.6, .05, .05]], o.r * 1.1); cloud(o.p, [.7, .02, .03], 40, 2.6); bubble(o.l, 40, 1.2, .09); snd.play('h_boom', .8, .8); snd.play('boom_deep2', .4, 1.2); S.shake = Math.max(S.shake, .8); } else { cloud(o.p, [.65, .02, .03], 20, 2); call(o.kind === 'whale' ? 'whale' : 'groan', .7, 0, 10, .6); }
+function V4e(e, t) {
+  if (!e || e.gone) return;
+  e.gone = 1, e.target.gone = 1, e.solid.length = 0, e.jets.length = 0;
+  let n = e.target.p.clone();
+  chunks({ l: e.target.l, p: n, blood: [0.55, 0.5, 0.42] }, 22, [[0.62, 0.56, 0.46], [0.45, 0.42, 0.36], [0.28, 0.35, 0.32], [0.75, 0.68, 0.54]], 4.2), burst(n, t ? t.clone().multiplyScalar(14) : null, { n: low ? 16 : 36, size: 0.85, speed: 18, mix: [6, 1], glow: 0, tint: [0.58, 0.52, 0.44] }), cloud(n, [0.58, 0.54, 0.44], 28, 3.4), bubble(e.target.l, 55, 3.5, 0.14), snd.play("crumble", 0.95, 0.65), snd.play("boom_deep2", 0.75, 0.9), S.shake = Math.max(S.shake, 1.6), e.m.removeFromParent(), e.m.geometry.dispose();
+}
+export function hurt(o, w, n = 1, d = CR.power(w, n), i = null) {
+  if (!(d > 0)) return;
+  if (o.structure && o.siteObj) {
+    if (o.gone) return;
+    o.hp -= d, cloud(o.p, [0.55, 0.5, 0.42], 10, 1.8), bubble(o.l, 12, 1.2, 0.08), snd.play("crumble", 0.5, 1.1 + R() * 0.3), o.hp <= 0 && V4e(o.siteObj, i);
+    return;
+  }
+  let heavy = w === 2 || w === 12 || w === 13 || w === 8 || w === 26 || w === 30 || d >= 8;
+  if (o.gone) return;
+  o.hp -= d;
+  let a = o.blood || [0.72, 0.02, 0.03];
+  cloud(o.p, a, o.big ? 14 : 9, o.big && !o.jel ? 1.6 : 0.85), bleed(o.p, a, i || new V(rnd(1), rnd(1), rnd(1)), o.big ? 1.6 : 1), bubble(o.l, 8, 0.35, 0.05), S.time - (hurt.t || 0) > 0.05 && (hurt.t = S.time, snd.play("h_splat", 0.45, 1.1 + R() * 0.5));
+  for (let f of O.fish) !f.dead && f.l.distanceToSquared(o.l) < 220 && (f.sc.panic = 3.2);
+  if (o.hp > 0) {
+    o.kind === "shark" ? o.angry = 14 : o.kind && (o.flee = 6);
+    return;
+  }
+  if (o.dead) {
+    if (d < 2) return;
+    o.gone = 1;
+  } else O.kills++, o.dead = S.time;
+  if (o.fish) {
+    o.gone = 1, O.pops++, chunks(o, heavy ? 8 : 6, [[0.85, 0.06, 0.05], o.s.i === 1 ? [0.08, 0.3, 1] : o.s.i === 2 ? [0.7, 0.8, 0.9] : [1.1, 0.6, 0.15]], o.size * 0.65), gibs(o.p, a, i || new V(rnd(1), 1, rnd(1)), Math.max(0.7, o.size * 0.9)), cloud(o.p, [0.82, 0.02, 0.03], 18, 1.1), bubble(o.l, 16, 0.45, 0.06), snd.play("h_boom", 0.35, 1.55 + R() * 0.3);
+    return;
+  }
+  if (o.jel) {
+    o.gone = 1, chunks(o, 8, [[0.9, 0.45, 1.2], [0.5, 0.95, 1.2]], o.size * 0.65), cloud(o.p, [0.8, 0.45, 1.3], 28, 1.6), bubble(o.l, 22, 0.7, 0.08), snd.play("h_splat", 0.65, 0.7);
+    return;
+  }
+  heavy || o.kind !== "whale" ? (o.gone = 1, O.pops++, chunks(o, o.kind === "whale" ? 28 : 18, [[0.82, 0.06, 0.05], [0.9, 0.85, 0.8], [0.4, 0.45, 0.5], [0.65, 0.04, 0.04]], o.r * 1.2), gibs(o.p, a, i || new V(rnd(1), 1, rnd(1)), clamp(o.r * 0.9, 1, 2.6)), cloud(o.p, [0.82, 0.02, 0.03], o.kind === "whale" ? 60 : 42, o.kind === "whale" ? 4 : 2.8), bubble(o.l, 55, 1.8, 0.11), snd.play("h_boom", 0.88, 0.78), snd.play("boom_deep2", 0.55, 1.1), S.shake = Math.max(S.shake, o.kind === "whale" ? 2.2 : 1.1)) : (cloud(o.p, [0.72, 0.02, 0.03], 26, 2.4), call("whale", 0.8, 0, 10, 0.6));
 }
 const fq = () => S.F.rot ? S.F.b.q : new QU(), face = (v, roll, o) => { M.lookQ(t1.copy(v).normalize().clone(), Y, o); return roll ? o.multiply(qa.setFromAxisAngle(t1.set(0, 0, 1), roll)) : o; };
 function school(dt, me, mv) {
-  const seen = new Set(); for (const o of O.fish) {
-    const c = o.sc; if (!seen.has(c)) { seen.add(c); c.panic = Math.max(0, c.panic - dt); if ((c.t -= dt) < 0 || c.c.distanceTo(c.goal) < 1.5) { c.t = 6 + R() * 8; const a = R() * 6.28, d = 6 + R() * 20; c.goal.set(me.x + Math.cos(a) * d + mv.x * 2, 0, me.z + Math.sin(a) * d + mv.z * 2); const y = bed(c.goal.x, c.goal.z); c.goal.y = clamp(me.y + rnd(6), y + 1.4, Math.min(-1.5, y + 16)); } const d = t1.copy(c.goal).sub(c.c), l = d.length(); if (l > 70) c.c.copy(c.goal); else c.c.addScaledVector(d.normalize(), Math.min(l, c.s.v * (c.panic ? 1.8 : .55)) * dt); c.c.y = Math.max(c.c.y, bed(c.c.x, c.c.z) + 1.2); c.a = (c.a || 0) + dt * (c.ring ? .9 : .25); }
-    if (o.gone) continue; if (o.dead) { o.roll += (Math.PI - o.roll) * ex(dt, 1.4); o.v.multiplyScalar(1 - ex(dt, 1.2)); o.v.y += (.34 - o.v.y) * ex(dt, .8); o.l.addScaledVector(o.v, dt); if (R() < dt * 5) cloud(o.p, [.55, .02, .03], 1, .5); if (S.time - o.dead > 16 || o.l.y > -.3) o.gone = 1; fromL(o.l, o.p); continue; }
-    const ca = Math.cos(c.a), sa = Math.sin(c.a), wob = Math.sin(S.time * 1.1 + o.ph) * .25; t1.set(c.c.x + o.off.x * ca - o.off.z * sa + wob, c.c.y + o.off.y + wob * .5, c.c.z + o.off.x * sa + o.off.z * ca).sub(o.l); const far = t1.length(); if (far > 60) { o.l.add(t1); t1.set(0, 0, 0); } const want = t1.multiplyScalar(Math.min(1, 1 / Math.max(far, .3)) * o.s.v * (.35 + Math.min(1.2, far * .35))); t2.copy(o.l).sub(me); const dm = t2.length(); if (dm < 2.6) want.addScaledVector(t2, (2.6 - dm) * 2.4 / Math.max(dm, .2)); if (c.panic) want.addScaledVector(t2.set(Math.sin(o.ph * 7), Math.sin(o.ph * 3) * .5, Math.cos(o.ph * 5)), o.s.v * 1.7);
-    o.v.lerp(want, ex(dt, c.panic ? 5 : 2.6)); o.l.addScaledVector(o.v, dt); if ((o.f = (o.f || 0) + 1) % 4 === 0 || o.fy === undefined) o.fy = bed(o.l.x, o.l.z); o.l.y = clamp(o.l.y, o.fy + .35, -.5); fromL(o.l, o.p);
-  }
-  const n = new Array(FISH.length).fill(0); for (const o of O.fish) { if (o.gone) continue; t2.copy(o.v); if (t2.lengthSq() < .0025) t2.set(Math.cos(o.ph), 0, Math.sin(o.ph)); t2.y *= .55; if (!o.q) o.q = new QU(); face(t2, 0, qb); o.q.slerp(qb, ex(dt, o.dead ? .4 : 7)); qb.copy(o.q); if (o.roll) qb.multiply(qa.setFromAxisAngle(t1.set(0, 0, 1), o.roll)); m4.compose(o.l, qb, t3.setScalar(o.size)); m4.toArray(o.s.m.instanceMatrix.array, n[o.s.i]++ * 16); } FISH.forEach((s, i) => { s.m.count = n[i]; s.m.instanceMatrix.needsUpdate = true; });
-  if (O.fish.some(o => o.gone)) { O.fish = O.fish.filter(o => !o.gone); } if (O.fish.length < (low ? 150 : 330) && R() < dt * .8) { const s = FISH[Math.floor(R() * FISH.length)], c = O.fish.find(o => o.s === s && !o.dead)?.sc; if (c && O.fish.filter(o => o.s === s).length < s.m.instanceMatrix.count) { const a = R() * 6.28, l = new V(me.x + Math.cos(a) * 45, me.y, me.z + Math.sin(a) * 45); O.fish.push({ sea: 1, fish: 1, local: 1, tame: true, sc: c, s, off: new V(rnd(1.4), rnd(.8), rnd(1.4)), l, v: new V(), p: new V(), size: s.len * (.75 + R() * .5), r: Math.max(.2, s.len * .55), hp: 1, ph: R() * 6.28, roll: 0 }); } }
-}
-function beasts(dt, me) {
-  for (const o of [...O.big]) {
-    if (o.gone) { O.big.splice(O.big.indexOf(o), 1); if (o.jel) { m4.makeScale(0, 0, 0).toArray(jelly.instanceMatrix.array, o.i * 16); } else { o.m.removeFromParent(); O.again = O.again || []; O.again.push([S.time + 40 + R() * 40, o.kind]); } continue; } o.t += dt;
-    if (o.jel) { o.l.y += (Math.sin(S.time * 2.1 + o.i * 2.3 + 1) * .35 + Math.sin(o.t * .13 + o.ph) * .25) * dt; o.l.x += Math.sin(o.t * .1 + o.ph) * .2 * dt; o.l.z += Math.cos(o.t * .08 + o.ph) * .2 * dt; for (const k of ['x', 'z']) if (Math.abs(o.l[k] - me[k]) > 46) { o.l[k] = me[k] - Math.sign(o.l[k] - me[k]) * 45; o.l.y = bed(o.l.x, o.l.z) + 4 + R() * 9; } o.l.y = clamp(o.l.y, bed(o.l.x, o.l.z) + 2.6 * o.size, -1.5); fromL(o.l, o.p); m4.compose(o.l, qa.setFromEuler(new THREE.Euler(Math.sin(o.t * .3 + o.ph) * .2, o.ph, Math.cos(o.t * .25 + o.ph) * .2)), t3.setScalar(o.size)).toArray(jelly.instanceMatrix.array, o.i * 16); continue; }
-    const to = t1.copy(me).sub(o.l).clone(), d = to.length(), fl = bed(o.l.x, o.l.z); let v = o.v;
-    if (o.dead) { o.roll += (Math.PI - o.roll) * ex(dt, .7); o.mat.alive.value *= 1 - ex(dt, 1); o.l.y = Math.max(fl + o.r * .55, o.l.y - .8 * dt); if (R() < dt * 9) cloud(o.p, [.6, .02, .03], 1, 1.4); if (S.time - o.dead > 45) o.gone = 1; v = 0; }
-    else {
-      o.angry = Math.max(0, (o.angry || 0) - dt); o.flee = Math.max(0, (o.flee || 0) - dt);
-      if (o.angry) { (o.goal ||= new V()).copy(me); v = 8.5; if (d < 2.4) { CR.bite({ p: o.p }, 14); cloud(S.man.pos, [.6, .02, .03], 10, .7); o.angry = Math.max(0, o.angry - 4); o.goal = null; o.flee = 2.5; } } else if (o.flee) v = o.v * 2.6;
-      if (!o.goal || o.l.distanceTo(o.goal) < (o.kind === 'whale' ? 12 : 3) || o.t > 22) { o.t = 0; const a = Math.atan2(o.l.z - me.z, o.l.x - me.x) + .9 + R() * 1.6, q = { shark: 9 + R() * 16, turtle: 5 + R() * 12, manta: 7 + R() * 16, whale: 24 + R() * 14 }[o.kind] * (o.flee ? 2.4 : 1); o.goal = new V(me.x + Math.cos(a) * q, 0, me.z + Math.sin(a) * q); const y = bed(o.goal.x, o.goal.z); o.goal.y = o.kind === 'whale' ? Math.max(y + 7, -11) : clamp(me.y + rnd(5), y + 2.2, -2.2); }
-      t2.copy(o.goal).sub(o.l).normalize(); if (o.kind !== 'whale' && d < 3.4 && !o.angry) t2.addScaledVector(to, -.6 / Math.max(d, .5)).normalize(); if (d > 130) { o.l.set(me.x + rnd(50), -8, me.z + rnd(50)); o.l.y = Math.max(bed(o.l.x, o.l.z) + 5, -20); } const was = Math.atan2(o.h.x, o.h.z); o.h.lerp(t2, ex(dt, o.angry ? 3.5 : o.kind === 'whale' ? .22 : .8)).normalize(); let turn = Math.atan2(o.h.x, o.h.z) - was; if (turn > 3.14) turn -= 6.283; if (turn < -3.14) turn += 6.283; o.roll += (clamp(turn / Math.max(dt, .004) * .7, -.7, .7) - o.roll) * ex(dt, 2); o.l.addScaledVector(o.h, v * dt); o.l.y = clamp(o.l.y, fl + (o.kind === 'whale' ? 4.5 : 1), o.kind === 'whale' ? -3.4 : -1);
-      if (o.kind === 'whale' && (o.say = (o.say ?? 6) - dt) < 0) { o.say = 11 + R() * 12; call('whale', .9, clamp(to.dot(t3.set(1, 0, 0)) / -40, -.8, .8), d, .8 + R() * .5); } if (o.kind === 'shark' && d < 12 && !o.met) { o.met = 1; call('heart', .7); }
+  let seen = /* @__PURE__ */ new Set();
+  for (let o of O.fish) {
+    let c = o.sc;
+    if (!seen.has(c)) {
+      if (seen.add(c), c.panic = Math.max(0, c.panic - dt), (c.t -= dt) < 0 || c.c.distanceTo(c.goal) < 1.5) {
+        c.t = 6 + R() * 8;
+        let a = R() * 6.28, d = 6 + R() * 20;
+        c.goal.set(me.x + Math.cos(a) * d + mv.x * 2, 0, me.z + Math.sin(a) * d + mv.z * 2);
+        let y = bed(c.goal.x, c.goal.z);
+        c.goal.y = clamp(me.y + rnd(6), y + 1.4, Math.min(-1.5, y + 16));
+      }
+      let p = t1.copy(c.goal).sub(c.c), l = p.length();
+      l > 70 ? c.c.copy(c.goal) : c.c.addScaledVector(p.normalize(), Math.min(l, c.s.v * (c.panic ? 1.8 : 0.55)) * dt), c.c.y = Math.max(c.c.y, bed(c.c.x, c.c.z) + 1.2), c.a = (c.a || 0) + dt * (c.ring ? 0.9 : 0.25);
     }
-    fromL(o.l, o.p); o.m.position.copy(o.l); face(t2.copy(o.h).setY(o.h.y * .7), o.roll, o.m.quaternion); for (const [f, s, k] of o.limbs) { const a = Math.sin(S.time * (o.flee ? 5 : 2) + (k < 1 ? 1.6 : 0)) * (o.dead ? 0 : .55); f.rotation.z = a * s; f.rotation.y = -s * .25 * Math.cos(S.time * 2); }
+    if (o.gone) continue;
+    if (o.dead) {
+      o.roll += (Math.PI - o.roll) * ex(dt, 1.4), o.v.multiplyScalar(1 - ex(dt, 1.2)), o.v.y += (0.34 - o.v.y) * ex(dt, 0.8), o.l.addScaledVector(o.v, dt), R() < dt * 5 && cloud(o.p, [0.55, 0.02, 0.03], 1, 0.5), (S.time - o.dead > 16 || o.l.y > -0.3) && (o.gone = 1), fromL(o.l, o.p);
+      continue;
+    }
+    let ca = Math.cos(c.a), sa = Math.sin(c.a), wob = Math.sin(S.time * 1.1 + o.ph) * 0.25;
+    t1.set(c.c.x + o.off.x * ca - o.off.z * sa + wob, c.c.y + o.off.y + wob * 0.5, c.c.z + o.off.x * sa + o.off.z * ca).sub(o.l);
+    let far = t1.length();
+    far > 60 && (o.l.add(t1), t1.set(0, 0, 0));
+    let want = t1.multiplyScalar(Math.min(1, 1 / Math.max(far, 0.3)) * o.s.v * (0.35 + Math.min(1.2, far * 0.35)));
+    t2.copy(o.l).sub(me);
+    let dm = t2.length();
+    if (!o.dead && dm < o.r + 1.15 && mv.length() > 6.8) {
+      hurt(o, 12, 1, 999, vel.clone().normalize()), S.shake = Math.max(S.shake, 0.35);
+      continue;
+    }
+    dm < 2.6 && want.addScaledVector(t2, (2.6 - dm) * 2.4 / Math.max(dm, 0.2)), c.panic && want.addScaledVector(t2.set(Math.sin(o.ph * 7), Math.sin(o.ph * 3) * 0.5, Math.cos(o.ph * 5)), o.s.v * 1.7), o.v.lerp(want, ex(dt, c.panic ? 5 : 2.6)), o.l.addScaledVector(o.v, dt), ((o.f = (o.f || 0) + 1) % 4 === 0 || o.fy === void 0) && (o.fy = bed(o.l.x, o.l.z)), o.l.y = clamp(o.l.y, o.fy + 0.35, -0.5), fromL(o.l, o.p);
   }
-  jelly.instanceMatrix.needsUpdate = true; if (O.again?.length && O.again[0][0] < S.time) animal(O.again.shift()[1], 62);
+  let n = new Array(FISH.length).fill(0);
+  for (let o of O.fish) o.gone || (t2.copy(o.v), t2.lengthSq() < 25e-4 && t2.set(Math.cos(o.ph), 0, Math.sin(o.ph)), t2.y *= 0.55, o.q || (o.q = new QU()), face(t2, 0, qb), o.q.slerp(qb, ex(dt, o.dead ? 0.4 : 7)), qb.copy(o.q), o.roll && qb.multiply(qa.setFromAxisAngle(t1.set(0, 0, 1), o.roll)), m4.compose(o.l, qb, t3.setScalar(o.size)), m4.toArray(o.s.m.instanceMatrix.array, n[o.s.i]++ * 16));
+  if (FISH.forEach((s, i) => {
+    s.m.count = n[i], s.m.instanceMatrix.needsUpdate = true;
+  }), O.fish.some((s) => s.gone) && (O.fish = O.fish.filter((s) => !s.gone)), O.fish.length < (low ? 150 : 330) && R() < dt * 0.8) {
+    let s = FISH[Math.floor(R() * FISH.length)], a = O.fish.find((r) => r.s === s && !r.dead)?.sc;
+    if (a && O.fish.filter((r) => r.s === s).length < s.m.instanceMatrix.count) {
+      let r = R() * 6.28, l = new V(me.x + Math.cos(r) * 45, me.y, me.z + Math.sin(r) * 45);
+      O.fish.push({ sea: 1, fish: 1, local: 1, tame: true, sc: a, s, off: new V(rnd(1.4), rnd(0.8), rnd(1.4)), l, v: new V(), p: new V(), size: s.len * (0.75 + R() * 0.5), r: Math.max(0.2, s.len * 0.55), hp: 1, ph: R() * 6.28, roll: 0 });
+    }
+  }
+}
+function beasts(dt, me, n) {
+  let o2 = n ? n.length() : 0;
+  for (let o of [...O.big]) {
+    if (o.gone) {
+      O.big.splice(O.big.indexOf(o), 1), o.jel ? m4.makeScale(0, 0, 0).toArray(jelly.instanceMatrix.array, o.i * 16) : (o.m.removeFromParent(), O.again = O.again || [], O.again.push([S.time + 40 + R() * 40, o.kind]));
+      continue;
+    }
+    o.t += dt;
+    let s2 = o.l.distanceTo(me);
+    if (!o.dead && o2 > 8.5 && s2 < o.r + 1.5 && (hurt(o, 12, 1, Math.max(30, o2 * 3.5), vel.clone().normalize()), S.shake = Math.max(S.shake, 0.95), o.gone)) continue;
+    if (o.jel) {
+      o.l.y += (Math.sin(S.time * 2.1 + o.i * 2.3 + 1) * 0.35 + Math.sin(o.t * 0.13 + o.ph) * 0.25) * dt, o.l.x += Math.sin(o.t * 0.1 + o.ph) * 0.2 * dt, o.l.z += Math.cos(o.t * 0.08 + o.ph) * 0.2 * dt;
+      for (let k of ["x", "z"]) Math.abs(o.l[k] - me[k]) > 46 && (o.l[k] = me[k] - Math.sign(o.l[k] - me[k]) * 45, o.l.y = bed(o.l.x, o.l.z) + 4 + R() * 9);
+      o.l.y = clamp(o.l.y, bed(o.l.x, o.l.z) + 2.6 * o.size, -1.5), fromL(o.l, o.p), m4.compose(o.l, qa.setFromEuler(new THREE.Euler(Math.sin(o.t * 0.3 + o.ph) * 0.2, o.ph, Math.cos(o.t * 0.25 + o.ph) * 0.2)), t3.setScalar(o.size)).toArray(jelly.instanceMatrix.array, o.i * 16);
+      continue;
+    }
+    let to = t1.copy(me).sub(o.l).clone(), d = to.length(), fl = bed(o.l.x, o.l.z), v = o.v;
+    if (o.dead) o.roll += (Math.PI - o.roll) * ex(dt, 0.7), o.mat.alive.value *= 1 - ex(dt, 1), o.l.y = Math.max(fl + o.r * 0.55, o.l.y - 0.8 * dt), R() < dt * 9 && cloud(o.p, [0.6, 0.02, 0.03], 1, 1.4), S.time - o.dead > 45 && (o.gone = 1), v = 0;
+    else {
+      if (o.angry = Math.max(0, (o.angry || 0) - dt), o.flee = Math.max(0, (o.flee || 0) - dt), o.angry ? ((o.goal ||= new V()).copy(me), v = 8.5, d < 2.4 && (CR.bite({ p: o.p }, 14), cloud(S.man.pos, [0.6, 0.02, 0.03], 10, 0.7), o.angry = Math.max(0, o.angry - 4), o.goal = null, o.flee = 2.5)) : o.flee && (v = o.v * 2.6), !o.goal || o.l.distanceTo(o.goal) < (o.kind === "whale" ? 12 : 3) || o.t > 22) {
+        o.t = 0;
+        let a = Math.atan2(o.l.z - me.z, o.l.x - me.x) + 0.9 + R() * 1.6, q = { shark: 9 + R() * 16, turtle: 5 + R() * 12, manta: 7 + R() * 16, whale: 24 + R() * 14 }[o.kind] * (o.flee ? 2.4 : 1);
+        o.goal = new V(me.x + Math.cos(a) * q, 0, me.z + Math.sin(a) * q);
+        let y = bed(o.goal.x, o.goal.z);
+        o.goal.y = o.kind === "whale" ? Math.max(y + 7, -11) : clamp(me.y + rnd(5), y + 2.2, -2.2);
+      }
+      t2.copy(o.goal).sub(o.l).normalize(), o.kind !== "whale" && d < 3.4 && !o.angry && t2.addScaledVector(to, -0.6 / Math.max(d, 0.5)).normalize(), d > 130 && (o.l.set(me.x + rnd(50), -8, me.z + rnd(50)), o.l.y = Math.max(bed(o.l.x, o.l.z) + 5, -20));
+      let was = Math.atan2(o.h.x, o.h.z);
+      o.h.lerp(t2, ex(dt, o.angry ? 3.5 : o.kind === "whale" ? 0.22 : 0.8)).normalize();
+      let turn = Math.atan2(o.h.x, o.h.z) - was;
+      turn > 3.14 && (turn -= 6.283), turn < -3.14 && (turn += 6.283), o.roll += (clamp(turn / Math.max(dt, 4e-3) * 0.7, -0.7, 0.7) - o.roll) * ex(dt, 2), o.l.addScaledVector(o.h, v * dt), o.l.y = clamp(o.l.y, fl + (o.kind === "whale" ? 4.5 : 1), o.kind === "whale" ? -3.4 : -1), o.kind === "whale" && (o.say = (o.say ?? 6) - dt) < 0 && (o.say = 11 + R() * 12, call("whale", 0.9, clamp(to.dot(t3.set(1, 0, 0)) / -40, -0.8, 0.8), d, 0.8 + R() * 0.5)), o.kind === "shark" && d < 12 && !o.met && (o.met = 1, call("heart", 0.7));
+    }
+    fromL(o.l, o.p), o.m.position.copy(o.l), face(t2.copy(o.h).setY(o.h.y * 0.7), o.roll, o.m.quaternion);
+    for (let [f, s, k] of o.limbs) {
+      let a = Math.sin(S.time * (o.flee ? 5 : 2) + (k < 1 ? 1.6 : 0)) * (o.dead ? 0 : 0.55);
+      f.rotation.z = a * s, f.rotation.y = -s * 0.25 * Math.cos(S.time * 2);
+    }
+  }
+  jelly.instanceMatrix.needsUpdate = true, O.again?.length && O.again[0][0] < S.time && animal(O.again.shift()[1], 62);
 }
 
 // ---------------------------------------------------------------- going in, coming out
@@ -153,57 +281,143 @@ function open(p, h) {
   S.sea = true; O.on = true; O.kills = O.pops = 0; O.in = S.time; around(l, true); world.scene.fog = new THREE.FogExp2(0x06324a, .021); world.scene.background = fogC; snd.helmet(true); grp.visible = true;
 }
 function clear() { for (const c of O.chunks.values()) { c.m.removeFromParent(); c.m.geometry.dispose(); } O.chunks.clear(); for (const s of O.sites) { s.m.removeFromParent(); s.m.geometry.dispose(); } O.sites = []; for (const o of O.big) o.m?.removeFromParent(); O.big = []; O.fish = []; O.again = []; for (const b of B) b.l = 0; GO.clear(); if (jelly) { jelly.instanceMatrix.array.fill(0); jelly.instanceMatrix.needsUpdate = true; } }
-function shut() { O.on = false; S.sea = false; O.phase = ''; clear(); grp.visible = false; world.scene.fog = null; world.scene.background = null; snd.helmet(false); show(); M.near.clear(); S.cut = true; }
-const splash = (v = 1) => { veilV = Math.max(veilV, v); snd.play('h_splat', .5 * v, .45); snd.play('boom_deep2', .7 * v, 1.3); snd.splash?.(v); };
-export function plunge(up, v) {                               // the ship hits the water: massive nuclear-like wave explosion, then plunge under the sea
-  const h = S.vel.clone().addScaledVector(up, -S.vel.dot(up)); if (h.lengthSq() < 1e-10) M.fwdOf(S.q, h).addScaledVector(up, -h.dot(up)); h.normalize();
-  const hard = v >= 9, power = Math.max(v, 115);
-  WS.trigger(S.pos.clone().setLength(S.F.b.R), up, power);
-  // Start with a brief dramatic surface explosion view so the player sees the towering plume & shockwave rings before sinking under
-  O.on = true; O.phase = 'impact'; O.t = 0; O.impPos = S.pos.clone().setLength(S.F.b.R); O.impUp = up.clone().normalize(); O.impHead = h.clone(); O.impPower = power; O.impV = v;
-  S.mode = 'FLY'; S.ap = S.land = null; S.cruise = false; S.k = S.boost = S.warp = S.loose = S.imp = 0; M.stand(false); S.shipView = S.view; S.view = 3; S.zoom = 46; S.lookY = .55; S.lookP = .18; S.shake = Math.max(S.shake, hard ? 3.2 : 2.1); S.pos.copy(O.impPos).addScaledVector(O.impUp, .09);
-  splash(1); hud.toast('OCEAN IMPACT', 'Massive water plume! Going under...');
+function shut(e = false) {
+  O.on = false, S.sea = false, O.phase = "", clear(), grp.visible = false, world.scene.fog = null, world.scene.background = null, snd.helmet(false), show(), M.near.clear(), e || (S.cut = true);
 }
-export function dive(deep = .9) { const m = S.man, up = m.pos.clone().normalize(); if (deep >= 2.5) WS.trigger(m.pos.clone().setLength(S.F.b.R), up, Math.max(85, deep * 24)); open(m.pos, m.h); m.pos.addScaledVector(up, -deep / 1000); vel.copy(up).multiplyScalar(-3 - deep); swimmer(); splash(.85); hello(); }
-function swimmer() { const m = S.man; S.mode = 'WALK'; S.gun = true; S.hop = null; S.bail = 0; O.phase = 'swim'; m.st = 'swim'; m.air = true; m.vz = m.mv = 0; m.v.set(0, 0, 0); S.vel.set(0, 0, 0); S.speed = 0; S.cut = true; stock(); }
-const hello = () => { hud.toast('Under the sea', touch ? 'You swim where you look. UP takes you to the surface. Everything that moves can be shot.' : `You swim where you look. ${label('+jump')} goes up, ${label('+movedown')} goes down, hold ${label('+speed')} to go faster. Everything that moves can be shot.`); };
-function out() { const m = S.man, up = S.pos.clone().normalize(), r = new V().crossVectors(O.head, up).normalize(); m.pos.copy(S.pos).addScaledVector(up, .0042).addScaledVector(r, .003); m.h.copy(O.head); m.face.copy(m.h); m.dir.copy(m.h); m.pitch = .02; S.view = 1; vel.copy(up).multiplyScalar(1.6).addScaledVector(O.head, 1); swimmer(); snd.play('hatch', .6); bubble(toL(m.pos, new V()), 40, .8, .07); hello(); }
+const splash = (v = 1) => {
+  veilV = Math.max(veilV, Math.min(0.72, v * 0.65)), snd.play("h_splat", 0.55 * v, 0.42), snd.play("boom_deep2", 0.85 * v, 1.15), snd.splash?.(v);
+};
+function splashdown(e, t, n) {
+  let o = n > 14, i = Math.max(n * 1.4, o ? 115 : 40);
+  o && WS.trigger(e.clone(), t, i), S.shake = Math.max(S.shake, clamp(n * 0.06, 0.7, 3.6)), splash(clamp(n / 22, 0.65, 1.4));
+  let s = o ? low ? 40 : 95 : 28;
+  for (let a = 0; a < s; a++) M.emit(t1.copy(e).addScaledVector(t2.set(rnd(1), rnd(1), rnd(1)), 4e-3), t2.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(0.012 + Math.min(0.04, n * 4e-4)).addScaledVector(t, 6e-3 + R() * 0.028), 0.45 + R() * 0.9, 1.4 + R() * 2.2, [0.82, 0.94, 1], 0.85);
+  o && (snd.play("bd_explode1", clamp(n / 60, 0.4, 1), 0.68), snd.play("boom_deep2", clamp(n / 40, 0.5, 1), 0.75));
+}
+export function plunge(up, v, n = null) {
+  let h = S.pos.clone().setLength(S.F.b.R), i = n ? n.clone().multiplyScalar(1e3) : S.vel.clone().multiplyScalar(1e3), s = -i.dot(up);
+  s < Math.max(12, v) && i.addScaledVector(up, -(Math.max(12, v) - s));
+  let a = Math.max(v, i.length(), 22), hard = i.clone().addScaledVector(up, -i.dot(up));
+  hard.lengthSq() < 1e-6 && M.fwdOf(S.q, hard).addScaledVector(up, -hard.dot(up)), hard.lengthSq() < 1e-6 && hard.set(1, 0, 0).cross(up), hard.normalize(), S.ap = S.land = null, S.cruise = false, S.k = S.boost = S.warp = S.loose = S.imp = 0, M.stand(false), S.pos.copy(h).addScaledVector(up, -4e-3), open(h, hard);
+  let l = S.man;
+  l.pos.copy(h).addScaledVector(up, -22e-4), l.h.copy(hard), l.face.copy(hard), l.dir.copy(hard);
+  let c = i.clone().normalize();
+  l.pitch = clamp(Math.asin(clamp(c.dot(up), -1, 1)), -1.42, 0.45), S.view = 1;
+  let u = clamp(a * 0.82, 26, 220);
+  vel.copy(c).multiplyScalar(u), swimmer(false), splashdown(h, up, a), bubble(toL(l.pos, new V()), low ? 45 : 110, 2.8, 0.16, toLd(vel, new V()).multiplyScalar(0.3));
+}
+export function dive(deep = 0.9, t = null) {
+  let m = S.man, up = m.pos.clone().normalize(), i = m.pos.clone().setLength(S.F.b.R), s = t ? t.clone() : up.clone().multiplyScalar(-Math.max(4, deep * 3.5)), a = s.length();
+  open(i, m.h), m.pos.copy(i).addScaledVector(up, -Math.max(1e-3, deep / 1e3));
+  let r = clamp(a * 0.9, Math.max(5, deep * 2.5), 220);
+  vel.copy(s.lengthSq() > 1e-6 ? s.normalize().multiplyScalar(r) : up.clone().multiplyScalar(-r)), swimmer(false), a > 10 ? (splashdown(i, up, a), bubble(toL(m.pos, new V()), low ? 35 : 85, 2.2, 0.14, toLd(vel, new V()).multiplyScalar(0.25))) : (splash(0.65), bubble(toL(m.pos, new V()), 24, 0.8, 0.08));
+}
+function swimmer(e = false) {
+  let m = S.man;
+  S.mode = "WALK", S.gun = true, S.hop = null, S.bail = 0, O.phase = "swim", m.st = "swim", m.air = true, m.vz = m.mv = 0, m.v.set(0, 0, 0), S.vel.set(0, 0, 0), S.speed = vel.length() / 1e3, e && (S.cut = true), stock();
+}
+
+
 export function rise() { if (O.phase !== 'swim') return; O.phase = 'rise'; O.t = 0; S.mode = 'FLY'; S.view = 3; S.zoom = 15; S.lookY = .5; S.lookP = .1; S.cut = true; S.rec = null; O.vy = 0; snd.play('close', .8); snd.play('ignite', .8, .8); M.fwdOf(S.vis, O.head ||= new V()); const up = S.pos.clone().normalize(); O.head.addScaledVector(up, -O.head.dot(up)).normalize(); }
-function sail(dt) {                                          // the ship under water, going down or coming up
-  O.t += dt; I.mx = I.my = 0; const up = S.pos.clone().normalize(), l = toL(S.pos, new V()), f = bed(l.x, l.z) + 1.25; S.shake = Math.max(S.shake, O.phase === 'sink' ? .25 : .5);
-  if (O.phase === 'sink') { O.vy += (-4.6 - O.vy) * ex(dt, 1.5); O.vh.multiplyScalar(1 - ex(dt, .9)); S.pos.addScaledVector(up, O.vy * dt / 1000).addScaledVector(O.vh, dt / 1000); S.lookY += dt * .12; bubble(l, Math.ceil((6 - Math.min(5, O.t)) * (low ? 1 : 3)), 2.4, .16); M.lookQ(t1.copy(O.head).addScaledVector(up, -.12 * Math.max(0, 1 - O.t / 3)).normalize().clone(), up, qb); qb.multiply(qa.setFromAxisAngle(t2.set(0, 0, 1), Math.sin(O.t * 1.7) * .22)); S.q.slerp(qb, ex(dt, 1.6)); S.vis.copy(S.q); if (l.y < f || O.t > 14) { l.y = f; fromL(l, S.pos); S.shake = 1.1; snd.play('impact', .7, .7); snd.play('land', .8, .7); for (let i = 0; i < 26; i++) M.emit(t1.copy(S.pos).addScaledVector(up, -.001), t2.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(.004).addScaledVector(up, .001).clone(), .9 + R(), 2.5 + R() * 2, [.55, .5, .38], .5); out(); } }
-  else { O.vy = Math.min(30, O.vy + dt * (6 + O.t * 9)); S.pos.addScaledVector(up, O.vy * dt / 1000).addScaledVector(O.head, O.vy * .25 * dt / 1000); bubble(l, low ? 3 : 9, 2, .15); M.lookQ(t1.copy(O.head).addScaledVector(up, .55).normalize().clone(), up, qb); S.q.slerp(qb, ex(dt, 1.8)); S.vis.copy(S.q); if (l.y > .5) { shut(); splash(1); S.pos.setLength(S.F.b.R + .006); S.vel.copy(up).multiplyScalar(.028).addScaledVector(O.head, .012); S.liftT = 1.6; for (let i = 0; i < 90; i++) M.emit(t1.copy(S.pos).addScaledVector(up, -.004), t2.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(.011).addScaledVector(up, .006 + R() * .02).clone(), .3 + R() * .8, 1 + R() * 1.4, [.8, .92, 1], .8); hud.toast('Back in the air', O.kills ? `You got ${O.kills} down there.` : 'The sea is calm again.'); } }
-  S.speed = Math.abs(O.vy) / 1000; M.measure();
+function sail(dt) {
+  O.t += dt, I.mx = I.my = 0;
+  let up = S.pos.clone().normalize(), l = toL(S.pos, new V());
+  if (S.shake = Math.max(S.shake, 0.5), O.vy = Math.min(34, O.vy + dt * (10 + O.t * 14)), S.pos.addScaledVector(up, O.vy * dt / 1e3).addScaledVector(O.head, O.vy * 0.25 * dt / 1e3), bubble(l, low ? 3 : 9, 2, 0.15), M.lookQ(t1.copy(O.head).addScaledVector(up, 0.55).normalize().clone(), up, qb), S.q.slerp(qb, ex(dt, 1.8)), S.vis.copy(S.q), l.y > 0.5) {
+    shut(), splash(1), S.pos.setLength(S.F.b.R + 6e-3), S.vel.copy(up).multiplyScalar(0.032).addScaledVector(O.head, 0.014), S.liftT = 1.4;
+    for (let i = 0; i < 80; i++) M.emit(t1.copy(S.pos).addScaledVector(up, -4e-3), t2.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(0.011).addScaledVector(up, 6e-3 + R() * 0.02).clone(), 0.3 + R() * 0.8, 1 + R() * 1.4, [0.8, 0.92, 1], 0.8);
+  }
+  S.speed = Math.abs(O.vy) / 1e3, M.measure();
 }
 function swim(dt) {
-  const m = S.man, a = axis(), [mx, my] = M.mouseTurn(dt, .0022 / M.gun.zs), up = m.pos.clone().normalize(); S.navPos = m.pos; M.measure2(m.pos); M.recall(dt); m.h.applyAxisAngle(up, -mx); m.h.addScaledVector(up, -m.h.dot(up)).normalize(); m.pitch = clamp(m.pitch - my, -1.56, 1.56);
-  const f = m.h.clone().multiplyScalar(Math.cos(m.pitch)).addScaledVector(up, Math.sin(m.pitch)), r = new V().crossVectors(m.h, up), on = a.fwd || a.side || a.up, w = f.clone().multiplyScalar(a.fwd).addScaledVector(r, a.side * .8).addScaledVector(up, a.up * .85); if (w.lengthSq() > 1) w.normalize(); vel.lerp(w.multiplyScalar(a.boost ? 13 : 5.5), ex(dt, on ? 2.2 : .8)); vel.addScaledVector(up, Math.sin(S.time * .9) * .05 * dt); m.pos.addScaledVector(vel, dt / 1000);
-  const l = toL(m.pos, new V()), fl = bed(l.x, l.z) + .75; let fix = 0; if (l.y < fl) { l.y = fl; fix = 1; const v = vel.dot(up); if (v < 0) vel.addScaledVector(up, -v); } const push = ([x, y, z, q]) => { t1.set(l.x - x, l.y - y, l.z - z); const d = t1.length(), k = q + .45; if (d < k && d > .01) { l.addScaledVector(t1, (k - d) / d); fix = 1; } }; for (const s of O.sites) if (Math.hypot(s.x - l.x, s.z - l.z) < 22) s.solid.forEach(push); const c = O.chunks.get(`${Math.floor(l.x / CH)},${Math.floor(l.z / CH)}`); c?.solid.forEach(push); if (fix) fromL(l, m.pos);
-  if (l.y > -.35 && (a.up > 0 || vel.dot(up) > .5)) { m.pos.setLength(S.F.b.R); shut(); splash(.6); m.st = 'swim'; m.v.set(0, 0, 0); m.vz = 0; m.air = false; hud.toast('At the surface', touch ? 'Hold DOWN to dive again.' : `Hold ${label('+movedown')} to dive again.`); return; }
-  const v = vel.length(); S.speed = v / 1000; O.depth = -l.y; m.mv = v; m.air = true; m.st = 'swim'; m.armed = S.gun; m.face.lerp(m.h, ex(dt, 12)).normalize(); m.lean = lerp(m.lean || 0, a.fwd > 0 ? 1 : .2, ex(dt, 2)); M.lookQ(f, Math.abs(f.dot(up)) > .98 ? m.h.clone().multiplyScalar(-Math.sign(f.dot(up))) : up, qb); qb.multiply(qa.setFromAxisAngle(Y, Math.PI)).multiply(qa.setFromAxisAngle(X, 1.35 * m.lean)); m.body.slerp(qb, ex(dt, 5)); M.pilot.update(dt, a.fwd > 0 ? 'swim' : 'float', { speed: clamp(v / 5.2, .3, 2.2) });
-  if ((O.breath = (O.breath ?? 2) - dt) < 0) { O.breath = 3.4 + R() * 1.6; O.puff = .8; snd.play('jet', .12, .5); } if ((O.puff = (O.puff || 0) - dt) > 0 && R() < dt * 34) bubble(t1.copy(l).add(toLd(f, t2).multiplyScalar(.5)).add(t2.set(0, -.25, 0)), 1, .16, .05); if (a.boost && on && R() < dt * 40) bubble(l, 1, .4, .035); if (I.lmb && m.armed && R() < dt * 60) bubble(t1.copy(l).add(toLd(f, t2).multiplyScalar(.9 + R() * 7)), 1, .12, .035);
-  school(dt, l, toLd(vel, new V())); beasts(dt, l); around(l, false);
+  let m = S.man, a = axis(), [mx, my] = M.mouseTurn(dt, 22e-4 / M.gun.zs), up = m.pos.clone().normalize();
+  S.navPos = m.pos, M.measure2(m.pos), M.recall(dt), m.h.applyAxisAngle(up, -mx), m.h.addScaledVector(up, -m.h.dot(up)).normalize(), m.pitch = clamp(m.pitch - my, -1.56, 1.56);
+  let f = m.h.clone().multiplyScalar(Math.cos(m.pitch)).addScaledVector(up, Math.sin(m.pitch)), r = new V().crossVectors(m.h, up), on = a.fwd || a.side || a.up;
+  if (drive(m, dt, () => {
+  })) {
+    let w2 = toL(m.pos, new V()), A = bed(w2.x, w2.z);
+    if (R() < dt * 45 && bubble(w2, 2, 0.6, 0.09), S.speed = (B2.drill?.speed || 0) / 1e3, O.depth = -w2.y, m.mv = B2.drill?.speed || 0, m.armed = S.gun, w2.y < A - 2.4) {
+      shut(true), S.under = Math.max(4, (S.F.b.R - m.pos.length()) * 1e3), note("BROKE THROUGH THE OCEAN FLOOR!", 3.2);
+      return;
+    }
+    school(dt, w2, toLd(vel, new V())), beasts(dt, w2, toLd(vel, new V())), around(w2, false);
+    return;
+  }
+  let c = vel.length(), w = f.clone().multiplyScalar(a.fwd).addScaledVector(r, a.side * 0.85).addScaledVector(up, a.up * 0.9);
+  w.lengthSq() > 1 && w.normalize();
+  let h = a.boost ? 26 : 11;
+  c > h + 4 ? (vel.multiplyScalar(Math.exp(-dt * 1.05)), on && vel.addScaledVector(w, 28 * dt), S.shake = Math.max(S.shake, clamp((c - 16) * 0.018, 0.08, 0.9))) : vel.lerp(w.multiplyScalar(h), ex(dt, on ? 3.2 : 1.1)), vel.addScaledVector(up, Math.sin(S.time * 0.9) * 0.05 * dt), m.pos.addScaledVector(vel, dt / 1e3);
+  let l = toL(m.pos, new V()), fl = bed(l.x, l.z) + 0.75, fix = 0;
+  if (l.y < fl) {
+    let M2 = -vel.dot(up);
+    M2 > 16 && (blast(m.pos.clone(), up.clone().negate(), 26, clamp(M2 / 22, 1, 2.5)), burst(m.pos.clone(), up.clone().multiplyScalar(14), { n: low ? 18 : 40, size: 0.45, speed: 22, mix: [6], glow: 0, tint: [0.65, 0.58, 0.44] }), cloud(m.pos, [0.62, 0.56, 0.42], 24, 3), bubble(l, 55, 2.5, 0.14), snd.play("boom_deep2", 0.85, 0.85), snd.play("crumble", 0.8, 0.75), S.shake = Math.max(S.shake, 2)), l.y = fl, fix = 1;
+    let v = vel.dot(up);
+    v < 0 && vel.addScaledVector(up, -v * 1.12);
+  }
+  let push = ([x, y, z, q], b) => {
+    t1.set(l.x - x, l.y - y, l.z - z);
+    let d = t1.length(), k = q + 0.45;
+    if (d < k && d > 0.01) {
+      if (b && c > 14) {
+        V4e(b, vel.clone().normalize());
+        return;
+      }
+      l.addScaledVector(t1, (k - d) / d), fix = 1;
+    }
+  };
+  for (let s of O.sites) !s.gone && Math.hypot(s.x - l.x, s.z - l.z) < 22 && s.solid.forEach((A) => push(A, s));
+  if (O.chunks.get(`${Math.floor(l.x / CH)},${Math.floor(l.z / CH)}`)?.solid.forEach((push2) => push(push2, null)), fix && fromL(l, m.pos), l.y > -0.35 && (a.up > 0 || vel.dot(up) > 0.8)) {
+    let M2 = vel.clone(), A = vel.dot(up);
+    m.pos.setLength(S.F.b.R + 6e-4), shut(), splash(clamp(A / 14, 0.6, 1.2)), m.st = A > 8 ? "jump" : "swim", m.v.copy(M2).addScaledVector(up, -A).multiplyScalar(32), m.vz = Math.max(0, A * 32), m.air = A > 5;
+    return;
+  }
+  let v2 = vel.length();
+  S.speed = v2 / 1e3, O.depth = -l.y, m.mv = v2, m.air = true, m.st = "swim", m.armed = S.gun, m.face.lerp(m.h, ex(dt, 12)).normalize(), m.lean = lerp(m.lean || 0, a.fwd > 0 || v2 > 12 ? 1 : 0.2, ex(dt, 3)), M.lookQ(f, Math.abs(f.dot(up)) > 0.98 ? m.h.clone().multiplyScalar(-Math.sign(f.dot(up))) : up, qb), qb.multiply(qa.setFromAxisAngle(Y, Math.PI)).multiply(qa.setFromAxisAngle(X, 1.35 * m.lean)), m.body.slerp(qb, ex(dt, 5)), M.pilot.update(dt, a.fwd > 0 || v2 > 10 ? "swim" : "float", { speed: clamp(v2 / 5.2, 0.3, 3.2) });
+  let w3 = toLd(vel, new V());
+  v2 > 14 && bubble(l, low ? 3 : 8, 0.55, 0.07 + clamp(v2 / 400, 0, 0.08), w3.clone().multiplyScalar(-0.22)), (O.breath = (O.breath ?? 2) - dt) < 0 && (O.breath = 3.4 + R() * 1.6, O.puff = 0.8, snd.play("jet", 0.12, 0.5)), (O.puff = (O.puff || 0) - dt) > 0 && R() < dt * 34 && bubble(t1.copy(l).add(toLd(f, t2).multiplyScalar(0.5)).add(t2.set(0, -0.25, 0)), 1, 0.16, 0.05), a.boost && on && R() < dt * 40 && bubble(l, 1, 0.4, 0.035), I.lmb && m.armed && R() < dt * 60 && bubble(t1.copy(l).add(toLd(f, t2).multiplyScalar(0.9 + R() * 7)), 1, 0.12, 0.035), school(dt, l, w3), beasts(dt, l, w3), around(l, false);
 }
 const toLd = (v, o) => { const x = v.dot(A.e), y = v.dot(A.u), z = v.dot(A.z); return o.set(x, y, z); };
 
-export function init(h, w) {
-  hud = h; world = w; grp = new THREE.Group(); grp.visible = false; w.scene.add(grp); w.hide.push(grp); veil = Object.assign(document.createElement('div'), { id: 'splash' }); document.body.append(veil); veil.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0;background:radial-gradient(ellipse at 50% 55%,rgba(255,255,255,.96),rgba(190,238,248,.93) 38%,rgba(60,160,190,.9) 78%,rgba(16,80,120,.95))';
-  const drones = mpx.drones, dhit = mpx.dhit; mpx.drones = () => O.on ? [...O.fish, ...O.big].filter(o => !o.gone) : drones(); mpx.dhit = (o, k, n) => o.sea ? hurt(o, k, n) : dhit(o, k, n);
+export function init(e, up) {
+  hud = e, world = up, grp = new THREE.Group(), grp.visible = false, up.scene.add(grp), up.hide.push(grp), veil = Object.assign(document.createElement("div"), { id: "splash" }), document.body.append(veil), veil.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0;background:radial-gradient(ellipse at 50% 55%,rgba(255,255,255,.96),rgba(190,238,248,.93) 38%,rgba(60,160,190,.9) 78%,rgba(16,80,120,.95))";
+  let n = mpx.drones, o = mpx.dhit;
+  mpx.drones = () => O.on ? [...O.fish, ...O.big, ...O.sites.filter((m) => !m.gone).map((m) => m.target)].filter((i) => !i.gone) : n(), mpx.dhit = (i, s, m) => i.sea ? hurt(i, s, m) : o(i, s, m);
 }
 // the step of the player while he is down there. true: nothing else moves him
-export function step(dt) { show(); if (!O.on) return false; if (O.phase === 'impact') { if (S.dead || !S.F.rot) { O.on = false; O.phase = ''; return false; } O.t += dt; I.mx = I.my = 0; const t = O.t, back = O.impHead.clone().negate(), up = O.impUp; const dist = .22 + t * .14, high = .10 + t * .055; S.pos.copy(O.impPos).addScaledVector(back, dist).addScaledVector(up, high); M.lookQ(O.impPos.clone().addScaledVector(up, .06 + t * .035).sub(S.pos).normalize(), up, S.q); S.vis.copy(S.q); S.lookY = S.lookP = 0; S.zoom = 24; S.speed = 0; M.measure(); if (t >= 3.2) { const h = O.impHead.clone().normalize(), v = O.impV; S.pos.copy(O.impPos); open(S.pos, h); O.phase = 'sink'; O.t = 0; O.vy = -clamp(v, 6, 17); O.vh = h.clone().multiplyScalar(8); O.head = h.clone(); S.view = 3; S.zoom = 15; S.lookY = .7; S.lookP = -.05; } return true; } if (S.dead || S.F.b !== A.b || !S.F.rot || (O.phase === 'swim' ? S.man.pos : S.pos).distanceTo(A.o) > 8) { shut(); return false; } if (O.phase === 'swim') { if (S.mode !== 'WALK') { shut(); return false; } swim(dt); } else sail(dt); return true; }
+export function step(dt) {
+  if (show(), !O.on) return false;
+  if (S.dead || S.F.b !== A.b || !S.F.rot || (O.phase === "swim" ? S.man.pos : S.pos).distanceTo(A.o) > 8) return shut(), false;
+  if (O.phase === "swim") {
+    if (S.mode !== "WALK") return shut(), false;
+    swim(dt);
+  } else sail(dt);
+  return true;
+}
 function show() { for (const o of hid) o.visible = true; hid = []; }
 const hide = o => { if (o?.visible) { o.visible = false; hid.push(o); } };
 // after the world is drawn up: take the sky away and put the sea in its place
 export function update(dt) {
-  if (veilV > 0 || veil.style.opacity !== '0') { veilV = Math.max(0, veilV - dt * 1.15); veil.style.opacity = Math.min(1, veilV * 1.3).toFixed(2); } snd.deep?.(O.on && O.phase !== 'impact' ? 1 : 0); if (!O.on || O.phase === 'impact') return;
-  hide(world.sky.group); hide(world.dots); for (const p of world.planets.values()) hide(p.group); for (const g of world.glows.values()) hide(g); hide(world.hole); hide(world.borders); hide(M.near.g); hide(M.near.steps);
-  const f = fq(), day = world.day || 0; grp.quaternion.copy(f).multiply(A.q); M.gun.toCam(A.o, grp.position); grp.updateMatrixWorld(true); U.uInv.value.copy(grp.matrixWorld).invert(); toL(M.camF, U.uCam.value); const cam = U.uCam.value, dp = Math.max(0, -cam.y); U.uT.value = S.time % 3000; U.uDay.value = day; U.uNight.value = Math.max(1 - day, sm(dp, 34, 58)); U.uPx.value = M.env.H * M.env.pr / (2 * Math.tan(M.cam.fov * Math.PI / 360));
-  const k = Math.exp(-dp * .021), n = 1 - day, C = (u, r, g, b, R1, G1, B1) => u.value.setRGB(lerp(R1, r * k, day), lerp(G1, g * k, day), lerp(B1, b * (k * .8 + .2), day)); C(U.uUpC, .11, .66, .8, .008, .045, .1); C(U.uMid, .012, .2, .36, .003, .018, .05); C(U.uLow, .003, .05, .13, .001, .006, .02); fogC.copy(U.uMid.value); world.scene.fog.color.copy(fogC);
-  const up = t1.copy(Y).applyQuaternion(grp.quaternion).clone(), sun = t2.copy(world.sunDir).multiplyScalar(.55).addScaledVector(up, 1.1).normalize().clone(); U.uUpV.value.copy(up).transformDirection(M.cam.matrixWorldInverse); toLd(S.F.rot ? t3.copy(sun).applyQuaternion(S.F.b.qInv) : t3.copy(sun), U.uSunD.value); U.uSun.value.setRGB(1, .97, .82).multiplyScalar(day * Math.exp(-dp * .012) + n * .035);
-  world.sun.position.copy(world.sun.target.position).addScaledVector(sun, 60); world.sun.intensity = (2.3 * day + .1 * n) * Math.exp(-dp * .02); world.sun.color.setRGB(.8, .98, 1); world.amb.position.copy(up); world.amb.intensity = 1.05 * day * (k * .7 + .3) + .28; world.amb.color.setRGB(.55, .8, .95); world.amb.groundColor.setRGB(.1, .2, .3); world.shine.intensity = 0; world.lamp.intensity = Math.max(world.lamp.intensity * .5, U.uNight.value * 4); world.lamp.position.copy(up).multiplyScalar(1.4); M.R.toneMappingExposure += (1.05 - M.R.toneMappingExposure) * ex(dt, 3);
-  dome.position.copy(cam); top.position.set(cam.x, 0, cam.z); rays.visible = day > .05 && dp < 60;
-  for (const s of O.sites) for (const [x, y, z] of s.jets) if (R() < dt * 9 && Math.hypot(x - cam.x, z - cam.z) < 60) bubble(t1.set(x, y, z), 1, .15, .09); if (R() < dt * 1.6) { const x = cam.x + rnd(26), z = cam.z + rnd(26); bubble(t1.set(x, bed(x, z), z), 7, .3, .05); }
-  const bp = bub.geometry.attributes.position.array, bs = bub.geometry.attributes.s.array; B.forEach((b, i) => { if (b.l > 0) { b.l -= dt; b.v.x *= 1 - ex(dt, 1.4); b.v.z *= 1 - ex(dt, 1.4); b.v.y += (1.1 + b.s * 9 - b.v.y) * ex(dt, 3); b.p.addScaledVector(b.v, dt); if (b.p.y > -.05) b.l = 0; b.w += dt * 5; } bp[i * 3] = b.p.x + Math.sin(b.w) * .05; bp[i * 3 + 1] = b.p.y; bp[i * 3 + 2] = b.p.z + Math.cos(b.w * .8) * .05; bs[i] = b.l > 0 ? b.s : 0; }); bub.geometry.attributes.position.needsUpdate = bub.geometry.attributes.s.needsUpdate = true;
+  if ((veilV > 0 || veil.style.opacity !== "0") && (veilV = Math.max(0, veilV - dt * 1.15), veil.style.opacity = Math.min(1, veilV * 1.3).toFixed(2)), snd.deep?.(O.on ? 1 : 0), !O.on) return;
+  hide(world.sky.group), hide(world.dots);
+  for (let p of world.planets.values()) hide(p.group);
+  for (let g of world.glows.values()) hide(g);
+  hide(world.hole), hide(world.borders), hide(M.near.g), hide(M.near.steps);
+  let f = fq(), k = world.day || 0;
+  grp.quaternion.copy(f).multiply(A.q), M.gun.toCam(A.o, grp.position), grp.updateMatrixWorld(true), U.uInv.value.copy(grp.matrixWorld).invert(), toL(M.camF, U.uCam.value);
+  let o = U.uCam.value, i = Math.max(0, -o.y);
+  U.uT.value = S.time % 3e3, U.uDay.value = k, U.uNight.value = Math.max(1 - k, sm(i, 34, 58)), U.uPx.value = M.env.H * M.env.pr / (2 * Math.tan(M.cam.fov * Math.PI / 360));
+  let r = Math.exp(-i * 0.026), a = 1 - k, r2 = (d, u, m, g, b, v, G) => d.value.setRGB(lerp(b, u * r, k), lerp(v, m * r, k), lerp(G, g * (r * 0.8 + 0.2), k));
+  r2(U.uUpC, 0.06, 0.44, 0.58, 5e-3, 0.028, 0.065), r2(U.uMid, 8e-3, 0.12, 0.22, 2e-3, 0.012, 0.035), r2(U.uLow, 2e-3, 0.025, 0.065, 1e-3, 4e-3, 0.014), fogC.copy(U.uMid.value), world.scene.fog.color.copy(fogC);
+  let l = t1.copy(Y).applyQuaternion(grp.quaternion).clone(), c = t2.copy(world.sunDir).multiplyScalar(0.55).addScaledVector(l, 1.1).normalize().clone();
+  U.uUpV.value.copy(l).transformDirection(M.cam.matrixWorldInverse), toLd(S.F.rot ? t3.copy(c).applyQuaternion(S.F.b.qInv) : t3.copy(c), U.uSunD.value), U.uSun.value.setRGB(0.95, 0.96, 0.88).multiplyScalar(k * Math.exp(-i * 0.014) + a * 0.03), world.sun.position.copy(world.sun.target.position).addScaledVector(c, 60), world.sun.intensity = (2.6 * k + 0.12 * a) * Math.exp(-i * 0.022), world.sun.color.setRGB(0.76, 0.95, 1), world.amb.position.copy(l), world.amb.intensity = 0.68 * k * (r * 0.72 + 0.28) + 0.16, world.amb.color.setRGB(0.38, 0.66, 0.78), world.amb.groundColor.setRGB(0.05, 0.12, 0.18), world.shine.intensity = 0, world.lamp.intensity = Math.max(world.lamp.intensity * 0.5, U.uNight.value * 4.5), world.lamp.position.copy(l).multiplyScalar(1.4), M.R.toneMappingExposure += (0.96 - M.R.toneMappingExposure) * ex(dt, 3), dome.position.copy(o), top.position.set(o.x, 0, o.z), rays.visible = k > 0.05 && i < 60;
+  for (let d of O.sites) for (let [p, x, y] of d.jets) R() < dt * 9 && Math.hypot(p - o.x, y - o.z) < 60 && bubble(t1.set(p, x, y), 1, 0.15, 0.09);
+  if (R() < dt * 1.6) {
+    let d = o.x + rnd(26), x = o.z + rnd(26);
+    bubble(t1.set(d, bed(d, x), x), 7, 0.3, 0.05);
+  }
+  let u2 = bub.geometry.attributes.position.array, h = bub.geometry.attributes.s.array;
+  B.forEach((d, b) => {
+    d.l > 0 && (d.l -= dt, d.v.x *= 1 - ex(dt, 1.4), d.v.z *= 1 - ex(dt, 1.4), d.v.y += (1.1 + d.s * 9 - d.v.y) * ex(dt, 3), d.p.addScaledVector(d.v, dt), d.p.y > -0.05 && (d.l = 0), d.w += dt * 5), u2[b * 3] = d.p.x + Math.sin(d.w) * 0.05, u2[b * 3 + 1] = d.p.y, u2[b * 3 + 2] = d.p.z + Math.cos(d.w * 0.8) * 0.05, h[b] = d.l > 0 ? d.s : 0;
+  }), bub.geometry.attributes.position.needsUpdate = bub.geometry.attributes.s.needsUpdate = true;
 }
 export const at = (x, y, z) => fromL(new V(x, y, z), new V());
+export { nearBed, bulletKick };

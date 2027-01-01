@@ -141,6 +141,11 @@ function blows(key) { let h = 7; for (const c of key) h = Math.imul(h ^ c.charCo
 const parts = g => [g.chunks, g.dust, g.flash, ...g.rings, ...g.pops, g.hole];
 export function boom(key, { age = 0, left = X.HOURS * 36e5, by = '', own = 0 } = {}) {
   const b = bodies[key]; if (!b || RIP.gone.has(key)) { const g = RIP.gone.get(key); if (g) { g.until = Date.now() + left; g.own = own; } return; } burst(b, { age, left, by, own }); }
+function detonateCore(e) {
+  if (!e || e.gone) return false;
+  let t = toW((S.mode === "WALK" ? S.man.pos : S.pos).clone(), new V());
+  return t.lengthSq() < 1e-6 && t.set(0, 1, 0), RIP.last = { b: e, mine: true, from: t }, boom(e.key, { by: mp.me?.name || "You", own: 1 }), true;
+}
 // b: a world, or a place in the open sky
 function burst(b, { age = 0, left = 0, by = '', own = 0 } = {}) {
   const key = b.key, star = b.type === 'star'; b.crush = 0; if (!b.sky) b.gone = 1; const al = b.sky ? [.5, .42, .7] : star ? starC(b.T || 5800) : EARTHY[b.key] || b.d?.look || b.d?.color || [.3, .28, .26], g = { own, sky: !!b.sky, b, t: age, until: Date.now() + left, by, chunks: chunks(b), dust: dustball(), flash: sprite([1, .9, .8], 1), rings: [shock(), shock()], hole: blackhole(1), pops: Array.from({ length: 5 }, () => sprite([1, .62, .3], 0)), blows: blows(key), blast: BL.make(al.slice(0, 3)), hits: [] }; g.rings[1].material.uniforms.uC.value.set(.65, .4, 1); g.tilt = [new V(R() - .5, 1.4, R() - .5).normalize(), new V(1, R() - .5, R() - .5).normalize()]; grp.add(...parts(g), g.blast.grp); if (b.sky) RIP.sky.push(g); else { RIP.gone.set(key, g); DG.wipe(b); }
@@ -214,3 +219,4 @@ export function init(h, w) {
 }
 // one of each for warm.js: the card learns them on the title screen
 export const spare = () => { const g = new THREE.Group(); g.add(blackhole(1), sprite([1, 1, 1], 0), ribbon([1, 1, 1]).m, chunks(bodies.moon), shock(), dustball(), BL.make([.3, .28, .26]).grp, RR.rocket()); return g; };
+export { detonateCore };
