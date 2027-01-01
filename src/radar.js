@@ -3,7 +3,7 @@ import { S, mpx, cam } from './main.js'; import * as M from './main.js'; import 
 import * as THREE from 'three'; import { B } from './build.js'; import { AN } from './anomalies.js'; import { NE } from './nest.js'; import * as SI from './signals.js';
 const V = THREE.Vector3, t1 = new V(), t2 = new V(), fw = new V(), rt = new V(), up = new V(), N = 160;
 let box, cv, cx, line, ban, known = new Map(), banT = 0, tickAt = 0, drawAt = 0, quietAt = 0, alarmAt = 0; const scared = new WeakSet();
-export const rare = o => !!o && typeof o === 'object' && !o.nest && !!(o.head || o.alien && (o.def?.hab === 'ultra_rare' || o.def?.role === 'boss'));          // the ones that set off the creepy alarm. Not in the middle of a wave
+export const rare = o => !!o && typeof o === 'object' && !o.nest && !o.wave && !o.pack && !!(o.alien && (o.def?.hab === 'ultra_rare' || o.def?.role === 'boss'));          // the ones that set off the creepy alarm. Not in the middle of a wave
 export function init() {
   const css = document.createElement('style'); css.textContent = `#radar{position:fixed;right:14px;bottom:96px;width:142px;z-index:3;pointer-events:none;display:none;text-align:center;font:700 10px "JetBrains Mono",monospace;letter-spacing:.14em;color:#6fd8a0;text-shadow:0 1px 3px #000}
 #radar canvas{width:142px;height:142px;display:block}#radar.hot{color:#ff6a5a}

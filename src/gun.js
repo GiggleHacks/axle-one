@@ -492,7 +492,7 @@ export class Gun {
   }
   impact(t, n, o, i) {
     let s = t4.copy(t.p).normalize().clone(), a = this.vol(t.p);
-    t.p.addScaledVector(n, -6e-5), this.S.puff(t.p, s), t.foot && bleed(t.p, RED, n, 1.2), t.drone?.head || t.drone?.alien || t.drone?.person || t.drone?.dog ? snd.play("h_splat", 0.3 * a + 0.03, 1.5 + R() * 0.5) : t.ship || t.drone ? snd.play("clang", 0.3 * a + 0.02, 1.5 + R() * 0.4) : !t.foot && !t.me && R() < 0.5 && S.time - (this.rt || 0) > 0.09 && (this.rt = S.time, snd.play(`bd_ricoche${1 + Math.floor(R() * 7)}`, 0.3 * a)), t.rock && this.rock(t.rock, o, s, i, t.p, n), t.wall && i && mpx.struck(t.wall, t.p, n, o), t.ground && i && (DG.chip(t.p, n, o), BW.shot(t.p, n, o)), t.ground && !mpx.inside?.(t1.copy(t.p).addScaledVector(n, 3e-4)) && !DG.near(t.p, 2e-4) && marks.spot(t.p, S.F.b, groundAt);
+    t.p.addScaledVector(n, -6e-5), this.S.puff(t.p, s), t.foot && bleed(t.p, RED, n, 1.2), t.drone?.alien || t.drone?.person || t.drone?.dog ? snd.play("h_splat", 0.3 * a + 0.03, 1.5 + R() * 0.5) : t.ship || t.drone ? snd.play("clang", 0.3 * a + 0.02, 1.5 + R() * 0.4) : !t.foot && !t.me && R() < 0.5 && S.time - (this.rt || 0) > 0.09 && (this.rt = S.time, snd.play(`bd_ricoche${1 + Math.floor(R() * 7)}`, 0.3 * a)), t.rock && this.rock(t.rock, o, s, i, t.p, n), t.wall && i && mpx.struck(t.wall, t.p, n, o), t.ground && i && (DG.chip(t.p, n, o), BW.shot(t.p, n, o)), t.ground && !mpx.inside?.(t1.copy(t.p).addScaledVector(n, 3e-4)) && !DG.near(t.p, 2e-4) && marks.spot(t.p, S.F.b, groundAt);
   }
   rock(t, n, o, i, s, a) {
     if (!t.c && !(t = near.hits.find((u) => u.key === t.key))) return;

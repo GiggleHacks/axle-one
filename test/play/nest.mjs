@@ -1,5 +1,5 @@
 // nest.mjs v1.0 - nests and bad nights in the real game: the signs, the side they come from, the chest you take or lose, walls, leaving, the silence after, and that the Moon has none of it. Pictures in OUT
-// one part alone: node test/play/nest.mjs io   (io, die, killed, leave, mars, moon, others, heads, wild, clock)
+// one part alone: node test/play/nest.mjs io   (io, die, killed, leave, mars, moon, others, waves, wild, clock)
 import { rig, land, ok } from './rig.mjs'; import { night, WORLDS } from '../../src/hive.js'; import { spots } from '../../src/poi.js'; const g = await rig(1, { query: '&noaliens' }), p = g.pg, W = ms => p.waitForTimeout(ms), E = (f, a) => p.evaluate(f, a), only = process.argv[2]?.split(','), part = n => !only || only.includes(n), st = () => E(() => AX.NE.seen());
 const boot = async () => { await p.click('#go'); await W(800);
 await E(() => { localStorage.removeItem('axle.waves'); AX.NE.NE.st.best = {}; AX.NE.NE.st.nests = [];
@@ -53,9 +53,9 @@ if (part('others')) {
     const w = await E(() => slay()); let s = await st(); ok('and can be beaten', w.done && s.run?.phase === 'lull' && s.chest?.shut, [w, s]); await E(() => { AX.S.man.pos.copy(AX.S.pos); }); await F(); await W(21500); ok('over', !(await st()).run);
   }
 }
-if (part('heads')) {                                         // the floating heads and the nests keep out of each other's way
-  await wild(); ok('on Mercury', await at('mercury', 20, 30) === 'WALK'); await E(() => { AX.S.god = 1; AX.NE.put(11); }); let r = await E(async () => { const { HO, RN, NE } = AX; HO.damage(HO.H.heads[0], 99, 'you'); await zz(300); return { on: RN.RUN.on, woke: !!NE.force(), night: !!NE.forceNight() }; }); await near(); await W(300);
-  ok('while the heads are at it, no nest wakes and no night goes bad', r.on && !r.woke && !r.night && await prompt() !== 'WAKE THE NEST', [r, await prompt()]);
+if (part('waves')) {                                         // the waves and the nests keep out of each other's way
+  await wild(); ok('on Mercury', await at('mercury', 20, 30) === 'WALK'); await E(() => { AX.S.god = 1; AX.NE.put(11); }); let r = await E(async () => { const { MON, NE } = AX; MON.triggerWaveEvent(); await zz(300); return { on: !!MON.MON.wave, woke: !!NE.force(), night: !!NE.forceNight() }; }); await near(); await W(300);
+  ok('while a wave is on, no nest wakes and no night goes bad', r.on && !r.woke && !r.night && await prompt() !== 'WAKE THE NEST', [r, await prompt()]);
 }
 if (part('wild')) {                                          // found the way a player finds them
   await wild(); for (const [k, far] of [['io', 6], ['mars', 60]]) {

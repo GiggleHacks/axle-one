@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { grid, headRadius, spotOf, height, dirAt } from '../src/gnosis-shape.js';
 import { Layer, ceilingOf, bite } from '../src/hollow.js';
 import { Carve, Field } from '../src/carve.js';
-import { MAX_WAVES, size, isWaveMonster, order, waveRoster, wave, director, step, wiped, ALARM, REST, tierPool, waveHpMul } from '../src/gnosis-waves.js';
+import { MAX_WAVES, size, isWaveMonster, order, waveRoster, open, dealer, wave, director, step, wiped, ALARM, REST, tierPool, waveHpMul } from '../src/gnosis-waves.js';
 
 // an octahedron whose nose (-z, the way the head model looks) sticks out twice as far
 const pos = [1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -2], uv = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1];
@@ -38,23 +38,19 @@ test('digging meets a cavern: rock, then a roof you can shoot from below, then a
 test('the way down takes a quarter of an hour or so of steady fire, with any gun', () => {
   for (const [k, gap] of [[2, .8], [12, 1.5], [26, .8]]) { let r = 32, t = 0; while (r > .3 && t < 9999) { const deep = (32 - r) * 1000; let clear = 1e9; for (const l of L) { l.at(dirs[7][0] * r, dirs[7][1] * r, dirs[7][2] * r); clear = Math.min(clear, r > l.ro ? r - l.ro : r < l.ri ? l.ri - r : 0); } r -= bite(k, deep, clear * 1000, 1, gap) * 1.25 / 1000; t += gap; } assert.ok(t > 13 * 60 && t < 24 * 60, `gun ${k}: ${(t / 60).toFixed(1)} minutes`); }
 });
-test('waves double for 20 waves, exclude passive/animal monsters, and introduce new species each wave', () => {
+test('waves are big and mixed: many kinds from the first one on, everybody by the sixth, no animals', () => {
   assert.equal(MAX_WAVES, 20);
-  assert.deepEqual([0, 1, 2, 3, 4, 19].map(size), [4, 8, 16, 32, 64, 2097152]);
+  assert.deepEqual([0, 1, 2, 3, 4, 19].map(size), [16, 32, 64, 128, 256, 4194304]);
   assert.equal(isWaveMonster({ kind: 'a', beh: 'charger', hp: 45 }), false);
   assert.equal(isWaveMonster({ kind: 'i', beh: 'passive', hp: 412 }), false);
   assert.equal(isWaveMonster({ kind: 'i', beh: 'indifferent', hp: 45 }), false);
   assert.equal(isWaveMonster({ kind: 'm', beh: 'aggressive', hp: 510 }), true);
   const defs = Array.from({ length: 121 }, (_, i) => ({ hp: 45 + i * 7, kind: 'm', beh: 'aggressive' })), ord = order(defs);
   assert.equal(new Set(ord).size, 121);
-  const seen = new Set();
-  for (let k = 0; k < MAX_WAVES; k++) {
-    const r = waveRoster(ord, k);
-    assert.ok(r.length > 0, 'wave ' + k + ' has fresh monsters');
-    for (const i of r) seen.add(i);
-  }
-  assert.equal(seen.size, 121, 'every eligible monster appears across the 20 waves');
-  assert.ok(defs[wave(ord, 0)[0]].hp < 120, 'the first wave is small fry');
+  assert.equal(open(ord, 0).length, 61); assert.equal(open(ord, 5).length, 121, 'everybody is in by wave six'); assert.ok(waveRoster(ord, 1).length > 5 && waveRoster(ord, 1).every(i => !open(ord, 0).includes(i)));
+  for (let k = 0; k < MAX_WAVES; k++) { const L = wave(ord, k), n = Math.min(L.length, open(ord, k).length); assert.equal(new Set(L.slice(0, n)).size, n, 'nobody twice before everybody once, wave ' + k); assert.ok(L.every(i => open(ord, k).includes(i))); }
+  const deal = dealer(ord), first = Array.from({ length: waveRoster(ord, 1).length }, () => (deal.n ??= deal(0), deal(1))); assert.deepEqual([...first].sort(), [...waveRoster(ord, 1)].sort(), 'the new ones come first');
+  assert.ok(wave(ord, 0).every(i => defs[i].hp < 700), 'the strongest wait');
   assert.ok(waveHpMul(19) > waveHpMul(1) * 10, 'late waves escalate to unwinnable');
 });
 test('the director: peace, a visitor, the alarm when it is shot, waves and rests', () => {

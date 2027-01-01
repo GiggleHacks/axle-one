@@ -1,4 +1,4 @@
-// gnosis.js v3.0 - Planet Gnosis: 20 doubling alien waves (4..2,097,152) with fresh combat-worthy species every wave, spawning far away in clear view so you can zoom in and watch them come, persistent when you leave.
+// gnosis.js v3.0 - Planet Gnosis: 20 alien waves (16..4,194,304) of all kinds mixed, spawning far away in clear view so you can zoom in and watch them come, persistent when you leave.
 import * as THREE from 'three';
 import * as M from './main.js';
 import { S, mpx, low, groundAt } from './main.js';
@@ -12,12 +12,12 @@ import { shape } from './gnosis-head.js';
 import * as DP from './gnosis-deep.js';
 import * as LD from './gnosis-land.js';
 import { bite } from './hollow.js';
-import { MAX_WAVES, size, isWaveMonster, order, waveRoster, pickForWave, waveHpMul, waveSpdMul, waveDmgMul, director, step, wiped, CROWD, HERD, tierPool } from './gnosis-waves.js';
+import { MAX_WAVES, size, isWaveMonster, order, open, dealer, waveHpMul, waveSpdMul, waveDmgMul, director, step, wiped, CROWD, HERD, tierPool } from './gnosis-waves.js';
 const V = THREE.Vector3, R = Math.random, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V();
 const SOUNDS = ['gn_amb', 'gn_water', 'gn_fish', 'gn_crystal', 'gn_shroom', 'gn_magic', 'gn_critter1', 'gn_critter2', 'gn_critter3', 'gn_horde_far', 'gn_wave', 'gn_roar1', 'gn_roar2', 'gn_barricade', 'gn_breach', 'gn_core_amb', 'gn_boom', 'gn_pulse', 'step_core1', 'step_core2', 'step_core3'];
 const FAR_MIN = 210, FAR_MAX = 380;                                            // metres: spawn far off in the open so you can zoom in and see them coming
 let body = null, hud, world, banner, rev = null, visit = false, roarT = 20, critterT = 5, lifeT = 1, shaftT = 40, bitT = -9, safeT = 0, heart = false;
-let D = director(), queueLeft = 0, bearing = 0, tracked = [], scout = null, ord = null, pump = 0, syncT = 0, SAVED = null;
+let D = director(), queueLeft = 0, bearing = 0, tracked = [], scout = null, ord = null, deal = null, pump = 0, syncT = 0, SAVED = null;
 const safe = new V(), safeH = new V(), deepAt = new V(), met = new Set(), done = new Set();
 const onG = () => S.F.b === body && S.F.rot, afoot = () => S.mode === 'WALK' && !S.dead, cavern = () => DP.E.in, shaft = () => (S.under || 0) > 12 && DP.E.in < 0;
 const sfx = (n, v = .7, rate = 1) => snd.play(n, v, rate), heard = (p, far) => clamp(1 - p.distanceTo(S.man.pos) * 1000 / far, 0, 1), heal = n => { S.hp = Math.min(100, (S.hp ?? 100) + n); };
@@ -95,7 +95,7 @@ function restoreState(fromNet = null) {
   return true;
 }
 function fight(dt) {
-  if (!MON.ready || !MON.list.length) return; ord ||= order(MON.list); const m = S.man;
+  if (!MON.ready || !MON.list.length) return; ord ||= order(MON.list); deal ||= dealer(ord); const m = S.man;
   if (tracked.some(u => !u.dead && !MON.live.includes(u))) { stashState(); return; }          // kept alive if you die or leave
   tracked = tracked.filter(u => MON.live.includes(u)); const alive = tracked.filter(u => !u.dead);
   if (!afoot()) return;
@@ -109,9 +109,8 @@ function fight(dt) {
   } else if (ev === 'far') { sfx('gn_horde_far', 1); hud.toast('Far off, something answers', 'A massive alien army is coming from the horizon. Build while you can.'); setTimeout(() => sfx('gn_roar1', .35, .7), 4000); }
   else if (ev === 'wave') {
     queueLeft = size(D.wave); bearing = (R() - .5) * .9; scout = null;
-    const freshNames = waveRoster(ord, D.wave).slice(0, 3).map(i => MON.list[i]?.name).filter(Boolean).join(', ');
     sfx('gn_wave', .9); S.shake = Math.max(S.shake, 1.2);
-    hud.toast(`WAVE ${D.wave + 1} / ${MAX_WAVES} · ${queueLeft.toLocaleString('en-US')} ALIENS`, `New arrival: ${freshNames}. Zoom in on the horizon!`);
+    hud.toast(`WAVE ${D.wave + 1} / ${MAX_WAVES} · ${queueLeft.toLocaleString('en-US')} ALIENS`, `${Math.min(queueLeft, open(ord, D.wave).length)} different kinds. Zoom in on the horizon!`);
   }
   else if (ev === 'clear') { snd.play('ev_clear', .8); hud.toast(`WAVE ${D.wave} CLEARED`, `Prepare for Wave ${D.wave + 1}/${MAX_WAVES} (${size(D.wave).toLocaleString('en-US')} aliens — double!).`, 'good'); if (D.wave % 2 === 0) spawnTreasureChest(); }
   else if (ev === 'victory') { snd.play('ev_clear', 1); hud.toast('ALL 20 WAVES SURVIVED!', 'You somehow held back over four million aliens!', 'good'); spawnTreasureChest(); mpx.waveSave?.('gnosis', { clear: 1 }); }
@@ -121,7 +120,7 @@ function fight(dt) {
       pump = Math.max(.14, .45 - D.wave * .02);
       const burst = Math.min(queueLeft, Math.min(10, cap - alive.length));
       for (let i = 0; i < burst; i++) {
-        const def = MON.list[pickForWave(ord, D.wave, R)];
+        const def = MON.list[deal(D.wave, R)];
         const at = put(def, FAR_MIN, FAR_MAX, .55);
         if (!at) break;
         const sc = 1 + Math.min(.55, D.wave * .035);

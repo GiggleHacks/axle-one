@@ -1,12 +1,13 @@
-// monsters.js v3.0 - 20 doubling alien waves (4..2,097,152): only wave-worthy monsters invade, every doubling wave unlocks brand-new species, monsters spawn far away above ground in crisp view so you can zoom in and watch them come, and abandoned waves persist both locally and on the multiplayer server so whoever lands next has to deal with them.
+// monsters.js v4.0 - a mixed pack waits where you land, and killing one of them brings 20 alien waves (16..4,194,304), all kinds mixed: only wave-worthy monsters invade, monsters spawn far away above ground in crisp view so you can zoom in and watch them come, and abandoned waves persist both locally and on the multiplayer server so whoever lands next has to deal with them.
 import * as THREE from 'three';
 import * as M from './main.js'; import { S, cam, groundAt, small, solid, mpx, low } from './main.js'; import * as snd from './audio.js'; import * as SG from './sentry.js'; import * as DG from './dig.js'; import { bleed, gibs } from './blood.js'; import { spawnRewardFountain } from './arsenal.js'; import { cast } from './sight.js'; import { boss as bossWave } from './furylaw.js'; import { pace } from './spawns.js'; import { role } from './hive.js'; import * as BD from './build.js'; import { cellOf } from './repair.js';
-import { MAX_WAVES, SIZES as WAVES, isWaveMonster, order as waveOrder, waveRoster, pickForWave, waveHpMul, waveSpdMul, waveDmgMul } from './gnosis-waves.js';
+import { MAX_WAVES, SIZES as WAVES, isWaveMonster, order as waveOrder, open, dealer, waveHpMul, waveSpdMul, waveDmgMul } from './gnosis-waves.js';
 const V = THREE.Vector3, QU = THREE.Quaternion;
 let t1 = new V(), t2 = new V(), t3 = new V(), tu = new V(), qa = new QU(), R = Math.random, clamp = THREE.MathUtils.clamp, TIC = 1 / 35, VER = typeof __VERSION__ === 'string' ? __VERSION__ : '0', NONE = /[?&]noaliens/.test(location.search);
 const PREP = Array.from({ length: MAX_WAVES }, (_, i) => Math.min(26, 12 + i * 2)), FAR_MIN = 210, FAR_MAX = 380;
 let LONELY = new Set(["phobos", "deimos", "europa", "enceladus", "pluto", "triton", "mimas", "vesta", "ceres", "charon", "iapetus", "miranda", "oberon", "ariel", "umbriel", "rhea", "dione", "tethys"]);
-let MON = { list: [], ready: false, live: [], bolts: [], wave: null, chest: null, kills: 0 }, texes = new Map(), grp, hud, world, plane, shards, boltG, bar, hurtEl, onBody = "", nextAt = 0, stirredAt = -99, syncT = 0, waveOrd = null;
+let MON = { list: [], ready: false, live: [], bolts: [], wave: null, chest: null, kills: 0 }, texes = new Map(), grp, hud, world, plane, shards, boltG, bar, hurtEl, onBody = "", nextAt = 0, stirredAt = -99, syncT = 0, waveOrd = null, waveDeal = null, packAt = 0;
+const BEST = 'axle.invasion'; let best = 0; try { best = Math.min(MAX_WAVES, Math.max(0, localStorage.getItem(BEST) | 0)); } catch { }          // the furthest wave this browser has reached
 const PERSIST = new Map();                                                     // saved waves & surviving monsters per planet key when you leave
 function hash(n) {
   let t = 2166136261;
@@ -78,7 +79,7 @@ async function init(n, t) {
   };
   try {
     let s = await fetch("arsenal/monsters.json?v=" + VER);
-    s.ok && (MON.list = await s.json(), MON.ready = true, waveOrd = waveOrder(MON.list));
+    s.ok && (MON.list = await s.json(), MON.ready = true, waveOrd = waveOrder(MON.list), waveDeal = dealer(waveOrd));
   } catch (s) {
     console.error("monsters load", s);
   }
@@ -98,9 +99,7 @@ body.touch #wavebar{top:auto;bottom:215px;font-size:11px;gap:7px;padding:6px 10p
 function choose(n, t, e = false) {
   if (!MON.list.length) return null;
   if (e) {
-    waveOrd ||= waveOrder(MON.list);
-    const k = MON.wave ? MON.wave.idx : 0;
-    return MON.list[pickForWave(waveOrd, k, R)] || MON.list[0];
+    return MON.list[waveDeal(MON.wave ? MON.wave.idx : 0, R)] || MON.list[0];
   }
   let i = MON.list.filter((r) => r.hab === t);
   if (i.length || (i = MON.list), LONELY.has(n)) {
@@ -159,7 +158,6 @@ function saveWorld(key) {
 }
 function restoreFromNet(key, st) {
   if (!st || !MON.ready || key === "gnosis") return false;
-  waveOrd ||= waveOrder(MON.list);
   const idx = Math.max(0, Math.min(MAX_WAVES - 1, st.w | 0));
   MON.wave = { idx, prep: st.prep || 0, queued: Math.max(0, st.q || 0), rem: Math.max(0, st.rem || 0), spawnCd: 0.4, center: new V(...(st.c || [0, 0, 0])), body: key, bearing: (R() - .5) * .9 };
   for (const row of st.live || []) {
@@ -224,9 +222,22 @@ function wander() {
   const w = spawnMonster(u, l); if (w && role(n.key) === 'silent') { w.hostile = false; w.beh = 'passive'; w.tame = true; }          // on a silent world nothing starts a fight but you
   w && u.s?.see && R() < 0.45 && snd.playUrl(u.s.see, 0.22 * nearness(l, 50), 0.9 + R() * 0.2);
 }
+// The pack: monsters of all kinds standing about where you step out. They leave you alone until you shoot one. Then all of them come, and the first one to die calls the waves
+const PACK = low ? 6 : 10;
+function pack() {
+  const b = S.F.b; if (NONE || MON.calm?.() || S.hush || MON.wave || small(b) || b.type === 'star' || role(b.key) === 'silent' || !afoot() || S.under > 5) return;
+  if (MON.live.some(u => u.pack && !u.dead)) { packAt = S.time + 45; return; } if (S.time < packAt) return; packAt = S.time + 45;
+  const m = S.man, up = upOf(m.pos).clone(), side = new V().crossVectors(m.h, up).normalize(), deal = dealer(waveOrd), n = b.key === 'uranus' ? PACK * 2 : PACK;
+  for (let i = 0; i < n; i++) {
+    const a = i < n / 2 ? (R() - .5) * 1.5 : R() * 6.283, d = (i < n / 2 ? 26 + i * 7 : 45 + R() * 75) / 1000, p = m.pos.clone().addScaledVector(m.h, Math.cos(a) * d).addScaledVector(side, Math.sin(a) * d); p.setLength(groundAt(p));
+    const u = spawnMonster(MON.list[deal(0, R)], p, { hpMul: waveHpMul(0) }); if (u) u.pack = 1, u.hostile = false, u.tame = true, u.beh = 'passive';
+  }
+}
+function rouse() { for (const u of MON.live) if (u.pack && !u.dead) u.hostile = true, u.tame = false, u.beh = u.def.rng ? 'aggressive' : 'charger'; }
 function damageMonster(n, t, e, w) {
   if (!n || n.dead || !(t > 0)) return;
   if (e === "you" && MON.power > 1) t *= MON.power;
+  n.pack && !n.hostile && rouse();
   n.hp -= t, n.flinch = 0.16, !n.hostile && n.beh !== "indifferent" ? (n.hostile = true, n.tame = false, n.def.s?.see && snd.playUrl(n.def.s.see, 0.42 * nearness(n.p, 40), 0.95)) : n.beh === "indifferent" && n.hp < n.maxHp * 0.5;
   let i = S.mode === "WALK" ? S.man.pos : S.pos, s = t1.copy(n.p).sub(i).normalize();
   n.kv.addScaledVector(s, Math.min(8, t * 0.06)), bleed(n.mid, n.def.bl, s.clone(), clamp(t / 35, 0.6, 2));
@@ -245,23 +256,22 @@ function shatter(n) {
 function die(n, t, blown) {
   n.dead = 1, n.deadT = 0, n.anim = "d", n.fi = 0, n.ft = 0, MON.kills++;
   let i = nearness(n.p, 40), i2 = t && t.lengthSq() > 1e-6 ? t.clone().normalize() : new V(R() - 0.5, 0, R() - 0.5).normalize();
-  n.ragV = i2.multiplyScalar(7 + R() * 11).addScaledVector(n.up, 5.5 + R() * 6.5), n.ragSpin = (R() < 0.5 ? 1 : -1) * (5 + R() * 8), n.ragA = 0, n.ragBounce = 0, n.def.s?.die && snd.playUrl(n.def.s.die, 0.8 * i + 0.04, 0.9 + R() * 0.2), blown ? shatter(n) : (gibs(n.mid, n.def.bl, t, clamp(n.h * 0.45, 0.6, 1.6)), spray(n, 8)), S.shake = Math.max(S.shake, clamp(n.h * 0.35, 0.3, 1.4) * i), n.wave && MON.wave && (MON.wave.rem = Math.max(0, MON.wave.rem - 1), MON.wave.rem === 0 && MON.wave.queued === 0 && waveDone()), n.onDie?.(n), MON.onDie?.(n);
+  n.ragV = i2.multiplyScalar(7 + R() * 11).addScaledVector(n.up, 5.5 + R() * 6.5), n.ragSpin = (R() < 0.5 ? 1 : -1) * (5 + R() * 8), n.ragA = 0, n.ragBounce = 0, n.def.s?.die && snd.playUrl(n.def.s.die, 0.8 * i + 0.04, 0.9 + R() * 0.2), blown ? shatter(n) : (gibs(n.mid, n.def.bl, t, clamp(n.h * 0.45, 0.6, 1.6)), spray(n, 8)), S.shake = Math.max(S.shake, clamp(n.h * 0.35, 0.3, 1.4) * i), n.wave && MON.wave && (MON.wave.rem = Math.max(0, MON.wave.rem - 1), MON.wave.rem === 0 && MON.wave.queued === 0 && waveDone()), n.onDie?.(n), MON.onDie?.(n), n.pack && !MON.wave && !S.hush && afoot() && triggerWaveEvent(n);
 }
 function triggerWaveEvent(n = null) {
   if (MON.wave || !MON.ready || S.mode !== "WALK") return false;
-  waveOrd ||= waveOrder(MON.list);
+  for (const i of waveOrd) texOf(MON.list[i].idx);          // their pictures are there before they are
   let t = (n ? n.p : S.man.pos).clone();
   return snd.play("ev_alert", 0.85), S.shake = Math.max(S.shake, 1.1), n && M.gun.S.add({ f: ["FLARB"], life: 22, p: n.p, s: 3.5, a: 0.9, k: 0.04, m: 2, c: [1.5, 0.25, 0.4] }), MON.wave = { idx: 0, prep: PREP[0], queued: 0, rem: 0, spawnCd: 0, center: t, body: S.F.b.key, bearing: (R() - .5) * .9 }, saveWorld(S.F.b.key), hud.toast("WARNING: Something heard that!", `A strange cry echoed across ${S.F.b.name}... Wave 1/${MAX_WAVES} (${WAVES[0]} aliens) incoming! Doubles every wave! Press [B] to build forts & sentry guns.`), true;
 }
 function startWave() {
   let n = MON.wave;
   if (!n) return;
-  waveOrd ||= waveOrder(MON.list);
   let t = WAVES[n.idx];
   n.boss = bossWave(n.idx), n.queued = t, n.rem = t, n.prep = 0, n.spawnCd = 0.15, n.bearing = (R() - .5) * .9, snd.play("ev_wave", 0.8);
-  let freshNames = waveRoster(waveOrd, n.idx).slice(0, 3).map(i => MON.list[i]?.name).filter(Boolean).join(", ");
+  const record = n.idx + 1 > best && !S.god && !S.noclip; if (record) { best = n.idx + 1; try { localStorage.setItem(BEST, best); } catch { } }
   let e = n.idx === WAVES.length - 1 ? `FINAL WAVE ${MAX_WAVES}/${MAX_WAVES} (${t.toLocaleString("en-US")} ALIENS!)` : `WAVE ${n.idx + 1} / ${WAVES.length} (${t.toLocaleString("en-US")} ALIENS)`;
-  hud.toast(e, `New arrival: ${freshNames}. Zoom in on the horizon!`);
+  hud.toast(e, `${Math.min(t, open(waveOrd, n.idx).length)} different kinds. ${record && best > 1 ? 'That is further than you have ever been.' : 'Zoom in on the horizon!'}`);
   saveWorld(n.body);
 }
 function waveDone() {
@@ -299,7 +309,7 @@ function waves(n) {
     for (const s of alive) { const d = s.p.distanceTo(S.man.pos) * 1000; if (d < best) best = d; }
     if (best < 1e8) nearest = ` · ${Math.round(best)}m`;
   }
-  bar.querySelector("#wb-txt").textContent = `${t.idx === WAVES.length - 1 ? "FINAL WAVE" : `WAVE ${t.idx + 1}/${WAVES.length}`} · ${t.rem.toLocaleString("en-US")} REMAINING${nearest}`;
+  bar.querySelector("#wb-txt").textContent = `${t.idx === WAVES.length - 1 ? "FINAL WAVE" : `WAVE ${t.idx + 1}/${WAVES.length}`} · ${t.rem.toLocaleString("en-US")} REMAINING${nearest}${best > t.idx + 1 ? ` · BEST ${best}` : ''}`;
   let i = low ? 64 : 150;
   if (t.spawnCd -= n, t.queued > 0 && alive.length < i && t.spawnCd <= 0) {
     let s = Math.min(t.queued, Math.min(12, i - alive.length));
@@ -382,6 +392,13 @@ function chest(n, t) {
   }
   e.t > 90 && (e.root.removeFromParent(), MON.chest = null);
 }
+// a crowd takes turns firing, or the first wave would be over in two seconds: a little over one shot a second in wave one, twelve in wave twenty
+let volleyAt = 0; const turn = n => { if (!n.wave && !n.pack) return true; if (S.time < volleyAt) return false; volleyAt = S.time + 1 / (1.2 + .57 * (MON.wave?.idx || 0)); return true; };
+// and nobody stands inside somebody else
+function elbows(dt) {
+  const L = MON.live.filter(u => u.wave && !u.dead), k = Math.min(.5, dt * 4);
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], min = (Math.min(a.r, 2) + Math.min(b.r, 2)) * .8 / 1000, d2 = a.p.distanceToSquared(b.p); if (d2 >= min * min) continue; if (d2 < 1e-12) { a.p.addScaledVector(a.right, 1e-4); continue; } const d = Math.sqrt(d2); t1.copy(a.p).sub(b.p).multiplyScalar((min - d) / d * k / 2); a.p.add(t1); b.p.sub(t1); }
+}
 function shoot(n, t) {
   MON.bolts.length > 48 && MON.bolts.shift().m.removeFromParent();
   let e = n.p.clone().addScaledVector(upOf(n.p), n.h * 0.55 / 1e3), i = t.clone().sub(e).normalize(), s = n.def.pc, o = new THREE.MeshBasicMaterial({ color: new THREE.Color(s[0] * 2.5, s[1] * 2.5, s[2] * 2.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), a = new THREE.Mesh(boltG, o);
@@ -400,6 +417,7 @@ function bolts(n) {
 }
 function hurtMe(n, t) {
   if (S.under > 30 && S.time - (S.hpT ?? -9) < .3) return;          // in a tunnel there is nowhere to run: a pack takes turns
+  if (MON.wave && S.time - (S.hpT ?? -9) < Math.max(.12, .75 - MON.wave.idx * .07)) return;          // nor does a whole wave bite in the same instant
   S.god || S.dead || (S.hp -= n, S.hpT = S.time, S.shake = Math.max(S.shake, 0.85), hurtEl.style.opacity = 0.9, snd.play("bump", 0.55, 0.75), S.hp <= 0 && (S.hp = 100, clearAll(true), M.respawn(), hud.toast("You were overwhelmed! Those monsters are still waiting there.")));
 }
 // what you built is in its way: it stops there and chews until that gives. A dome keeps strays out for good, but those from a nest wear it down
@@ -452,7 +470,7 @@ function live(n, t, e, i) {
     let h = n.p.distanceTo(p) * 1e3;
     h2.copy(p).sub(n.p), !n.fly && !n.underground && h2.addScaledVector(s, -h2.dot(s)), h2.lengthSq() > 1e-10 && h2.normalize();
     let g = n.def.rng ? 14 : n.r + 1.4;
-    h > g && n.p.addScaledVector(h2, u * t / 1e3), n.atkCd <= 0 && (c && h < 3.2 ? (n.atkCd = 1.4, n.anim = "a", n.fi = 0, n.ft = 0, SG.hurt(c, 14 * (n.dmgMul || 1))) : h < n.r + 2 && afoot() ? (n.atkCd = 1.3, n.anim = "a", n.fi = 0, n.ft = 0, n.def.s?.atk && snd.playUrl(n.def.s.atk, 0.48 * nearness(n.p, 35), 0.95), hurtMe(clamp(Math.round(n.def.hp * 0.05 * (n.dmgMul || 1)), 7, 52), n.p)) : n.def.rng && h < 75 && h > 4 && afoot() && (n.atkCd = 2.1 + R() * 1.4, n.anim = "a", n.fi = 0, n.ft = 0, shoot(n, a)));
+    h > g && n.p.addScaledVector(h2, u * t / 1e3), n.atkCd <= 0 && (c && h < 3.2 ? (n.atkCd = 1.4, n.anim = "a", n.fi = 0, n.ft = 0, SG.hurt(c, 14 * (n.dmgMul || 1))) : h < n.r + 2 && afoot() ? (n.atkCd = 1.3, n.anim = "a", n.fi = 0, n.ft = 0, n.def.s?.atk && snd.playUrl(n.def.s.atk, 0.48 * nearness(n.p, 35), 0.95), hurtMe(clamp(Math.round(n.def.hp * 0.05 * (n.dmgMul || 1)), 7, 52), n.p)) : n.def.rng && h < 75 && h > 4 && afoot() && turn(n) && (n.atkCd = 2.1 + R() * 1.4, n.anim = "a", n.fi = 0, n.ft = 0, shoot(n, a)));
   } else {
     (n.turnT -= t) <= 0 && (n.turnT = 3 + R() * 6, n.yaw += (R() - 0.5) * 2.4);
     let m = t2.set(1, 0, 0).addScaledVector(s, -s.x).normalize(), g = t3.crossVectors(s, m);
@@ -486,13 +504,13 @@ function update(n) {
     (MON.live.length || MON.wave || MON.chest) && clearAll(true);
     return;
   }
-  onBody !== t.key ? (clearAll(true), onBody = t.key, nextAt = S.time + pace(t.key, bako(), R()).first, !restoreWorld(t.key) && t.key !== "gnosis" && mpx.waveLoad?.(t.key)) : !MON.wave && PERSIST.has(t.key) && restoreWorld(t.key), !MON.wave && !S.hush && afoot() && S.time > nextAt && (wander(), nextAt = S.time + pace(t.key, bako(), R()).next), waves(n);
+  onBody !== t.key ? (clearAll(true), onBody = t.key, packAt = S.time + 2.5, nextAt = S.time + pace(t.key, bako(), R()).first, !restoreWorld(t.key) && t.key !== "gnosis" && mpx.waveLoad?.(t.key)) : !MON.wave && PERSIST.has(t.key) && restoreWorld(t.key), !MON.wave && !S.hush && afoot() && S.time > nextAt && (wander(), nextAt = S.time + pace(t.key, bako(), R()).next), pack(), waves(n);
   let r = t.q, i = clamp(0.28 + 0.85 * world.lit * (0.25 + 0.75 * (world.day ?? 1)) + (S.torchOn ? 0.35 : 0), 0.32, 1.15);
   for (let s = MON.live.length - 1; s >= 0; s--) {
     let a = MON.live[s];
     a && (live(a, a.dead ? n : n * (MON.slow ?? 1), r, i) || (a.m.removeFromParent(), a.mat.dispose(), MON.live.splice(s, 1)));
   }
-  bolts(n), chest(n, r);
+  elbows(n), bolts(n), chest(n, r);
 }
 function debugSpawnMonster(n = -1, t = 12) {
   if (!MON.ready || !MON.list.length || S.mode !== "WALK") return null;

@@ -1,7 +1,7 @@
 // nest.js v1.0 - nests, and nights that go bad. A few worlds have mounds that hum. Wake one and they come, wave after wave, for as long as you dare: the chest beside it grows, and dying loses it. On the same worlds they sometimes come by themselves in the dark.
 // Before it the animals run, the calls stop and the lights sink, and then you hear from which side. After it nothing at all for a while. The rules are in hive.js. Only you see yours, like all creatures, but nests and nights are the same for everybody.
 import * as THREE from 'three';
-import * as M from './main.js'; import { S, mpx, low } from './main.js'; import * as H from './hive.js'; import * as MO from './monsters.js'; import { MON } from './monsters.js'; import { RUN } from './run.js'; import { AR } from './arsenal.js'; import * as POI from './poi.js'; import * as BD from './build.js'; import * as EA from './soundfx.js'; import * as snd from './audio.js'; import { mine } from './hud.js'; import { bodies, latOf, lonOf } from './ephem.js';
+import * as M from './main.js'; import { S, mpx, low } from './main.js'; import * as H from './hive.js'; import * as MO from './monsters.js'; import { MON } from './monsters.js'; import { AR } from './arsenal.js'; import * as POI from './poi.js'; import * as BD from './build.js'; import * as EA from './soundfx.js'; import * as snd from './audio.js'; import { mine } from './hud.js'; import { bodies, latOf, lonOf } from './ephem.js';
 const V = THREE.Vector3, C3 = THREE.Color, R = Math.random, clamp = THREE.MathUtils.clamp, t1 = new V(), t2 = new V(), KEY = 'axle.waves', NONE = /[?&]noaliens/.test(location.search), SEE = 2.2, REACH = 3.6;
 const SOUNDS = ['gn_horde_far', 'gn_roar1', 'gn_roar2', 'gn_wave', 'gn_barricade', 'ev_clear', 'ev_chest'];
 export const NE = { st: H.fresh(), run: null, live: new Map(), near: [], blip: null, off: false, quiet: 0, calm: 0, foot: 0, asleep: new Map() };
@@ -49,7 +49,7 @@ function ping(dt) {
 
 // ---------------------------------------------------------------- a run
 function start(what, at, last) {
-  if (NE.run || RUN.on || !MON.ready || !walking()) return null; const u = S.man.pos.clone().normalize(), key = S.F.b.key; NE.run = Object.assign(H.begin(what, last), { key, at, dir: across(u).applyAxisAngle(u, R() * 6.283), best: NE.st.best[key] || 0 }); queue = []; aboard = 0; cryT = 2;
+  if (NE.run || MON.wave || !MON.ready || !walking()) return null; const u = S.man.pos.clone().normalize(), key = S.F.b.key; NE.run = Object.assign(H.begin(what, last), { key, at, dir: across(u).applyAxisAngle(u, R() * 6.283), best: NE.st.best[key] || 0 }); queue = []; aboard = 0; cryT = 2;
   MO.dropChest(); snd.preload(SOUNDS); MO.warmUp(H.kinds(MON.list, key)); if (at) { S.shake = Math.max(S.shake, .9); snd.at('gn_roar2', at.p, { v: .9, ref: 40, rate: .55 }); } return NE.run;
 }
 export const wake = o => o && !sleeps(o) ? start('nest', o, 0) : null;
@@ -84,7 +84,7 @@ function words() {                                           // one small line, 
 // what F does here. Near enough over the ground: on a steep slope it stands well above you, or below
 const by = q => { const p = S.man.pos, u = t1.copy(p).normalize(), d = t2.copy(q).sub(p), y = d.dot(u); return Math.abs(y) < .004 && d.addScaledVector(u, -y).length() * 1000 < REACH; };
 function usable() {
-  if (!walking() || S.hop || S.car || S.under > 5) return null; const r = NE.run; if (RUN.on) return null;           // the heads first (horde.js): one fight at a time
+  if (!walking() || S.hop || S.car || S.under > 5) return null; const r = NE.run; if (MON.wave) return null;           // the waves first (monsters.js): one fight at a time
   if (r) { const c = MON.chest; return r.phase === 'lull' && c?.shut && by(c.p) ? { label: 'TAKE THE CHEST', use: () => end('chest') } : null; }
   for (const o of NE.live.values()) if (!sleeps(o) && by(o.p)) return { label: 'WAKE THE NEST', use: () => wake(o) }; return null;
 }
@@ -103,9 +103,9 @@ export function update(dt) {
   if (!grp) return; const ok = here(), key = ok ? S.F.b.key : null; if (key !== body) { if (NE.run) end(S.dead ? 'dead' : 'left'); for (const o of [...NE.live.values()]) hide(o); NE.near = []; NE.blip = null; NE.foot = NE.quiet = 0; lookT = 0; body = key; if (ok) snd.preload(SOUNDS); }
   if (ok) {
     if ((lookT -= dt) < 0) { lookT = 1; scan(S.F.b); } if (NE.run) run(dt); draw(dt); ping(dt); if (walking()) { NE.foot += dt; NE.sat = 0; } else if ((NE.sat = (NE.sat || 0) + dt) > 20) NE.foot = 0;
-    if (!NE.run && !RUN.on && !NONE && walking() && NE.foot > H.FOOT && S.time > NE.calm && S.dark > .6 && !(S.under > 3)) { const n = H.night(key, S.ms); if (n) start('night', null, n.waves); }
+    if (!NE.run && !MON.wave && !NONE && walking() && NE.foot > H.FOOT && S.time > NE.calm && S.dark > .6 && !(S.under > 3)) { const n = H.night(key, S.ms); if (n) start('night', null, n.waves); }
   }
-  S.hush = !!NE.run || S.time < NE.quiet;                    // nothing else turns up: creatures.js, mystery.js, monsters.js and horde.js wait
+  S.hush = !!NE.run || S.time < NE.quiet;                    // nothing else turns up: creatures.js, mystery.js and monsters.js wait
   const k = H.omen(NE.run), blink = Math.sin(S.time * 11) + Math.sin(S.time * 17.3) > .9 ? 1 : 0, want = 1 - k * (.5 + .4 * blink); S.dim = (S.dim ?? 1) + (want - (S.dim ?? 1)) * Math.min(1, dt * 9); words();
 }
 // for the console and the tests. A nest right in front of you, awake unless told otherwise, and a bad night now. Not on a silent world

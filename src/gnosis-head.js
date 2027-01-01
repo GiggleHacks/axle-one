@@ -1,7 +1,6 @@
 // gnosis-head.js v2.0 - Planet Gnosis as the approved Mount John planet. From out in space it is drawn by that planet's own shaders, with its
 // sky, clouds, ring and snow; underfoot the game's ground takes its shape and colours from the same maps. The maps are read at run time and are never in the repo.
 import * as THREE from 'three';
-import { ALIENS } from './horde.js';
 import { grid, height, spotOf, dirAt, LOOK } from './gnosis-shape.js';
 import * as MJ from './gnosis-mj.js';
 export const HEAD = { dir: 'gnosis/' };
@@ -23,7 +22,7 @@ let worldsReady = 0, G = null, M = null, ground = null, look = null, dry = null,
 
 const data = img => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0); return x.getImageData(0, 0, c.width, c.height); };
 export async function load() {
-  if (ALIENS) try {
+  try {
     let at = (n) => HEAD.dir + n, img = (n) => new THREE.ImageLoader().loadAsync(at(n)), r = await fetch(at("meta.json"));
     if (!r.ok) return;
     let Error = await r.json(), [h, a, z, f] = await Promise.all([img("height16.png"), img("albedo.jpg"), img("zones.png"), img("features.png")]);
