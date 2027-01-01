@@ -35,7 +35,7 @@ function ownView() { if (B.view && B.view !== S.view && !S.dead) { S.view = B.vi
 export function bite(h, d) {
   if (!live() || S.noclip || B.rope) return false;
   if (B.drill) return true;
-  if (!(S.sea ? nearBed(h) : DG.rock(t1.copy(h).addScaledVector(d, 3e-4)))) return false;
+  if (!(S.sea ? nearBed(h) : DG.rock(t1.copy(h).addScaledVector(d, 3e-4)) || M.mpx.cityRock?.(t1))) return false;
   let o = S.man, i = o.pos.clone().normalize(), s = h.clone().addScaledVector(d, 4e-4);
   return DG.bore(s, size(0)) ? (B.drill = { p: o.pos.clone().addScaledVector(i, MID), tip: s, aim: h.clone().addScaledVector(d, 12e-4), dir: d.clone(), t: 0, rev: 0, fx: 0, speed: 0 }, B.trail.length || (B.top = o.pos.clone()), firstPerson(), WD.sfx.bite(), S.shake = Math.max(S.shake, 0.9), true) : false;
 }

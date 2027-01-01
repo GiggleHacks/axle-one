@@ -466,6 +466,8 @@ function live(n, t, e, i) {
   } else if (n.cavernFloor) {
     DG.rock(n.p) && n.p.copy(d2 || n.p);
     let m = n.cavernFloor(n.p);
+    if (n.ledge && !n.fly && Math.abs(m - n.ledge) > .0013) n.p.copy(d2 || n.p).setLength(m = n.ledge);          // they do not walk off a terrace or through a wall
+    else if (n.cityGuard) n.ledge = m;
     m > 0 && n.p.setLength(n.fly ? m + (2.4 + Math.sin(S.time * 2.2 + n.yaw) * 0.6) / 1e3 : m);
   }
   let p2 = n.def[n.anim] || n.def.w;

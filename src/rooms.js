@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import * as M from './main.js';
 import { S, mpx, toW } from './main.js'; import * as DG from './dig.js'; import * as WD from './deep.js'; import * as FL from './flow.js'; import * as BW from './burrow.js'; import * as snd from './audio.js'; import { layersFor } from './layers.js'; import { rocket as makeRocket } from './riprocket.js'; import { capGeo, stemGeo, crystalGeo, fernGeo, vineGeo, spireGeo, archGeo, boulderGeo, quad, bioMat, STEMTOP, haloMat, T } from './gnosis-fx.js'; import { EXTRA } from './lamps.js'; import { waterMat, stoneMat, caveMat, steelMat, lavaMat, basaltMat, flameMat, sparkTex, uTime } from './pbr.js'; import { giantNuke2 } from './armory/relics.js'; import { build } from './armory/index.js'; import { MON, spawnMonster } from './monsters.js'; import { AR, addWeaponToInv } from './arsenal.js'; import { burst } from './debris.js'; import { flash, detonateCore } from './ripper.js';
+import * as UC from './undercity.js'; import * as CL from './citylaw.js'; import { I } from './input.js';
 let V = THREE.Vector3;
 let Q = THREE.Quaternion;
 let C = THREE.Color;
@@ -88,17 +89,33 @@ function tot(e, t) {
 function setAnchor(pos) {
   _anchor.copy(pos), _anchor.lengthSq() < 1e-10 && _anchor.set(0, 1, 0), _up.copy(_anchor).normalize(), _east.set(-_up.z, 0, _up.x), _east.lengthSq() < 1e-6 && _east.set(1, 0, 0), _east.normalize(), _north.crossVectors(_east, _up).normalize(), _roomBasis.makeBasis(_east, _up, _north), _roomQ.setFromRotationMatrix(_roomBasis), hasAnchor = true;
 }
-function propGlowMat(e, t, n, o = null) {
-  let i = e.clone().normalize(), s = e.clone().addScaledVector(i, -Math.min(18, n * 0.48) / 1e3);
-  s.length() < 0.04 && s.setLength(0.04), setAnchor(s);
-  let a = t / 1e3, r = localToBody(0, t * 0.46, 0, new V());
-  DG.bore(r, a * 0.86);
-  for (let l = 0; l < 6; l++) {
-    let c = l / 6 * TAU, u = Math.cos(c) * t * 0.48, h = Math.sin(c) * t * 0.48;
-    DG.bore(localToBody(u, t * 0.28, h, new V()), a * 0.52);
-  }
-  DG.bore(localToBody(0, n * 0.82, 0, new V()), a * 0.36), o && DG.bore(e.clone(), Math.max(8e-3, a * 0.26));
+// ---------------------------------------------------------------- the cities (undercity.js, citylaw.js). One hole holds a whole one; its seed says which layer, its place what the city is like
+let hole = null, cutAt = -1, lastY = 0, lookT = 0; const loc = { x: 0, y: 0, z: 0 }, eyeL = new V(), BIG = CL.RAD / 1e3;
+const fieldNow = () => S.F.b && S.F.rot ? DG.field(S.F.b) : null, cityHole = (p, pad = 0) => { let W = fieldNow(); if (!W) return null; for (let c of W.F.list) if (c.r > .18 && CL.cityOf(c.seed, c.r) >= 0 && (pad ? Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) < pad : c.has(p.x, p.y, p.z))) return c; return null; };
+const cityLoc = p => { tot(p, loc3); loc.x = loc3.x; loc.y = loc3.y; loc.z = loc3.z; return loc; }, loc3 = new V();
+// how far from the middle of the world a height y of the city is, right here: the city is flat, the world is not
+const lengthAt = (p, y) => (_anchor.length() + y / 1e3) / Math.max(.5, p.dot(_up) / p.length());
+function cityFloor(p, step) { let l = cityLoc(p), f = CL.floorAt(UC.UC.P, l.x, l.y, l.z, step); return lengthAt(p, f.top); }
+const inCity = p => RM.roomOpen && UC.UC.P && hasAnchor && p.distanceTo(_anchor) < .24;
+// bore it, when there is none here yet. from: where the drill came through the roof. False: too close to another one
+function carveCity(from, idx, up = .175) {
+  let u = from.clone().normalize(), c = from.clone().addScaledVector(u, -up); if (c.length() < .25) return null; let near = cityHole(c, BIG * 2.1); if (near) return near.has(from.x, from.y, from.z) ? near : null;
+  if (!DG.bore(c, BIG, CL.citySeed(idx))) return null; up > .1 && DG.bore(from.clone(), .012); return cityHole(c, .001) || { x: +c.x.toFixed(6), y: +c.y.toFixed(6), z: +c.z.toFixed(6), seed: CL.citySeed(idx), r: BIG };
 }
+// what came down is written in the rock too, as tiny holes
+function ruins(fx) { let W = fieldNow(); if (!W || W.sv === cutAt) return; cutAt = W.sv; for (let c of W.F.list) { if (c.r > .0008 || c.r < .0007) continue; let id = CL.pieceOf(c.seed, c.r); if (id < 0 || Math.hypot(c.x - hole.x, c.y - hole.y, c.z - hole.z) > BIG) continue; let q = UC.UC.P.pieces[id]; if (q && !q.off) topple(q, fx); } }
+function topple(q, fx) {
+  let gone = CL.fall(UC.UC.P, q); if (!gone.length) return; UC.drop(gone, fx); if (!fx) return; let p = localToBody(q.x, q.bridge ? q.y0 : q.y1, q.z, new V()), d = p.distanceTo(S.man.pos) * 1e3, v = 1 / (1 + d / 90);
+  snd.play('crumble', .95 * v + .05, .45), snd.play('boom_deep1', .9 * v + .08, .7), S.shake = Math.max(S.shake || 0, 3.4 * v);
+  for (let g of gone) { let n = g.bridge ? 5 : 8; for (let i = 0; i < n; i++) { let a = R() * TAU, k = i / n, at = g.bridge ? localToBody(g.x0 + g.ux * g.L * k, g.y0 + (g.y1 - g.y0) * k, g.z0 + g.uz * g.L * k, new V()) : localToBody(g.x + Math.cos(a) * g.r, g.y0 + R() * (g.y1 - g.y0), g.z + Math.sin(a) * g.r, new V()); burst(at, null, { n: 9, size: g.bridge ? .5 : .9, speed: 13, mix: [7, 6], glow: 0, tint: [.2, .16, .24] }); for (let j = 0; j < 3; j++) M.emit(at.clone(), awardAndBurst.set(R() - .5, R() - .3, R() - .5).multiplyScalar(.02).clone(), 2 + R() * 2, 5 + R() * 9, [.3, .22, .34], .7); } }
+  q.bridge || BW.note('THE KEEP COMES DOWN', 2.4);
+}
+function hurtCity(p, r, dmg) {
+  if (!inCity(p)) return; let l = cityLoc(p), { x, y, z } = l, hit = null, d = 1e9; UC.flash(x, y, z, Math.min(5, .8 + r * .12));
+  for (let a of UC.scatter(x, y, z, r * .8).slice(0, 14)) { let at = localToBody(...a, new V()); M.emit(at, awardAndBurst.set(R() - .5, R(), R() - .5).multiplyScalar(.02).clone(), 1, 1.5, [1, .6, .25], .9); }
+  let n = 0; for (let q of UC.UC.P.pieces) { if (q.off) continue; let k = CL.away(q, x, y, z); if (k > r) continue; q.hp -= Math.min(dmg, 400) * (1 - .6 * k / r) + r * 1.5; if (q.hp <= 0 && n++ < 3) { fell(q); } }
+}
+function fell(q) { if (q.off) return; let p = localToBody(q.x, q.bridge ? (q.y0 + q.y1) / 2 : q.y0 + 1, q.z, new V()); topple(q, true); DG.bore(p, CL.TIER / 1e3, CL.pieceSeed(q.id)); let W = fieldNow(); W && (cutAt = W.sv); }
 let $n = null;
 function iot() {
   return $n || ($n = { cap: capGeo(), stem: stemGeo(), crystal: crystalGeo(3, 8), fern: fernGeo(7), vine: vineGeo(), spire: spireGeo(4, 0.05, 8, 12), arch: archGeo(3), boulder: boulderGeo(5, 2, 0.22), quad: quad(), cone: new THREE.ConeGeometry(1, 1, 14, 1, true), cyl: new THREE.CylinderGeometry(1, 1, 1, 10), box: new THREE.BoxGeometry(1, 1, 1), sphere: new THREE.SphereGeometry(1, 14, 10), torus: new THREE.TorusGeometry(1, 0.08, 8, 36), disc: new THREE.CircleGeometry(1, 32).rotateX(-n0 / 2), ring: new THREE.RingGeometry(0.84, 1, 40).rotateX(-n0 / 2) }, $n.cone.translate(0, -0.5, 0), $n);
@@ -142,8 +159,13 @@ function os(e, t, n, o, i, s, a) {
   let c = localToBody(e, t, n, new V()), u = { lx: e, ly: t, lz: n, p: c, r: a || s * 0.7, col: [r.r * 1.4, r.g * 1.4, r.b * 1.4] };
   nukeState.push(u), EXTRA.push(u);
 }
+let localV = new V(), t1u = new V(); function cityLights(big) {
+  let k = UC.UC.look, hex = (c, m = 1) => '#' + new C(Math.min(1, c[0] * m), Math.min(1, c[1] * m), Math.min(1, c[2] * m)).getHexString(), r = UC.UC.P.plaza.r;
+  if (!big) os(0, 9, 6, hex(k.b), 60, 90, 34);
+  os(0, CL.LAVA + 14, 0, hex(k.melt), 420, 260, 110), os(0, 130, 0, hex(k.haze, 4), 500, 300, 120), nukeState.forEach(n => { n.p = localToBody(n.lx, n.ly, n.lz, new V()); }); void r;
+}
 function _v1(e, t, n) {
-  iot(), oRe(pg), om.length = 0, closeRoom();
+  iot();
   let o = roomR, i = roomH;
   if (e === "bio_jungle") {
     os(0, i * 0.62, 0, "#6cf2ff", 4.2, o * 2.2, o * 1.15), os(o * 0.42, 10, o * 0.22, "#ff9c4a", 3.4, o * 1.6, o * 0.8), os(-o * 0.4, 9, -o * 0.28, "#9b5cff", 3.6, o * 1.6, o * 0.85), os(0, 3, -o * 0.38, "#28ffd4", 3, o * 1.4, o * 0.75), ec($n.disc, waterMat({ deep: "#03131e", tint: "#1eb8c8", scale: 16 }), [0, 0.08, 0], null, o * 0.44);
@@ -370,10 +392,11 @@ function syncTargetWorldPos() {
 }
 function MAX_MONSTERS(e, t, n) {
   if (syncTargetWorldPos(), !MON.ready || !MON.list.length || t === 0) return;
-  let o = MON.list.filter((h) => h.rng && h.h < 6 && h.role !== "boss"), i = MON.list.filter((h) => !h.rng && h.h < 6 && h.role !== "boss" && (h.beh === "aggressive" || h.beh === "charger")), s = MON.list.filter((h) => h.rng && (h.kind === "f" || h.kind === "m" || h.hab === "deep" || h.hab === "ultra_rare")), a = t === 9 ? 7 : clamp(3 + t, 4, 12), r = 0.65 + t * 0.16, l = 0.6 + t * 0.12, c = _anchor.length(), u = () => c;
+  let spots = UC.UC.P.spots;
+  let o = MON.list.filter((h) => h.rng && h.h < 6 && h.role !== "boss"), i = MON.list.filter((h) => !h.rng && h.h < 6 && h.role !== "boss" && (h.beh === "aggressive" || h.beh === "charger")), s = MON.list.filter((h) => h.rng && (h.kind === "f" || h.kind === "m" || h.hab === "deep" || h.hab === "ultra_rare")), a = t === 9 ? 7 : clamp(8 + t, 9, 16), r = 0.65 + t * 0.16, l = 0.6 + t * 0.12, c = _anchor.length(), u = (p) => cityFloor(p, 1.1);
   for (let h = 0; h < a; h++) {
-    let d = h % 3 !== 2 && o.length > 0, p = t >= 6 && s.length && d ? s : d ? o : i.length ? i : MON.list, m = p[Math.floor(n() * p.length)], g = h / a * TAU + (n() - 0.5) * 0.35, y = (t === 9 ? 16 : 12) + n() * Math.max(6, roomR * 0.58 - 14), v = localToBody(Math.cos(g) * y, 0.2, Math.sin(g) * y, new V()), w = spawnMonster(m, v, { underground: true, forceHostile: true, hpMul: r, dmgMul: l, spdMul: 0.95 + t * 0.04, scaleMul: t >= 7 ? 1.15 : 1 });
-    w && (w.cavernFloor = u, w.cavernLayer = t, w.onDie = () => {
+    let d = h % 3 !== 2 && o.length > 0, p = t >= 6 && s.length && d ? s : d ? o : i.length ? i : MON.list, m = p[Math.floor(n() * p.length)], g = h / a * TAU + (n() - 0.5) * 0.35, y = (t === 9 ? 16 : 12) + n() * Math.max(6, roomR * 0.58 - 14), v = localToBody(...(t === 9 || h >= spots.length ? [Math.cos(g) * Math.min(y, 26), .2, Math.sin(g) * Math.min(y, 26)] : [spots[h][0], spots[h][1] + .2, spots[h][2]]), new V()), w = spawnMonster(m, v, { underground: true, forceHostile: true, hpMul: r, dmgMul: l, spdMul: 0.95 + t * 0.04, scaleMul: t >= 7 ? 1.15 : 1 });
+    w && (w.cityGuard = 1, w.cavernFloor = u, w.cavernLayer = t, w.onDie = () => {
       let M = 4 + t * 2;
       WD.shootLoot(M, t * 0.1), S.dead || (S.hp = Math.min(100, S.hp + 8));
       let A = WD.recordDrillProgress({ kill: true });
@@ -409,23 +432,25 @@ function propGlowMesh(e, t, n) {
   }
   wxGeo.attributes.position.needsUpdate = true;
 }
-function buildLayerRoom(key, idx, n, o = null) {
+function buildLayerRoom(key, idx, n, o = null, was = null) {
   let list = layersFor(key), layer = list[clamp(idx | 0, 0, list.length - 1)];
   if (!layer) return null;
-  bodyKey = key, RM.layerIdx = layer.idx, RM.layer = layer, RM.biome = biomeFor(key, layer.idx), roomR = clamp(42 + layer.idx * 2.4, 42, 66), roomH = clamp(32 + layer.idx * 2.2, 32, 54), propMeshes = null, PROP_KITS = null, propMat = null, RM.nukeGroup = null, propGlowMat(n, roomR, roomH, o);
-  let s = rng(hashStr(key + ":cav:" + layer.idx));
-  return _v1(RM.biome, layer, s), propGlowMesh(RM.biome, layer, s), MAX_MONSTERS(key, layer.idx, s), RM.roomOpen = true, S.inRoom = true, root.visible = true, layer;
+  bodyKey = key, RM.layerIdx = layer.idx, RM.layer = layer, RM.biome = biomeFor(key, layer.idx), roomR = 50, roomH = 60, propMeshes = null, PROP_KITS = null, propMat = null, RM.nukeGroup = null;
+  let big = layer.idx === 9, c = was || carveCity(n, layer.idx, o === null ? .035 : .175); if (!c) { RM.layerIdx = -1; RM.layer = null; return null; } hole = c, setAnchor(localV.set(c.x, c.y, c.z).setLength(Math.hypot(c.x, c.y, c.z) - CL.MID / 1e3)), cutAt = -1;
+  let s = rng(hashStr(key + ":cav:" + layer.idx)), cs = hashStr(key + layer.idx + ":" + Math.round(c.x * 1e3) + "," + Math.round(c.y * 1e3) + "," + Math.round(c.z * 1e3)), st = null; if (!big && M.ship?.tpl) { st = M.ship.tpl.clone(true); st.traverse(x => { if (x.material?.isShaderMaterial) x.visible = false; }); }
+  iot(), oRe(pg), om.length = 0, closeRoom(), UC.open(root, cs, layer.idx, key, big, st), ruins(false), cityLights(big);
+  return big && _v1(RM.biome, layer, s), propGlowMesh(RM.biome, layer, s), MAX_MONSTERS(key, layer.idx, s), RM.roomOpen = true, S.inRoom = true, root.visible = true, layer;
 }
 function applyRoomTint(e, layer, dt) {
   if (!layer) return;
-  let o = e === "volcanic_hell" || e === "lake_of_fire" || e === "nuke_hell_core", k = 1 - Math.exp(-dt * 3.5), D = DG.D.dark;
-  _c1.set(o ? "#080302" : "#04080d"), _c2.set(o ? "#ff4a14" : layer.light || layer.vein || "#48e0ff"), _c3.set(o ? "#200d08" : "#14202b"), D && (D.col[0] += (_c1.r - D.col[0]) * k, D.col[1] += (_c1.g - D.col[1]) * k, D.col[2] += (_c1.b - D.col[2]) * k, D.ringC[0] += (_c2.r - D.ringC[0]) * k, D.ringC[1] += (_c2.g - D.ringC[1]) * k, D.ringC[2] += (_c2.b - D.ringC[2]) * k, D.ring = Math.max(D.ring || 0, o ? 0.08 : 0.05), D.fog = Math.min(D.fog || 3e-3, o ? 36e-4 : 24e-4), D.fill = Math.max(D.fill || 0.35, o ? 0.36 : 0.34)), world?.scene?.fog && world.scene.fog.color.lerp(_c1, clamp(dt * 4, 0, 0.65)), world?.amb && (ambTinted || (ambSaved = { c: world.amb.color.clone(), i: world.amb.intensity }, ambTinted = true), world.amb.color.lerp(_c3, clamp(dt * 3, 0, 0.5)), world.amb.intensity = Math.max(world.amb.intensity, o ? 0.2 : 0.24));
+  let o = false, k = 1 - Math.exp(-dt * 3.5), D = DG.D.dark, lk = UC.UC.look; if (!lk) return;
+  _c1.setRGB(lk.haze[0] * .8, lk.haze[1] * .8, lk.haze[2] * .8), _c2.setRGB(...lk.a), _c3.setRGB(lk.haze[0] * 2.4, lk.haze[1] * 2.4, lk.haze[2] * 2.4), D && (D.col[0] += (_c1.r - D.col[0]) * k, D.col[1] += (_c1.g - D.col[1]) * k, D.col[2] += (_c1.b - D.col[2]) * k, D.ringC[0] += (_c2.r - D.ringC[0]) * k, D.ringC[1] += (_c2.g - D.ringC[1]) * k, D.ringC[2] += (_c2.b - D.ringC[2]) * k, D.ring = 0, D.fog = 46e-4, D.fill = Math.max(D.fill || 0.35, o ? 0.36 : 0.34)), world?.scene?.fog && world.scene.fog.color.lerp(_c1, clamp(dt * 4, 0, 0.65)), world?.amb && (ambTinted || (ambSaved = { c: world.amb.color.clone(), i: world.amb.intensity }, ambTinted = true), world.amb.color.lerp(_c3, clamp(dt * 3, 0, 0.5)), world.amb.intensity = Math.max(world.amb.intensity, 3));
 }
 function restoreTint() {
   ambTinted && ambSaved && world?.amb && (world.amb.color.copy(ambSaved.c), world.amb.intensity = ambSaved.i), ambTinted = false;
 }
 function YX() {
-  RM.roomOpen = false, S.inRoom = false, RM.layerIdx = -1, RM.layer = null, RM.biome = "", RM.nukeGroup = null, manualLayer = -1, nukeForced = false, propMeshes = null, PROP_KITS = null, propMat = null, syncTargetWorldPos(), closeRoom(), oRe(pg), root && (root.visible = false), lastAutoIdx && lastAutoIdx.classList.add("off"), restoreTint();
+  RM.roomOpen = false, S.inRoom = false, RM.layerIdx = -1, RM.layer = null, RM.biome = "", RM.nukeGroup = null, manualLayer = -1, nukeForced = false, propMeshes = null, PROP_KITS = null, propMat = null, syncTargetWorldPos(), closeRoom(), oRe(pg), UC.close(), hole = null, root && (root.visible = false), lastAutoIdx && lastAutoIdx.classList.add("off"), restoreTint();
 }
 function enterLayer(idx) {
   if (!root) return null;
@@ -436,7 +461,7 @@ function enterLayer(idx) {
   let layer = buildLayerRoom(key, clamped, pos.clone());
   if (!layer) return null;
   if (S.man?.pos) {
-    let s = localToBody(0, 1.5, clamped === 9 ? 30 : 18, new V());
+    let s = localToBody(0, 0.6, 20, new V());
     S.man.pos.copy(s), S.man.v.set(0, 0, 0), S.man.vz = 0, S.man.air = false;
     let a = localToBody(0, 1.5, 0, ensureNuke).sub(s), r = s.clone().normalize();
     a.addScaledVector(r, -a.dot(r)), a.lengthSq() > 1e-8 && S.man.h.copy(a.normalize()), S.man.pitch = 0;
@@ -465,15 +490,17 @@ function init(h, w) {
   }
   makeWeatherPool(), dot(), BW.B.onBreakthrough = (a, r, l) => {
     let c = S.F.b?.key || "earth";
-    manualLayer = -1, buildLayerRoom(c, a, r, l);
+    manualLayer = -1; if (RM.roomOpen) YX(); if (buildLayerRoom(c, a, r, l)) { let m = S.man; t1u.copy(m.pos).normalize(); m.h.copy(_north).negate(); m.h.addScaledVector(t1u, -m.h.dot(t1u)).normalize(); m.pitch = -.62; }
   };
   let d = mpx.floor;
   mpx.floor = (a, r) => {
     let l = d ? d(a, r) : r;
     if (!RM.roomOpen || !hasAnchor) return l;
-    let c = tot(a, awardAndBurst);
-    return c.y > -80 && c.y < roomH + 20 && Math.hypot(c.x, c.z) < roomR * 1.15 ? Math.max(l, _anchor.length()) : l;
+    if (!inCity(a)) return l; let c = cityLoc(a), mine = S.man?.pos && a.distanceToSquared(S.man.pos) < 4e-6, f = CL.floorAt(UC.UC.P, c.x, c.y, c.z, .7 + (mine ? clamp(lastY - c.y, 0, 4) : 0)); return f.top <= CL.LAVA && c.y < CL.LAVA - 8 ? l : Math.max(l, lengthAt(a, f.top));
   };
+  let w0 = mpx.walls, i0 = mpx.inside, r0 = mpx.wallRay, k0 = mpx.struck; mpx.walls = (m, up, from, hh) => { let n = w0?.(m, up, from, hh); if (S.noclip || BW.B.drill || !inCity(m.pos)) return n; let c = cityLoc(m.pos), o = { x: c.x, y: c.y, z: c.z }, h = CL.pushOut(UC.UC.P, o); if (!h) return n; let len = m.pos.length(); localToBody(o.x, o.y, o.z, m.pos); h.ceil ? m.vz > 0 && (m.vz = 0) : m.pos.setLength(len); return new V().addScaledVector(_east, h.x).addScaledVector(_north, h.z); };
+  mpx.inside = p => i0?.(p) || inCity(p) && !!CL.solidAt(UC.UC.P, ...Object.values(cityLoc(p)));
+  mpx.cityRock = p => inCity(p) && !!CL.solidAt(UC.UC.P, ...Object.values(cityLoc(p)));          // the drill bites into a city as into rock
   let o2 = mpx.drones, i = mpx.dhit, s = mpx.blast;
   mpx.drones = () => {
     let a = o2 ? o2() : [];
@@ -487,6 +514,7 @@ function init(h, w) {
     return i?.(a, r, l);
   }, mpx.blast = (prevDhit, r, o) => {
     if (RM.roomOpen) {
+      hurtCity(prevDhit, r, o);
       PROP_KITS?.alive && prevDhit.distanceTo(PROP_KITS.p) * 1e3 < r + PROP_KITS.r && damageTarget(Math.max(45, o * 1.4));
       let c = _c1.set(RM.layer?.light || "#ff7a30");
       burst(prevDhit.clone(), prevDhit.clone().normalize().multiplyScalar(12), { n: 18, size: 0.42, speed: 18, mix: [6, 1], glow: 0.35, tint: [c.r, c.g, c.b] });
@@ -507,16 +535,19 @@ function update(dt) {
     return;
   }
   t.key !== bodyKey && bodyKey && RM.roomOpen && YX();
+  if (!RM.roomOpen && S.mode === 'WALK' && (S.under || 0) > 60 && (lookT -= dt) < 0) { lookT = .4; let c = S.man?.pos && cityHole(S.man.pos); c && buildLayerRoom(t.key, CL.cityOf(c.seed, c.r), S.man.pos.clone(), null, c); }          // a friend dug this one, or you came back to it
   let n = S.under || 0;
   if (RM.roomOpen && hasAnchor && S.man?.pos) {
     let o = S.man.pos.distanceTo(_anchor) * 1e3;
-    if (n < 4 || o > roomR * 2.6) {
+    if (n < 4 || o > 260) {
       YX();
       return;
     }
   }
   if (RM.roomOpen) {
     ensureNuke.copy(_anchor).sub(M.camF), toW(ensureNuke, root.position).multiplyScalar(1e3), root.quaternion.copy(t.q).multiply(_roomQ);
+    tot(M.camF, eyeL); ruins(true); for (let p of UC.update(dt, clock, eyeL, innerHeight / 2 / Math.tan((M.cam?.fov || 75) * Math.PI / 360) * (M.R?.getPixelRatio?.() || 1))) { let at = localToBody(p.x, CL.LAVA + 2, p.z, new V()); snd.play('boom_deep2', .6, .8); burst(at, at.clone().normalize().multiplyScalar(30), { n: 26, size: .8, speed: 26, mix: [6, 1], glow: .6, tint: UC.UC.look.melt }); S.shake = Math.max(S.shake || 0, 1.2); }
+    if (S.man?.pos && S.mode === 'WALK') { let c = cityLoc(S.man.pos); lastY = c.y; if (c.y < CL.LAVA + 1.2 && c.y > CL.LAVA - 6 && !BW.B.drill && !I.lmb && S.man.vz <= 0) { S.man.vz = 1250; S.man.air = true; snd.play('car_launch', .9, .7); S.shake = Math.max(S.shake || 0, 1.5); burst(S.man.pos.clone(), S.man.pos.clone().normalize().multiplyScalar(20), { n: 30, size: .4, speed: 16, mix: [1, 6], glow: 1, tint: UC.UC.look.melt }); } }          // the gold throws you back up
     for (let o = 0; o < nukeState.length; o++) {
       let i = nukeState[o];
       localToBody(i.lx, i.ly, i.lz, i.p);
@@ -540,4 +571,5 @@ function update(dt) {
     }
   }
 }
-export { RM, biomeFor, enterLayer, hitRay, init, showNuke, triggerDetonation, update };
+const at = (x, y, z) => localToBody(x, y, z, new V()), where = p => ({ ...cityLoc(p) }), shut = () => YX();          // for the tests
+export { at, where, shut, RM, biomeFor, enterLayer, hitRay, init, showNuke, triggerDetonation, update };
