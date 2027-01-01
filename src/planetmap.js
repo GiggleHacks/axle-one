@@ -159,7 +159,7 @@ export class PlanetMap3D {
     if (document.body) {
       if (!this.shop) {
         let t = document.createElement("style");
-        t.textContent = '#dshop{position:fixed;right:max(18px,3vw);top:116px;bottom:auto;z-index:55;width:224px;max-height:calc(100dvh - 208px);overflow-y:auto;background:rgba(6,13,22,.92);border:1px solid #28597f;border-radius:7px;padding:8px 9px;font:600 10px/1.3 "JetBrains Mono",monospace;color:#d6e9f6;box-shadow:0 12px 34px rgba(0,0,0,.65);pointer-events:auto}#dshop.off{display:none}#dshop header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid #16344d}#dshop header b{font-size:10.5px;color:#fff;letter-spacing:.1em}#dshop header span{color:#ffce54;font-weight:800}#dshop button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px;padding:5px 7px;border:1px solid #1f4a6b;border-radius:4px;background:#0a1929;color:#cfe4f1;font:inherit;cursor:pointer;text-align:left}#dshop button:hover:not(:disabled){border-color:#56f09a;background:#10293d;color:#fff}#dshop button:disabled{opacity:.48;cursor:default}#dshop button small{display:block;font-size:9px;color:#7fa3ba;font-weight:500}#dshop button em{font-style:normal;font-weight:800;color:#ffce54;white-space:nowrap}@media(max-width:700px){#dshop{top:auto;bottom:68px;right:10px;width:200px;max-height:42dvh}}', document.head.append(t);
+        t.textContent = '#dshop{position:fixed;right:max(18px,3vw);top:116px;bottom:auto;z-index:55;width:224px;max-height:calc(100dvh - 208px);overflow-y:auto;background:rgba(6,13,22,.92);border:1px solid #28597f;border-radius:7px;padding:8px 9px;font:600 10px/1.3 "JetBrains Mono",monospace;color:#d6e9f6;box-shadow:0 12px 34px rgba(0,0,0,.65);pointer-events:auto}#dshop.off{display:none}#dshop header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid #16344d}#dshop header b{font-size:10.5px;color:#fff;letter-spacing:.1em}#dshop header span{color:#ffce54;font-weight:800}#dshop button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px;padding:5px 7px;border:1px solid #1f4a6b;border-radius:4px;background:#0a1929;color:#cfe4f1;font:inherit;cursor:pointer;text-align:left}#dshop button:hover:not(:disabled){border-color:#56f09a;background:#10293d;color:#fff}#dshop button:disabled{opacity:.48;cursor:default}#dshop button small{display:block;font-size:9px;color:#7fa3ba;font-weight:500}#dshop button em{font-style:normal;font-weight:800;color:#ffce54;white-space:nowrap}@media(max-width:700px){#map.map-inside .cols{grid-template-rows:minmax(0,1fr) min(36dvh,300px)!important}#dshop{top:auto;bottom:8px;left:10px;right:10px;width:auto;max-height:none;height:calc(min(36dvh,300px) - 16px)}}', document.head.append(t);
         let n = Object.assign(document.createElement("div"), { id: "dshop" });
         n.addEventListener("pointerdown", (o) => o.stopPropagation()), n.addEventListener("wheel", (el) => el.stopPropagation()), document.body.append(n), this.shop = n;
       }
@@ -257,17 +257,23 @@ export class PlanetMap3D {
     let E = (Te) => {
       let x = Te.clone().project(this.cam);
       return x.z > 1 || x.z < -1 ? null : [(x.x * 0.5 + 0.5) * renderer, (0.5 - x.y * 0.5) * box];
-    }, R = (Te, bold, q, je = 0, ce = 4) => {
+    }, used = [[0, 0, 385, 48], [16, 56, 180, 56 + Math.min(360, Math.max(210, box - 110))]], R = (Te, bold, q, je = 0, ce = 4) => {
       let dy = E(Te);
-      dy && (v.font = `${je ? 800 : 600} ${je ? 12 : 10.5}px ${FONT}`, v.lineWidth = 3, v.strokeStyle = "rgba(3,8,15,.85)", v.strokeText(bold, dy[0] + 10, dy[1] + ce), v.fillStyle = q, v.fillText(bold, dy[0] + 10, dy[1] + ce));
+      if (!dy) return;
+      // a label never lies on another one, on the buttons or on the depth chart: it steps up or down, or stays away
+      v.font = `${je ? 800 : 600} ${je ? 12 : 10.5}px ${FONT}`;
+      let x0 = dy[0] + 7, x1 = dy[0] + 13 + v.measureText(bold).width, o = [0, 15, -15, 30, -30, 45, -45].find((o) => !used.some((q2) => x0 < q2[2] && x1 > q2[0] && dy[1] + ce + o - 11 < q2[3] && dy[1] + ce + o + 4 > q2[1]));
+      if (o === undefined) return;
+      ce += o, used.push([x0, dy[1] + ce - 11, x1, dy[1] + ce + 4]);
+      dy && ( v.lineWidth = 3, v.strokeStyle = "rgba(3,8,15,.85)", v.strokeText(bold, dy[0] + 10, dy[1] + ce), v.fillStyle = q, v.fillText(bold, dy[0] + 10, dy[1] + ce));
     }, k = i.qInv || new QU();
-    R(new V(1.42, 0, 0).applyQuaternion(k), "+X", "#ff5e5e", 1), R(new V(0, 1.42, 0).applyQuaternion(k), "+Y", "#56f09a", 1), R(new V(0, 0, 1.42).applyQuaternion(k), "+Z", "#34d6f4", 1);
     let Y2 = S.under > 2 ? S.under : 0, _ = FLOW.layerProgress(Y2), L = layerAt(i.key, _.frac), P = Math.round(clamp(_.frac * 100, 0, 100)), U = Y2 >= 1e3 ? (Y2 / 1e3).toFixed(2) + " km deep" : Math.round(Y2) + " m deep";
     if (R(mScale, Y2 > 2 ? `YOU \xB7 L${_.idx + 1} (${P}%)` : "YOU (SURFACE)", "#ff7ac8", 1, 14), Y2 > 4 && this.plumbLine.visible && R(b2, "ENTRY SURFACE", "#34d6f4", 0, -10), i.key === "gnosis") R(dirOf(80, 20, new V()).multiplyScalar(1.04), "CORE SHAFT", "#d088ff"), R(new V(0, 0, 0), "\u2622 CORE NUKE & HOLLOW", "#ff5252", 1, -8);
     else if (this.anyCoreGrp.visible) {
       let Te = Math.max(0, u.length() * 1e3);
       R(new V(0, 0, 0), `\u2622 CORE NUKE \xB7 ${F.dist(Te / 1e3)}`, "#ff5252", 1, -8);
     }
+    R(new V(1.42, 0, 0).applyQuaternion(k), "+X", "#ff5e5e", 1), R(new V(0, 1.42, 0).applyQuaternion(k), "+Y", "#56f09a", 1), R(new V(0, 0, 1.42).applyQuaternion(k), "+Z", "#34d6f4", 1);          // last: YOU and the core come first
     let W2 = 16, z = 56, H = 164, I = Math.min(360, Math.max(210, box - 110)), F2 = layersFor(i.key), G = layerColors(i.key);
     v.fillStyle = "rgba(5,12,22,0.88)", v.strokeStyle = "rgba(52,214,244,0.42)", v.lineWidth = 1.2, v.fillRect(W2, z, H, I), v.strokeRect(W2, z, H, I), v.font = `800 10px ${FONT}`, v.fillStyle = "#eaf6ff", v.fillText(`${i.name.toUpperCase()} DEPTH`, W2 + 10, z + 18), v.font = `600 9.5px ${FONT}`, v.fillStyle = "#62e8ff", v.fillText(Y2 > 2 ? `L${_.idx + 1}/10 \xB7 ${P}% (${U})` : "ON SURFACE (0%)", W2 + 10, z + 32);
     let j = W2 + 10, q2 = z + 42, Q = H - 20, fe = I - 74, de = fe / 10;

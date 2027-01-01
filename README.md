@@ -158,6 +158,7 @@ A ship that meets a building of the map at 50 m/s or more (`RAM` in `src/crater.
 A rocket, a BFG ball, a ship laser or a crashing ship takes a bite out of the ground on every solid world. Holes get bigger the deeper you are, so it is possible to dig right through: about 260 rockets for the Moon. Hold jump in the air for the jetpack. At sea and on stars nothing is dug.
 
 - `src/citylaw.js`, `src/undercity.js`: the cities in the caverns. One hole of 190 m in the dig list holds a whole one; its seed says which layer, its place what the city is like, and every piece that came down is a tiny hole of its own, so the server needs no new message. `rooms.js` opens them.
+- `src/tidy.js`: keeps the panels off each other in any window. A new fixed panel is found by itself; give it a rank in `ORDER` if it matters. Checked by `test/play/tidy.mjs` (`PART=1`, `2`, `3`).
 - `src/rovers.js`, `src/roverlaw.js`, `src/robots.js`, `src/endo.js`, `src/rovermodels.js`: the moon buggy and Mega Megaman (`endo.js` is its chrome skeleton body, `robots.js` how it moves).
 - `src/nuke.js`, `src/nukelaw.js`: the steered rocket of the Ripper.
 - `src/fury.js`, `src/furylaw.js`: streaks, chain reactions, power-ups and bosses in the waves.
