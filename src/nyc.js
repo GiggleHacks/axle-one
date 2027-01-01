@@ -1143,7 +1143,7 @@ function buildGroundAndRiverMeshes() {
   geo.computeBoundingSphere();
 
   const mesh = new THREE.Mesh(geo, groundMat);
-  mesh.renderOrder = 1.2;
+  mesh.renderOrder = .95;
   still(mesh);
   farGroup.add(mesh);
 
@@ -1396,7 +1396,7 @@ function buildBlocksGeometry(blockList, detailed = false, cutAt = -1) {
   geo.setAttribute('aKind', new THREE.Float32BufferAttribute(kindA, 2));
   geo.setIndex(idx.length > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
   geo.computeBoundingSphere();
-  if (cutAt >= 0) geo.userData = { all: idx.length, cut: [0, cutAt < blockList.length ? cut : idx.length], mid: midOf(nyc) };
+  geo.userData = { mid: midOf(nyc), ...(cutAt >= 0 ? { all: idx.length, cut: [0, cutAt < blockList.length ? cut : idx.length] } : {}) };
   return geo;
 }
 
@@ -1412,10 +1412,16 @@ function thinned(index, nyc, nor, cell) {
   for (let i = 0; i < index.length; i += 3) { const a = to[index[i]], b = to[index[i + 1]], c = to[index[i + 2]]; if (a !== b && b !== c && a !== c) out.push(a, b, c); }
   return out;
 }
-const LOD = { lm: 700, far: 2600, tall: 40 };          // metres: landmarks are coarse from here on, of a far chunk only the houses over 40 m stay from here on
+const LOD = { lm: 400, far: 2600, tall: 40 };          // metres: landmarks are coarse from here on, of a far chunk only the houses over 40 m stay from here on
 function thinOut(camNyc) {
   const go = (m, from) => { const u = m.userData; if (!u.cut) return; const d = Math.hypot(camNyc[0] - u.mid[0], camNyc[1] - u.mid[1], camNyc[2] - u.mid[2]) - u.mid[3]; const far = d > from * (u.far ? 1 : 1.1); if (far !== !!u.far) { u.far = far; m.geometry.setDrawRange(...(far ? u.cut : [0, u.all])); } };
   for (const m of lmGroup?.children || []) go(m, LOD.lm); for (const c of farChunks.values()) go(c.mesh, LOD.far);
+}
+// Near things first, the ground last and all of it before the Earth's own ground (1), so that the card can leave out what is hidden. Every mesh here sits at the same spot, so the usual sorting by distance knows nothing
+function nearFirst(camNyc) {
+  const q = (m, from, mid) => { m.renderOrder = from + Math.min(.099, Math.max(0, Math.hypot(camNyc[0] - mid[0], camNyc[2] - mid[2]) - (mid[3] || 0)) / 2e5); };
+  for (const rec of packRecords.values()) if (rec.group) for (const m of rec.group.children) q(m, m.userData.ro ??= m.renderOrder - .95, [(rec.px + .5) * PACK_SIZE, 0, (rec.pz + .5) * PACK_SIZE]);
+  for (const m of lmGroup?.children || []) if (m.userData.mid) q(m, .6, m.userData.mid); for (const c of farChunks.values()) if (c.mesh.userData.mid) q(c.mesh, .7, c.mesh.userData.mid);
 }
 function midOf(nyc) { const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (let i = 0; i < nyc.length; i++) { const k = i % 3; if (nyc[i] < a[k]) a[k] = nyc[i]; if (nyc[i] > b[k]) b[k] = nyc[i]; } return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, Math.hypot(b[0] - a[0], b[2] - a[2]) / 2]; }
 
@@ -1482,8 +1488,8 @@ function buildLandmarkSquare(sq) {
   geo.computeBoundingSphere();
 
   const mesh = new THREE.Mesh(geo, lmMat);
-  if (less) { geo.setDrawRange(0, ni); mesh.userData = { all: ni, cut: [ni, less.length - ni], mid: midOf(nyc) }; }
-  mesh.renderOrder = 1.4;
+  mesh.userData = { mid: midOf(nyc), ...(less ? { all: ni, cut: [ni, less.length - ni] } : {}) }; if (less) geo.setDrawRange(0, ni);
+  mesh.renderOrder = .6;
   still(mesh);
   return mesh;
 }
@@ -1591,8 +1597,8 @@ function buildCanopyTrees(canopy) {
   const leaves = new THREE.InstancedMesh(leafGeo, treeLeafMat, n);
   const trunks = new THREE.InstancedMesh(trunkGeo, treeTrunkMat, n);
   leaves.frustumCulled = trunks.frustumCulled = false;
-  leaves.renderOrder = 1.46;
-  trunks.renderOrder = 1.44;
+  leaves.renderOrder = .86;
+  trunks.renderOrder = .84;
 
   const m4 = new THREE.Matrix4(), qBase = new THREE.Quaternion(), qYaw = new THREE.Quaternion();
   const Y = new V(0, 1, 0), upV = new V(basis.up[0], basis.up[1], basis.up[2]);
@@ -1719,7 +1725,7 @@ function buildPackMeshes(px, pz, decoded) {
       geo.setIndex(idx.length > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
       geo.computeBoundingSphere();
       const mesh = new THREE.Mesh(geo, areaMat);
-      mesh.renderOrder = 1.25;
+      mesh.renderOrder = 1.5;
       still(mesh);
       grp.add(mesh);
     }
@@ -1788,7 +1794,7 @@ function buildPackMeshes(px, pz, decoded) {
       geo.setIndex(idx.length > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
       geo.computeBoundingSphere();
       const mesh = new THREE.Mesh(geo, lineMat);
-      mesh.renderOrder = 1.28;
+      mesh.renderOrder = 1.505;
       still(mesh);
       grp.add(mesh);
     }
@@ -2168,7 +2174,7 @@ async function loadFarBuildings() {
       const geo = buildBlocksGeometry(visList, false, at);
       if (geo) {
         const mesh = new THREE.Mesh(geo, bldgMat);
-        if (low) mesh.userData = geo.userData;
+        mesh.userData = geo.userData;
         mesh.renderOrder = 1.35;
         mesh.visible = !packLoaded;
         still(mesh);
@@ -2232,10 +2238,11 @@ async function loadShoreBuildings() {
     buildQueue.push(() => {
       if (!farGroup) return;
       for (const rec of list) collider.addBlock(rec, `shore:${file}`);
-      const geo = buildBlocksGeometry(list, false);
+      const show = low ? list.filter(b => b.top - b.base > 14) : list;          // across the water: a house of three floors is a dot
+      const geo = buildBlocksGeometry(show, false);
       if (geo) {
         const mesh = new THREE.Mesh(geo, bldgMat);
-        mesh.renderOrder = 1.34;
+        mesh.renderOrder = .82;
         still(mesh);
         farGroup.add(mesh);
       }
@@ -2316,7 +2323,7 @@ function syncShaderUniforms(camFixed) {
   if (!sharedU || !basis) return;
   const camNyc = earthToNyc(camFixed.x, camFixed.y, camFixed.z, basis, [0, 0, 0]);
   const nowSec = S.time || 0;
-  if (low) thinOut(camNyc);
+  if (low) thinOut(camNyc); nearFirst(camNyc);
 
   if (holeDirty || collider.holes.length > 0) {
     holeDirty = false;
@@ -2434,7 +2441,7 @@ function makeRubbleMesh(rec) {
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
   const mesh = new THREE.Mesh(geo, rubbleMat);
-  mesh.renderOrder = 1.38;
+  mesh.renderOrder = .58;
   still(mesh);
   return mesh;
 }
